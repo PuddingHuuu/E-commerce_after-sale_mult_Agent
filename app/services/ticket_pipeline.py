@@ -41,6 +41,11 @@ def _detect_emotion(text: str) -> str:
 
 
 def _detect_wants(text: str) -> str:
+    if any(w in text for w in ("取消订单", "取消吧", "拦截", "不想要了帮我取消")):
+        return "取消"
+    if any(w in text for w in ("改地址", "地址写错", "地址填错", "改收货", "换地址",
+                               "改规格", "换个颜色", "换个尺码", "改型号")):
+        return "改"
     if any(w in text for w in ("换", "换货", "换新", "换一个", "补发", "重新发")):
         return "换"
     if any(w in text for w in ("退货", "退款", "退钱", "退掉", "不想要")):
@@ -49,7 +54,7 @@ def _detect_wants(text: str) -> str:
         return "修"
     if any(w in text for w in ("赔", "补偿", "精神损失")):
         return "赔"
-    if any(w in text for w in ("催", "快点发", "什么时候发")):
+    if any(w in text for w in ("催", "快点发", "什么时候发", "什么时候能发")):
         return "催"
     if any(w in text for w in ("发票", "开票")):
         return "开票"

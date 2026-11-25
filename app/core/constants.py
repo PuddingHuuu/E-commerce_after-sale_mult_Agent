@@ -80,8 +80,8 @@ PROBLEM_TYPE_LABELS: dict[str, str] = {
     "质量问题": "质量问题",
     "发错货": "发错货",
     "退换货申请": "退换货申请",
-    "维修/保修": "维修/保修",
     "物流未收到": "物流未收到",
+    "订单履约": "订单履约",
     "发票与凭证": "发票与凭证",
     "其他": "其他",
 }
@@ -93,6 +93,8 @@ TICKET_TYPE_LABELS: dict[str, str] = {
     "exchange": "换货",
     "repair": "维修",
     "logistics": "物流跟进",
+    "urge_shipment": "催发货",
+    "order_modify": "订单修改",
     "invoice": "开票",
     "reject": "不予受理",
     "other": "其他处理",

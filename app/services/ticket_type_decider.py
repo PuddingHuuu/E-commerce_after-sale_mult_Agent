@@ -22,7 +22,7 @@ from typing import Any, Literal
 
 TicketType = Literal[
     "refund_only", "return_refund", "exchange", "repair",
-    "logistics", "invoice", "reject", "other",
+    "logistics", "urge_shipment", "order_modify", "invoice", "reject", "other",
 ]
 
 FreightPayer = Literal["merchant", "buyer", "insurance", "none"]
@@ -217,7 +217,19 @@ def decide(
         t = "exchange" if user_wants == "换" else "return_refund"
         return Decision(t, freight, 48, False, "7天无理由", "运费由买家承担（有运费险走保险）")
 
-    # ---------- 4. 维修 / 保修 ----------
+    # ---------- 4. 订单履约（未发货阶段） ----------
+    if problem_type == "订单履约":
+        if facts.shipping_status != "unshipped":
+            return _human("货已发出", "已发货后的改地址、取消需转物流处理，不属于订单履约")
+        if user_wants == "催":
+            return Decision("urge_shipment", "none", 24, False, "催发货", "通知仓库并回复预计发货时间")
+        if user_wants == "改":
+            return Decision("order_modify", "none", 12, True, "订单修改", "需人工拦截并修改收货信息或规格")
+        if user_wants in ("取消", "退"):
+            return Decision("refund_only", "none", 24, False, "未发货退款", "未发货可直接取消并原路退款")
+        return _human("履约诉求不明确", "未说明是催发货、改信息还是取消")
+
+    # ---------- 5. 维修 / 保修（已并入质量问题，保留兼容） ----------
     if problem_type == "维修/保修":
         if facts.in_warranty is None:
             return _human("缺少签收时间", "无法判断是否在保修期内")
@@ -230,8 +242,8 @@ def decide(
     # ---------- 5. 物流未收到 ----------
     if problem_type == "物流未收到":
         if facts.shipping_status == "unshipped":
-            # 货还没发，不是物流问题，属于订单操作
-            return Decision("other", "none", 24, False, "未发货", "尚未发货，应走订单操作（催发货）")
+            # 分类说物流、订单说没发货，信息矛盾，交给人核实
+            return _human("订单尚未发货", "用户描述物流问题，但订单显示未发货，信息矛盾需核实")
         if facts.shipping_status == "delivered" and facts.received_at is None:
             return _human("签收状态存疑", "订单显示已送达但缺少签收时间，需核实签收凭证")
 
