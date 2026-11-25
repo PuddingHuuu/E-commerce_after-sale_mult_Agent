@@ -54,7 +54,7 @@ class LLMClient:
             raise ValueError("模型返回的 JSON 不是对象")
         return data
 
-    def chat_json(self, system_prompt: str, user_prompt: str) -> LLMResult:
+    def chat_json(self, system_prompt: str, user_prompt: str, temperature: float | None = None) -> LLMResult:
         if not self.available:
             raise RuntimeError("未配置 LLM_API_KEY")
 
@@ -65,7 +65,7 @@ class LLMClient:
                 {"role": "system", "content": system_prompt},
                 {"role": "user", "content": user_prompt},
             ],
-            "temperature": settings.llm_temperature,
+            "temperature": settings.llm_temperature if temperature is None else temperature,
             "max_tokens": settings.llm_max_tokens,
         }
         if settings.llm_json_mode:
