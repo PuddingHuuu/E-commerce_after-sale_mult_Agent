@@ -81,16 +81,17 @@ def write_reply(
     emotion: str = "calm",
 ) -> dict[str, Any]:
     """返回 {"reply": str, "source": "llm"|"template", "model": str}。"""
-    # 需要澄清时用固定话术，不必调模型
-    if decision.get("ticket_type") == "clarify":
-        return {
-            "reply": (
-                "亲，不太确定您的意思～方便补充一下吗：是哪一笔订单、遇到了什么问题、希望我们怎么处理？"
-                "您直接回复订单号或者问题描述就行，我这边马上帮您跟进。"
-            ),
-            "source": "template",
-            "model": "template",
-        }
+    # 不予受理：直接给打回结论，不要咨询式对话
+    if decision.get("ticket_type") == "reject":
+        reason = decision.get("reason") or "申请原因不合规"
+        if decision.get("policy_ref") in ("合规底线", "申请不合规"):
+            text = "您的申请原因不合规，本次申请已打回。"
+            if "他人" in reason or "隐私" in reason:
+                text += "涉及他人个人信息的内容我们无法提供。"
+        else:
+            text = f"很抱歉，本次申请未通过审核（{reason}），申请已打回。"
+        text += "如仍有疑问，可以联系人工客服进一步咨询。"
+        return {"reply": text, "source": "template", "model": "template"}
 
     if llm_client.available:
         user_prompt = (

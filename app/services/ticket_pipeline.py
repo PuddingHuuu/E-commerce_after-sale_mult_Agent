@@ -180,18 +180,19 @@ def process_ticket(ticket_id: int) -> None:
             decision.as_dict(),
         )
 
-        # 分类把握不足 → 转人工，但保留上面的建议工单类型
-        if problem.get("need_human"):
+        # 规则要求人工（事实缺失、需核实）→ 转人工
+        if decision.need_human:
+            _handoff(db, ticket, f"{decision.policy_ref}：{decision.reason}")
+            return
+
+        # 分类把握不足 → 转人工；但「打回」不需要高置信度，规则已定性
+        if problem.get("need_human") and decision.ticket_type != "reject":
             _handoff(
                 db,
                 ticket,
                 f"分类置信度不足（{problem['confidence']:.2f}）：{problem.get('reason') or '多个类型接近或信息不足'}"
                 f"；建议处置：{decision.ticket_type}",
             )
-            return
-
-        if decision.need_human:
-            _handoff(db, ticket, f"{decision.policy_ref}：{decision.reason}")
             return
 
         # ④ 回复生成：只负责把结论写成话术
@@ -215,7 +216,12 @@ def process_ticket(ticket_id: int) -> None:
             model=reply.get("model"),
         )
 
-        ticket.status = TicketStatus.AWAITING_FEEDBACK.value
+        # 打回：直接置为已解决，不进入待反馈
+        if decision.ticket_type == "reject":
+            ticket.status = TicketStatus.RESOLVED.value
+            ticket.resolved_at = datetime.now()
+        else:
+            ticket.status = TicketStatus.AWAITING_FEEDBACK.value
         ticket.updated_at = datetime.now()
         order.after_sale_status = "processing"
         db.commit()
