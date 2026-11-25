@@ -54,7 +54,7 @@ def _detect_wants(text: str) -> str:
         return "修"
     if any(w in text for w in ("赔", "补偿", "精神损失")):
         return "赔"
-    if any(w in text for w in ("催", "快点发", "什么时候发", "什么时候能发")):
+    if any(w in text for w in ("催", "快点", "快发", "赶紧发", "赶紧", "什么时候发", "什么时候能发", "还不发", "没发货")):
         return "催"
     if any(w in text for w in ("发票", "开票")):
         return "开票"

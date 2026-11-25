@@ -227,7 +227,8 @@ def decide(
             return Decision("order_modify", "none", 12, True, "订单修改", "需人工拦截并修改收货信息或规格")
         if user_wants in ("取消", "退"):
             return Decision("refund_only", "none", 24, False, "未发货退款", "未发货可直接取消并原路退款")
-        return _human("履约诉求不明确", "未说明是催发货、改信息还是取消")
+        # 未明说诉求时，未发货阶段的抱怨默认按催发货处理（改地址/取消用户会明说）
+        return Decision("urge_shipment", "none", 24, False, "催发货", "未明确诉求，按催发货处理")
 
     # ---------- 5. 维修 / 保修（已并入质量问题，保留兼容） ----------
     if problem_type == "维修/保修":
