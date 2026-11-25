@@ -97,5 +97,6 @@ TICKET_TYPE_LABELS: dict[str, str] = {
     "order_modify": "订单修改",
     "invoice": "开票",
     "reject": "不予受理",
+    "clarify": "需澄清",
     "other": "其他处理",
 }

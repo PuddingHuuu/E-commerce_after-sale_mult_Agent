@@ -81,6 +81,17 @@ def write_reply(
     emotion: str = "calm",
 ) -> dict[str, Any]:
     """返回 {"reply": str, "source": "llm"|"template", "model": str}。"""
+    # 需要澄清时用固定话术，不必调模型
+    if decision.get("ticket_type") == "clarify":
+        return {
+            "reply": (
+                "亲，不太确定您的意思～方便补充一下吗：是哪一笔订单、遇到了什么问题、希望我们怎么处理？"
+                "您直接回复订单号或者问题描述就行，我这边马上帮您跟进。"
+            ),
+            "source": "template",
+            "model": "template",
+        }
+
     if llm_client.available:
         user_prompt = (
             f"问题类型：{problem.get('problem_type')}\n"

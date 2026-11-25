@@ -22,7 +22,7 @@ from typing import Any, Literal
 
 TicketType = Literal[
     "refund_only", "return_refund", "exchange", "repair",
-    "logistics", "urge_shipment", "order_modify", "invoice", "reject", "other",
+    "logistics", "urge_shipment", "order_modify", "invoice", "reject", "clarify", "other",
 ]
 
 FreightPayer = Literal["merchant", "buyer", "insurance", "none"]
@@ -263,7 +263,14 @@ def decide(
             return _reject("合规底线", "要求虚开发票金额")
         return Decision("invoice", "none", 48, False, "发票规则", "按开票信息开具，电子票24h内")
 
-    # ---------- 7. 兜底 ----------
+    # ---------- 7. 其他：澄清 or 拒绝 ----------
+    if problem_type == "其他":
+        if user_wants == "拒绝" or facts.compliance_flags:
+            return _reject("合规底线", "无理诉求或违反平台规则，不予受理")
+        # 乱码、闲聊、看不出诉求 —— 引导补充，不必占用人工
+        return Decision("clarify", "none", 0, False, "需要澄清", "内容无法识别或与售后无关，引导用户补充信息")
+
+    # ---------- 8. 兜底 ----------
     return _human("规则未覆盖", f"问题类型 {problem_type} 未命中任何规则")
 
 
