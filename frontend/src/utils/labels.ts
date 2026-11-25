@@ -69,6 +69,29 @@ export const ticketCategoryLabels: Record<string, string> = {
   other: '其他问题',
 }
 
+export const problemTypeLabels: Record<string, string> = {
+  质量问题: '质量问题',
+  发错货: '发错货',
+  退换货申请: '退换货申请',
+  物流未收到: '物流未收到',
+  订单履约: '订单履约',
+  发票与凭证: '发票与凭证',
+  其他: '其他',
+}
+
+export const ticketTypeLabels: Record<string, string> = {
+  refund_only: '仅退款',
+  return_refund: '退货退款',
+  exchange: '换货',
+  repair: '维修',
+  logistics: '物流跟进',
+  urge_shipment: '催发货',
+  order_modify: '订单修改',
+  invoice: '开票',
+  reject: '不予受理',
+  other: '其他处理',
+}
+
 export const orderSourceLabels: Record<string, string> = {
   app: 'APP',
   web: '网页',
@@ -155,3 +178,13 @@ export function ticketCategoryLabel(category: string | null | undefined): string
   if (!category) return '待分类'
   return ticketCategoryLabels[category] ?? category
 }
+export function problemTypeLabel(value: string | null | undefined): string {
+  if (!value) return '待分类'
+  return problemTypeLabels[value] ?? value
+}
+
+export function ticketTypeLabel(value: string | null | undefined): string {
+  if (!value) return ''
+  return ticketTypeLabels[value] ?? value
+}
+

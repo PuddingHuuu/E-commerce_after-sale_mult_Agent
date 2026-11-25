@@ -17,7 +17,7 @@ import {
 } from '@/utils/format'
 import {
   platformTicketGroups,
-  ticketCategoryLabel,
+  problemTypeLabel,
 } from '@/utils/labels'
 import StatusTag from '@/components/common/StatusTag.vue'
 import PlatformTicketDrawer from '@/components/platform/PlatformTicketDrawer.vue'
@@ -175,7 +175,7 @@ onMounted(loadTickets)
                 <span class="ticket-dot" />
                 <strong>{{ row.subject }}</strong>
               </div>
-              <span>{{ row.ticket_no }} · {{ ticketCategoryLabel(row.category) }}</span>
+              <span>{{ row.ticket_no }} · {{ problemTypeLabel(row.problem_type) }}</span>
             </div>
           </template>
         </el-table-column>

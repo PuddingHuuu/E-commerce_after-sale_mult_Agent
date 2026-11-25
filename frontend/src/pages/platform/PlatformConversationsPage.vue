@@ -22,7 +22,7 @@ import type {
 import { platformApi } from '@/api/platform'
 import { showError } from '@/api/http'
 import { fromNow } from '@/utils/format'
-import { platformConversationFilters, ticketCategoryLabel } from '@/utils/labels'
+import { platformConversationFilters, problemTypeLabel } from '@/utils/labels'
 import StatusTag from '@/components/common/StatusTag.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import ChatStream from '@/components/chat/ChatStream.vue'
@@ -497,7 +497,7 @@ onBeforeUnmount(() => {
               <span class="linked-ticket__icon"><el-icon><Tickets /></el-icon></span>
               <span class="linked-ticket__copy">
                 <strong>{{ ticket.subject }}</strong>
-                <small>{{ ticket.ticket_no }} · {{ ticketCategoryLabel(ticket.category) }}</small>
+                <small>{{ ticket.ticket_no }} · {{ problemTypeLabel(ticket.problem_type) }}</small>
               </span>
               <StatusTag kind="ticket" :value="ticket.status" />
               <el-icon class="linked-arrow"><ArrowRight /></el-icon>

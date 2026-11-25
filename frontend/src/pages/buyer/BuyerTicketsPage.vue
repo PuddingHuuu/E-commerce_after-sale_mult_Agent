@@ -11,7 +11,7 @@ import type { Page, Ticket } from '@/types/api'
 import { buyerApi } from '@/api/buyer'
 import { showError } from '@/api/http'
 import { formatDateTime, fromNow } from '@/utils/format'
-import { ticketCategoryLabel } from '@/utils/labels'
+import { problemTypeLabel } from '@/utils/labels'
 import StatusTag from '@/components/common/StatusTag.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import AfterSaleDialog from '@/components/buyer/AfterSaleDialog.vue'
@@ -118,7 +118,7 @@ onBeforeUnmount(() => {
                 <span>·</span>
                 {{ ticket.order?.order_no || '关联订单' }}
                 <span>·</span>
-                {{ ticketCategoryLabel(ticket.category) }}
+                {{ problemTypeLabel(ticket.problem_type) }}
               </p>
             </div>
             <el-icon class="ticket-card__arrow"><ArrowRight /></el-icon>

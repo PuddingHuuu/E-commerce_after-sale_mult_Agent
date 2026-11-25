@@ -22,7 +22,7 @@ import {
 import {
   agentNameLabels,
   agentStatusLabels,
-  ticketCategoryLabel,
+  problemTypeLabel,
 } from '@/utils/labels'
 import StatusTag from '@/components/common/StatusTag.vue'
 
@@ -120,7 +120,7 @@ function runSummary(runId: number): string {
           <div>
             <p class="eyebrow">TICKET DETAIL</p>
             <div class="drawer-title-row">
-              <h2>{{ ticketCategoryLabel(ticket.category) }}工单</h2>
+              <h2>{{ problemTypeLabel(ticket.problem_type) }}工单</h2>
               <StatusTag kind="ticket" :value="ticket.status" dot />
             </div>
             <p class="ticket-no">{{ ticket.ticket_no }}</p>

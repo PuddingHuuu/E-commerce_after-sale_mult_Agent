@@ -20,7 +20,7 @@ import {
   formatDateTime,
   fromNow,
 } from '@/utils/format'
-import { ticketCategoryLabel } from '@/utils/labels'
+import { problemTypeLabel, ticketTypeLabel } from '@/utils/labels'
 import StatusTag from '@/components/common/StatusTag.vue'
 
 const route = useRoute()
@@ -300,7 +300,7 @@ onBeforeUnmount(() => {
                 </div>
               </div>
               <span v-if="ticket.category" class="category-chip">
-                {{ ticketCategoryLabel(ticket.category) }}
+                {{ problemTypeLabel(ticket.problem_type) }}
               </span>
             </div>
 
@@ -381,7 +381,7 @@ onBeforeUnmount(() => {
               </div>
               <div>
                 <dt>AI 分类</dt>
-                <dd>{{ ticketCategoryLabel(ticket.category) }}</dd>
+                <dd>{{ problemTypeLabel(ticket.problem_type) }}<span v-if="ticket.ticket_type"> · {{ ticketTypeLabel(ticket.ticket_type) }}</span></dd>
               </div>
               <div v-if="ticket.feedback_reason">
                 <dt>转人工原因</dt>
@@ -445,7 +445,7 @@ onBeforeUnmount(() => {
                 <span class="done" />
                 <div>
                   <strong>AI 生成处理建议</strong>
-                  <p>{{ ticketCategoryLabel(ticket.category) }}</p>
+                  <p>{{ problemTypeLabel(ticket.problem_type) }}</p>
                 </div>
               </div>
               <div v-if="hasConversation">

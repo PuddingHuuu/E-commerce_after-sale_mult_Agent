@@ -113,6 +113,8 @@ export interface Ticket {
   description: string
   expected_resolution: string | null
   category: string | null
+  problem_type: string | null
+  ticket_type: string | null
   confidence: number | null
   status: string
   priority: string
@@ -180,6 +182,8 @@ export interface LinkedTicket {
   subject: string
   status: string
   category: string | null
+  problem_type: string | null
+  ticket_type: string | null
   updated_at: string
 }
 
