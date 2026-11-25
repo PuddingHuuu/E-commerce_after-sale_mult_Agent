@@ -43,7 +43,8 @@ def _detect_emotion(text: str) -> str:
 def _detect_wants(text: str) -> str:
     if any(w in text for w in ("取消订单", "取消吧", "拦截", "不想要了帮我取消")):
         return "取消"
-    if any(w in text for w in ("改地址", "地址写错", "地址填错", "改收货", "换地址",
+    if any(w in text for w in ("改地址", "地址写错", "地址填错", "改收货", "换地址", "更改地址",
+                               "修改地址", "改一下地址", "地址改", "改成", "改到", "更改",
                                "改规格", "换个颜色", "换个尺码", "改型号")):
         return "改"
     if any(w in text for w in ("换", "换货", "换新", "换一个", "补发", "重新发")):
@@ -138,11 +139,12 @@ def process_ticket(ticket_id: int) -> None:
             return
 
         text = f"{ticket.description} {ticket.expected_resolution or ''}"
-        wants = _detect_wants(text)
         emotion = _detect_emotion(text)
 
         # ① 分类 Agent：只判问题类型
         problem = classify_problem(ticket.description, ticket.expected_resolution)
+        # 优先用模型判断出的动作；模型没给（或走规则兜底）再用关键词
+        wants = problem.get("action") or _detect_wants(text)
         ticket.problem_type = problem["problem_type"]
         ticket.confidence = problem["confidence"]
         _add_run(

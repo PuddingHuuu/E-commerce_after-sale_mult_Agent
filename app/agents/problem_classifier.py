@@ -34,6 +34,17 @@ PROBLEM_TYPES = (
     "其他",
 )
 
+# 模型输出的动作 -> 内部诉求代码
+ACTION_MAP: dict[str, str] = {
+    "催发货": "催",
+    "改地址": "改",
+    "取消": "取消",
+    "换货": "换",
+    "退货": "退",
+    "维修": "修",
+    "开票": "开票",
+}
+
 # 每个选项的判例说明会一起发给 Jev，写得越清楚分得越准
 CRITERIA: dict[str, str] = {
     "质量问题": "商品本身有问题或运输中受损：到手就碎、有划痕、功能故障、开不了机、用几天就坏；"
@@ -252,8 +263,11 @@ def _classify_by_llm(text: str) -> dict[str, Any] | None:
         "- 例：'咖啡很难喝，喝起来味道不对' -> 退换货申请（主观口味）\n"
         "- 例：'咖啡有股霉味，喝着发酸' -> 质量问题（变质）\n"
         "- 例：'咖啡太苦了，我不喜欢这个口味' -> 退换货申请（主观偏好）\n\n"
-        '输出：{"problem_type":"类别","confidence":0.0到1.0,"human_damage":true/false/null,'
-        '"severity":"严重/轻微/null","reason":"一句话理由"}'
+        "同时判断用户明确要求做什么（action），只能选一个：\n"
+        "催发货 / 改地址 / 取消 / 换货 / 退货 / 维修 / 开票 / 无\n"
+        "- 用户没说清要干什么，填「无」\n\n"
+        '输出：{"problem_type":"类别","action":"动作","confidence":0.0到1.0,'
+        '"human_damage":true/false/null,"severity":"严重/轻微/null","reason":"一句话理由"}'
     )
 
     started = time.perf_counter()
@@ -270,8 +284,12 @@ def _classify_by_llm(text: str) -> dict[str, Any] | None:
     if human_damage is not None:
         human_damage = bool(human_damage)
 
+    action_raw = str(data.get("action") or "").strip()
+    action = ACTION_MAP.get(action_raw)
+
     return {
         "problem_type": problem_type,
+        "action": action,
         "confidence": round(confidence, 4),
         "human_damage": human_damage,
         "damage_severity": data.get("severity") if data.get("severity") in ("严重", "轻微") else _pick_severity(text),
