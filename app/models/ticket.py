@@ -34,6 +34,8 @@ class Ticket(Base):
     description: Mapped[str] = mapped_column(Text, nullable=False)
     expected_resolution: Mapped[str | None] = mapped_column(String(500), nullable=True)
     category: Mapped[str | None] = mapped_column(String(32), nullable=True, index=True)
+    problem_type: Mapped[str | None] = mapped_column(String(32), nullable=True, index=True)
+    ticket_type: Mapped[str | None] = mapped_column(String(32), nullable=True, index=True)
     confidence: Mapped[float | None] = mapped_column(Float, nullable=True)
     status: Mapped[str] = mapped_column(
         String(32),

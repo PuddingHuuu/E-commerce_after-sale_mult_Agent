@@ -1,7 +1,7 @@
 from fastapi import APIRouter, BackgroundTasks, Depends, Query
 from sqlalchemy.orm import Session
 
-from app.agents.orchestrator import process_ticket
+from app.services.ticket_pipeline import process_ticket
 from app.api.deps import AuthContext, require_roles
 from app.core.constants import Role
 from app.db.session import get_db

@@ -37,3 +37,6 @@ Thumbs.db
 *.sqlite3
 ui-check/
 ui-e2e/
+
+# 本地补丁备份
+.patch_backup/

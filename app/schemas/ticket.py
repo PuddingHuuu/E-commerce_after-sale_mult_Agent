@@ -55,6 +55,8 @@ class TicketOut(BaseModel):
     description: str
     expected_resolution: str | None = None
     category: str | None = None
+    problem_type: str | None = None
+    ticket_type: str | None = None
     confidence: float | None = None
     status: str
     priority: str

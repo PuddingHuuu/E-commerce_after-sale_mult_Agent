@@ -74,3 +74,26 @@ AFTER_SALE_STEPS: dict[str, list[str]] = {
     "logistics": ["核对物流公司与运单号", "确认最近物流节点", "必要时转人工核实"],
     "other": ["补充确认问题信息", "结合订单和售后政策判断", "必要时转人工处理"],
 }
+
+# 问题类型：由分类 Agent 判定，回答"用户遇到什么"
+PROBLEM_TYPE_LABELS: dict[str, str] = {
+    "质量问题": "质量问题",
+    "发错货": "发错货",
+    "退换货申请": "退换货申请",
+    "维修/保修": "维修/保修",
+    "物流未收到": "物流未收到",
+    "发票与凭证": "发票与凭证",
+    "其他": "其他",
+}
+
+# 工单类型：由规则表判定，回答"我们该怎么办"
+TICKET_TYPE_LABELS: dict[str, str] = {
+    "refund_only": "仅退款",
+    "return_refund": "退货退款",
+    "exchange": "换货",
+    "repair": "维修",
+    "logistics": "物流跟进",
+    "invoice": "开票",
+    "reject": "不予受理",
+    "other": "其他处理",
+}

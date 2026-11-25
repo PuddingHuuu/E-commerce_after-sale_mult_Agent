@@ -53,9 +53,28 @@ def get_db() -> Generator[Session, None, None]:
         db.close()
 
 
+def _ensure_ticket_columns() -> None:
+    """SQLite 轻量迁移：给已存在的 tickets 表补新列。"""
+    from sqlalchemy import inspect, text
+
+    inspector = inspect(engine)
+    if "tickets" not in inspector.get_table_names():
+        return
+    existing = {col["name"] for col in inspector.get_columns("tickets")}
+    additions = {
+        "problem_type": "ALTER TABLE tickets ADD COLUMN problem_type VARCHAR(32)",
+        "ticket_type": "ALTER TABLE tickets ADD COLUMN ticket_type VARCHAR(32)",
+    }
+    with engine.begin() as conn:
+        for column, ddl in additions.items():
+            if column not in existing:
+                conn.execute(text(ddl))
+
+
 def init_db() -> None:
     from app.db.seed import seed_demo_data
 
     Base.metadata.create_all(bind=engine)
+    _ensure_ticket_columns()
     with SessionLocal() as db:
         seed_demo_data(db)
