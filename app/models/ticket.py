@@ -36,6 +36,9 @@ class Ticket(Base):
     category: Mapped[str | None] = mapped_column(String(32), nullable=True, index=True)
     problem_type: Mapped[str | None] = mapped_column(String(32), nullable=True, index=True)
     ticket_type: Mapped[str | None] = mapped_column(String(32), nullable=True, index=True)
+    resolution: Mapped[str | None] = mapped_column(String(32), nullable=True, index=True)
+    return_tracking_no: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    operator_note: Mapped[str | None] = mapped_column(Text, nullable=True)
     confidence: Mapped[float | None] = mapped_column(Float, nullable=True)
     status: Mapped[str] = mapped_column(
         String(32),

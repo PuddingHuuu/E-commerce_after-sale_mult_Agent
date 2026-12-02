@@ -19,7 +19,11 @@ if settings.is_sqlite:
     connect_args["check_same_thread"] = False
 else:
     engine_kwargs["pool_pre_ping"] = True
-    engine_kwargs["pool_recycle"] = 3600
+    # Tailscale 走的可能是中继链路，延迟高且空闲连接容易被掐断
+    engine_kwargs["pool_recycle"] = 300
+    connect_args["connect_timeout"] = 15
+    connect_args["read_timeout"] = 60
+    connect_args["write_timeout"] = 60
 
 engine: Engine = create_engine(
     settings.database_url,
@@ -64,6 +68,9 @@ def _ensure_ticket_columns() -> None:
     additions = {
         "problem_type": "ALTER TABLE tickets ADD COLUMN problem_type VARCHAR(32)",
         "ticket_type": "ALTER TABLE tickets ADD COLUMN ticket_type VARCHAR(32)",
+        "resolution": "ALTER TABLE tickets ADD COLUMN resolution VARCHAR(32)",
+        "return_tracking_no": "ALTER TABLE tickets ADD COLUMN return_tracking_no VARCHAR(64)",
+        "operator_note": "ALTER TABLE tickets ADD COLUMN operator_note TEXT",
     }
     with engine.begin() as conn:
         for column, ddl in additions.items():

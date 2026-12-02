@@ -60,6 +60,19 @@ export const priorityMeta: Record<string, Meta> = {
   urgent: { label: '紧急', tone: 'red' },
 }
 
+export const resolutionLabels: Record<string, string> = {
+  refunded: '已退款',
+  exchanged: '已换货',
+  repaired: '已维修',
+  rejected: '已驳回',
+  closed: '已关闭',
+}
+
+export function resolutionLabel(value: string | null | undefined): string {
+  if (!value) return ''
+  return resolutionLabels[value] ?? value
+}
+
 export const ticketCategoryLabels: Record<string, string> = {
   refund_only: '仅退款',
   return_refund: '退货退款',

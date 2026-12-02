@@ -17,6 +17,12 @@ export interface PlatformTicketQuery {
   page_size?: number
 }
 
+export interface TicketResolvePayload {
+  resolution: string
+  return_tracking_no?: string | null
+  note?: string | null
+}
+
 export interface PlatformOrderQuery {
   keyword?: string
   status?: string
@@ -52,6 +58,14 @@ export const platformApi = {
       method: 'PATCH',
       url: `/platform/tickets/${ticketId}`,
       data: { status },
+    })
+  },
+
+  resolveTicket(ticketId: number, payload: TicketResolvePayload): Promise<Ticket> {
+    return apiRequest<Ticket>('platform', {
+      method: 'POST',
+      url: `/platform/tickets/${ticketId}/resolve`,
+      data: payload,
     })
   },
 

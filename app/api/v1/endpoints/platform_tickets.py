@@ -5,7 +5,7 @@ from app.api.deps import AuthContext, require_roles
 from app.core.constants import Role
 from app.db.session import get_db
 from app.schemas.common import Page
-from app.schemas.ticket import PlatformTicketUpdateRequest, TicketAdminOut
+from app.schemas.ticket import PlatformTicketUpdateRequest, TicketAdminOut, TicketResolveRequest
 from app.services import ticket_service
 
 router = APIRouter(prefix="/platform/tickets", tags=["平台-工单"])
@@ -49,3 +49,13 @@ def update_ticket(
     db: Session = Depends(get_db),
 ) -> TicketAdminOut:
     return ticket_service.update_platform_ticket(db, ticket_id, payload.status, auth.user)
+
+
+@router.post("/{ticket_id}/resolve", response_model=TicketAdminOut)
+def resolve_ticket(
+    ticket_id: int,
+    payload: TicketResolveRequest,
+    auth: AuthContext = Depends(platform_only),
+    db: Session = Depends(get_db),
+) -> TicketAdminOut:
+    return ticket_service.resolve_ticket(db, ticket_id, payload, auth.user)

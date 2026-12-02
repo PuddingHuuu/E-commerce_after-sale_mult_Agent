@@ -23,6 +23,7 @@ import {
   agentNameLabels,
   agentStatusLabels,
   problemTypeLabel,
+  resolutionLabel,
 } from '@/utils/labels'
 import StatusTag from '@/components/common/StatusTag.vue'
 
@@ -46,6 +47,7 @@ const ticket = ref<Ticket | null>(null)
 const loading = ref(false)
 const updating = ref(false)
 const expandedRuns = ref<number[]>([])
+const resolveForm = ref({ resolution: '', return_tracking_no: '', note: '' })
 
 async function loadTicket(): Promise<void> {
   if (!props.ticketId) return
@@ -73,6 +75,28 @@ async function updateStatus(status: string): Promise<void> {
   try {
     ticket.value = await platformApi.updateTicket(ticket.value.id, status)
     ElMessage.success(status === 'resolved' ? '工单已标记为已解决' : '工单已关闭')
+    emit('updated')
+  } catch (error) {
+    showError(error)
+  } finally {
+    updating.value = false
+  }
+}
+
+async function submitResolve(): Promise<void> {
+  if (!ticket.value || updating.value) return
+  if (!resolveForm.value.resolution) {
+    ElMessage.warning('请先选择处理结果')
+    return
+  }
+  updating.value = true
+  try {
+    ticket.value = await platformApi.resolveTicket(ticket.value.id, {
+      resolution: resolveForm.value.resolution,
+      return_tracking_no: resolveForm.value.return_tracking_no || null,
+      note: resolveForm.value.note || null,
+    })
+    ElMessage.success('处理结果已提交，工单已结案')
     emit('updated')
   } catch (error) {
     showError(error)
@@ -255,6 +279,27 @@ function runSummary(runId: number): string {
           </div>
           <el-button size="small" type="primary" @click="goConversation">进入会话</el-button>
         </section>
+        <section v-if="!['resolved', 'closed'].includes(ticket.status)" class="detail-card resolve-card">
+          <h3>人工处理结果</h3>
+          <div class="resolve-form">
+            <el-select v-model="resolveForm.resolution" size="small" placeholder="选择处理结果">
+              <el-option label="已退款" value="refunded" />
+              <el-option label="已换货" value="exchanged" />
+              <el-option label="已维修" value="repaired" />
+              <el-option label="已驳回" value="rejected" />
+              <el-option label="已关闭" value="closed" />
+            </el-select>
+            <el-input v-model="resolveForm.return_tracking_no" size="small" placeholder="退回物流单号（选填）" />
+            <el-input v-model="resolveForm.note" size="small" type="textarea" :rows="2" placeholder="处理备注" />
+          </div>
+        </section>
+
+        <section v-else-if="ticket.resolution" class="detail-card resolve-card">
+          <h3>处理结果</h3>
+          <p>处理方式：{{ resolutionLabel(ticket.resolution) }}</p>
+          <p v-if="ticket.return_tracking_no">退回单号：{{ ticket.return_tracking_no }}</p>
+          <p v-if="ticket.operator_note">处理备注：{{ ticket.operator_note }}</p>
+        </section>
       </div>
 
       <footer class="drawer-foot">
@@ -271,9 +316,9 @@ function runSummary(runId: number): string {
             v-if="!['resolved', 'closed'].includes(ticket.status)"
             type="primary"
             :loading="updating"
-            @click="updateStatus('resolved')"
+            @click="submitResolve"
           >
-            标记已解决
+            提交处理结果
           </el-button>
         </div>
       </footer>

@@ -3,7 +3,7 @@ from uuid import uuid4
 
 from fastapi import HTTPException, status
 from sqlalchemy import func, or_, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app.core.constants import (
     TICKET_GROUP_STATUSES,
@@ -152,6 +152,13 @@ def platform_tickets_page(
 ) -> Page[TicketAdminOut]:
     base = (
         select(Ticket)
+        .options(
+            selectinload(Ticket.order).selectinload(Order.items),
+            selectinload(Ticket.customer),
+            selectinload(Ticket.assignee),
+            selectinload(Ticket.conversation),
+            selectinload(Ticket.agent_runs),
+        )
         .join(Order, Order.id == Ticket.order_id)
         .join(User, User.id == Ticket.customer_id)
     )
@@ -225,6 +232,40 @@ def update_platform_ticket(
         ticket.order.after_sale_status = "completed"
     else:
         ticket.order.after_sale_status = "completed"
+    db.commit()
+    db.refresh(ticket)
+    return serialize_admin_ticket(db, ticket)
+
+
+RESOLUTION_LABELS = {
+    "refunded": "已退款",
+    "exchanged": "已换货",
+    "repaired": "已维修",
+    "rejected": "已驳回",
+    "closed": "已关闭",
+}
+
+
+def resolve_ticket(db: Session, ticket_id: int, payload, operator: User) -> TicketAdminOut:
+    """平台客服提交人工处理结果，工单结案。"""
+    ticket = db.get(Ticket, ticket_id)
+    if ticket is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="售后单不存在")
+    if payload.resolution not in RESOLUTION_LABELS:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="处理结果不合法")
+
+    ticket.resolution = payload.resolution
+    ticket.return_tracking_no = payload.return_tracking_no
+    ticket.operator_note = payload.note
+    ticket.assignee_id = operator.id
+    ticket.status = TicketStatus.RESOLVED.value
+    ticket.resolved_at = datetime.now()
+    ticket.updated_at = datetime.now()
+
+    order = db.get(Order, ticket.order_id)
+    if order is not None:
+        order.after_sale_status = "completed"
+
     db.commit()
     db.refresh(ticket)
     return serialize_admin_ticket(db, ticket)

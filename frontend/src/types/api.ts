@@ -115,6 +115,9 @@ export interface Ticket {
   category: string | null
   problem_type: string | null
   ticket_type: string | null
+  resolution: string | null
+  return_tracking_no: string | null
+  operator_note: string | null
   confidence: number | null
   status: string
   priority: string

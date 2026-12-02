@@ -57,6 +57,9 @@ class TicketOut(BaseModel):
     category: str | None = None
     problem_type: str | None = None
     ticket_type: str | None = None
+    resolution: str | None = None
+    return_tracking_no: str | None = None
+    operator_note: str | None = None
     confidence: float | None = None
     status: str
     priority: str
@@ -84,6 +87,14 @@ class TicketAdminOut(TicketOut):
 
 class PlatformTicketUpdateRequest(BaseModel):
     status: str
+
+
+class TicketResolveRequest(BaseModel):
+    """人工处理结果。resolution 取值见 RESOLUTION_LABELS。"""
+
+    resolution: str
+    return_tracking_no: str | None = Field(default=None, max_length=64)
+    note: str | None = Field(default=None, max_length=500)
 
 
 class TicketSummaryOut(BaseModel):
