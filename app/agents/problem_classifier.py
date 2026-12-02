@@ -295,7 +295,19 @@ def _classify_by_llm(text: str) -> dict[str, Any] | None:
 
     started = time.perf_counter()
     # 分类任务用温度 0，保证同一句话每次结果一致
-    result = llm_client.chat_json(system_prompt, f"工单文本：{text}", temperature=0.0)
+    # 模型偶尔会返回非法 JSON，重试一次再交给上层兜底
+    last_exc: Exception | None = None
+    result = None
+    for attempt in range(2):
+        try:
+            result = llm_client.chat_json(system_prompt, f"工单文本：{text}", temperature=0.0)
+            break
+        except Exception as exc:  # noqa: BLE001
+            last_exc = exc
+            if attempt == 1:
+                raise
+    if result is None and last_exc is not None:
+        raise last_exc
     data = result.data
 
     problem_type = str(data.get("problem_type", "")).strip()
