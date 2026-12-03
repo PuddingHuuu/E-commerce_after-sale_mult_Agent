@@ -2,27 +2,16 @@
 """问题类型分类 Agent。
 
 职责边界：只回答「用户遇到的是哪一类问题」，不回答「该怎么处理」。
-  - 有 TYPESAFE_API_KEY 时调 Jev（Choice 题型，输出概率分布）
-  - 没有 key 或调用失败时退回关键词规则
+  - 优先调用 DeepSeek（temperature=0，保证同一输入结果一致）
+  - 模型不可用或返回异常时退回关键词规则
   - 两者都会给出 confidence 和 need_human，交给上层做策略判断
-
-环境变量：
-  TYPESAFE_API_KEY   Jev 的密钥（TypeSafe 控制台获取）
 """
 from __future__ import annotations
 
-import json
-import os
 import time
-import urllib.error
-import urllib.request
 from typing import Any
 
 from app.core.config import settings
-
-JEV_ENDPOINT = os.environ.get("JEV_BASE_URL", "https://jevmodel.org/v1/systemone")
-JEV_MODEL = "jev-latest"
-JEV_TIMEOUT = 8.0
 
 PROBLEM_TYPES = (
     "质量问题",
@@ -49,20 +38,7 @@ ACTION_MAP: dict[str, str] = {
     "拒绝": "拒绝",
 }
 
-# 每个选项的判例说明会一起发给 Jev，写得越清楚分得越准
-CRITERIA: dict[str, str] = {
-    "质量问题": "商品本身有问题或运输中受损：到手就碎、有划痕、功能故障、开不了机、用几天就坏；"
-                "也包括询问或要求维修、保修、送修、返厂、上门维修。",
-    "发错货": "收到的和订单不一致：规格、颜色、型号、数量对不上，或收到别人的包裹、少发漏发。",
-    "退换货申请": "商品没毛病，用户就是不想要、尺码不合适、不喜欢，或正常申请七天无理由退换。",
-    "物流未收到": "已发货但没正常送到：停滞、超时、丢件、错投、显示签收却没收到。",
-    "订单履约": "货还没发出去时对发货环节的诉求：催发货、改收货地址、改规格、取消订单。"
-                "注意：货一旦发出，改地址和取消就属于物流问题，不是这一类。",
-    "发票与凭证": "要求开发票、补开、重开、改抬头、要开票凭证。",
-    "其他": "以上都不贴合：无理诉求、纯情绪、闲聊、乱码、要求转人工。",
-}
-
-# 关键词规则：Jev 不可用时的兜底，也用来识别 Jev 明显判错的情况
+# 关键词规则：模型不可用时的兜底
 KEYWORDS: dict[str, tuple[str, ...]] = {
     "质量问题": ("碎", "裂", "破", "坏", "划痕", "刮花", "掉色", "异味", "漏水", "故障",
                 "开不了机", "不工作", "充不进电", "没声音", "瑕疵", "开线", "不保温",
@@ -107,77 +83,6 @@ def _pick_severity(text: str) -> str | None:
     if any(w in text for w in MINOR_HINTS):
         return "轻微"
     return None
-
-
-def _jev_key() -> str:
-    """支持 JEV_API_KEY 和 TYPESAFE_API_KEY 两个变量名。"""
-    return (os.environ.get("JEV_API_KEY") or os.environ.get("TYPESAFE_API_KEY") or "").strip()
-
-
-def _jev_available() -> bool:
-    return bool(_jev_key())
-
-
-def _classify_by_jev(text: str) -> dict[str, Any] | None:
-    key = _jev_key()
-    if not key:
-        return None
-
-    payload = {
-        "model": JEV_MODEL,
-        "state": text,
-        "questions": {
-            "problem_type": {
-                "type": "choice",
-                "instructions": "这段售后描述的核心问题属于哪一类？只选一个最贴合的。",
-                "criteria": CRITERIA,
-            },
-            "human_damage": {
-                "type": "noul",
-                "instructions": "用户是否暗示或承认商品损坏是由自己造成的？",
-            },
-            "wants_human": {
-                "type": "noul",
-                "instructions": "用户是否明确要求转人工、拒绝 AI 处理？",
-            },
-        },
-    }
-    started = time.perf_counter()
-    body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
-    request = urllib.request.Request(
-        JEV_ENDPOINT,
-        data=body,
-        headers={
-            "Authorization": f"Bearer {key}",
-            "Content-Type": "application/json; charset=utf-8",
-        },
-        method="POST",
-    )
-    with urllib.request.urlopen(request, timeout=JEV_TIMEOUT) as response:
-        data = json.loads(response.read().decode("utf-8"))
-    answers = data.get("answers", {})
-    intent = answers.get("problem_type") or {}
-    choice = intent.get("choice")
-    if choice not in PROBLEM_TYPES:
-        return None
-
-    confidence = float(intent.get("confidence") or 0.0)
-    noul_hd = float((answers.get("human_damage") or {}).get("noul") or 0.0)
-    human_damage = noul_hd >= 0.6 and not any(w in text for w in HUMAN_DAMAGE_NEGATIONS)
-    wants_human = float((answers.get("wants_human") or {}).get("noul") or 0.0) >= 0.6
-
-    return {
-        "problem_type": choice,
-        "confidence": round(confidence, 4),
-        "probabilities": intent.get("probabilities", {}),
-        "human_damage": human_damage if human_damage else None,
-        "damage_severity": _pick_severity(text),
-        "need_human": wants_human or confidence < settings.ai_confidence_threshold,
-        "reason": "用户要求转人工" if wants_human else "",
-        "source": "jev",
-        "duration_ms": int((time.perf_counter() - started) * 1000),
-        "model": data.get("model", JEV_MODEL),
-    }
 
 
 def _classify_by_rules(text: str) -> dict[str, Any]:
@@ -262,10 +167,11 @@ def _classify_by_llm(text: str) -> dict[str, Any] | None:
         "用户没说清要干什么时填「无」，不要替他假设。\n"
         "注意：「还能保修吗」「怎么修」「去哪修」这类询问保修/维修的说法，action 填「维修」；"
         "只是问流程、问进度、问政策那类，action 填「咨询」。\n"
+        "订单还没发货时，问「什么时候能发」「怎么还没发」属于催促，action 填「催发货」，不要填「咨询」。\n"
         "乱码、闲聊、与售后无关、内容太少看不出诉求 → 填「澄清」。\n"
         "无理诉求、索要他人信息、超额索赔、要求违规操作 → 填「拒绝」。\n\n"
         "## 常见说法对照（按这些说法归类，不要按字面直觉）\n"
-        "订单履约：还没发货、怎么还不发、什么时候发、催一下、快点、加急、赶紧发、"
+        "订单履约：还没发货、怎么还不发、什么时候发、什么时候能发、什么时候能发出来、催一下、快点、加急、赶紧发、"
         "改地址、改成XX、地址写错、地址填错、换收货人、换个地址、改规格、换个颜色、不要了取消、拦截\n"
         "物流未收到：物流不动、卡住、三天没更新、一直不更新、显示签收没收到、快递柜没有、"
         "丢件、送错、送到别的小区、被退回、快递联系不上、没收到货、到现在还没收到、还没送到\n"
@@ -346,18 +252,8 @@ def _classify_by_llm(text: str) -> dict[str, Any] | None:
 
 
 def classify_problem(description: str, expected_resolution: str | None = None) -> dict[str, Any]:
-    """返回问题类型判定结果。优先级：Jev → DeepSeek → 关键词规则，永远不抛异常。"""
+    """返回问题类型判定结果。优先级：DeepSeek → 关键词规则，永远不抛异常。"""
     text = f"{description} {expected_resolution or ''}".strip()
-
-    if _jev_available():
-        try:
-            result = _classify_by_jev(text)
-            if result is not None:
-                return result
-        except Exception as exc:
-            fallback = _classify_by_rules(text)
-            fallback["reason"] = f"Jev 调用失败，已退回规则：{type(exc).__name__}"
-            return fallback
 
     try:
         result = _classify_by_llm(text)
@@ -371,4 +267,4 @@ def classify_problem(description: str, expected_resolution: str | None = None) -
     return _classify_by_rules(text)
 
 
-__all__ = ["classify_problem", "PROBLEM_TYPES", "CRITERIA"]
+__all__ = ["classify_problem", "PROBLEM_TYPES"]
