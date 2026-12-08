@@ -14,6 +14,8 @@ from app.models import (
     Merchant,
     Order,
     OrderItem,
+    Product,
+    ProductSKU,
     Ticket,
     TicketAgentRun,
     User,
@@ -31,6 +33,7 @@ DEMO_PLATFORM_PASSWORD = "Platform1234"
 DEMO_MERCHANT_PASSWORD = "Merchant1234"
 
 SEED_ORDERS_PATH = Path(__file__).resolve().parents[2] / "database" / "orders_seed_data.json"
+SEED_PRODUCTS_PATH = Path(__file__).resolve().parents[2] / "database" / "products_seed.json"
 
 
 def _parse_dt(value: str | None) -> datetime | None:
@@ -95,6 +98,39 @@ def _ensure_users(db: Session) -> tuple[User, User, Merchant]:
         db.flush()
 
     return customer, platform, merchant
+
+
+def _seed_products_if_empty(db: Session) -> None:
+    if db.scalar(select(func.count()).select_from(Product)) > 0:
+        return
+    if not SEED_PRODUCTS_PATH.exists():
+        return
+
+    payload = json.loads(SEED_PRODUCTS_PATH.read_text(encoding="utf-8"))
+    for raw in payload.get("products", []):
+        product = Product(
+            id=raw["id"],
+            name=raw["name"],
+            category=raw["category"],
+            brand=raw.get("brand"),
+            description=raw.get("description"),
+            attributes=raw.get("attributes") or {},
+            warranty_months=raw.get("warranty_months", 12),
+            is_special_category=bool(raw.get("is_special_category")),
+            after_sale_note=raw.get("after_sale_note"),
+            status=raw.get("status", "active"),
+        )
+        for sku_raw in raw.get("skus", []):
+            product.skus.append(
+                ProductSKU(
+                    sku_id=sku_raw["sku_id"],
+                    spec=sku_raw.get("spec"),
+                    price=Decimal(sku_raw["price"]),
+                    status=sku_raw.get("status", "active"),
+                )
+            )
+        db.add(product)
+    db.flush()
 
 
 def _seed_orders_if_empty(db: Session) -> None:
@@ -566,6 +602,7 @@ def _consolidate_customer_conversations(db: Session) -> None:
 def seed_demo_data(db: Session) -> None:
     """Seed demo accounts and data once. Safe to call on every startup."""
     customer, platform, merchant = _ensure_users(db)
+    _seed_products_if_empty(db)
     _seed_orders_if_empty(db)
     _seed_demo_tickets_if_empty(db, customer, platform, merchant)
     _consolidate_customer_conversations(db)

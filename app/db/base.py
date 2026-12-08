@@ -29,6 +29,8 @@ def load_models() -> None:
         Merchant,
         Order,
         OrderItem,
+        Product,
+        ProductSKU,
         Ticket,
         TicketAgentRun,
         User,

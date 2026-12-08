@@ -193,6 +193,9 @@ knowledge_base/
 │  │  ├─ repository.py
 │  │  ├─ after_sale.py
 │  │  └─ README.md
+│  ├─ product_ops/                   # 内部商品信息查询（AI 使用）
+│  │  ├─ query.py
+│  │  └─ README.md
 │  ├─ schemas/                       # Pydantic 接口模型
 │  ├─ services/
 │  │  ├─ ticket_pipeline.py          # 分类 → 事实 → 规则 → 回复 → 落库
@@ -267,8 +270,9 @@ uv run uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 
 1. 自动建表，并给已有的 `tickets` 表补新增列
 2. 创建三个演示账号和演示商家
-3. 如果订单表为空，自动写入 50 条演示订单
-4. 创建 AI/人工阶段的演示工单和会话
+3. 如果商品表为空，自动写入 41 个演示商品和 SKU
+4. 如果订单表为空，自动写入 50 条演示订单
+5. 创建 AI/人工阶段的演示工单和会话
 
 SQLite 快速演示：
 
@@ -322,7 +326,7 @@ npm run dev
 uv run pytest -q
 ```
 
-当前共 13 个测试，覆盖：
+当前共 17 个测试，覆盖：
 
 - 三端登录和角色隔离
 - 订单列表与平台搜索
@@ -334,6 +338,7 @@ uv run pytest -q
 - 部分退款保持支付状态
 - 流程走完自动结案并回写订单
 - 订单 CRUD、删除保护、退款幂等
+- 商品按 ID / SKU 查询、关键词与类目检索、售后画像
 - 知识库 `policy_ref` 覆盖完整性
 
 前端构建：

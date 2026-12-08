@@ -102,7 +102,7 @@ tickets 1 ── N ticket_agent_runs
 3. 订单表为空时读取 `orders_seed_data.json` 写入 50 条订单
 4. 创建 AI 处理中、转人工、人工处理中、已完成等演示工单和会话
 
-商品主数据目前通过独立脚本导入（后续商品模块接入后可由后端自动建表）：
+后端启动时如果 `products` 表为空，会自动读取 `products_seed.json` 写入 41 个商品和 SKU。也可以手动执行脚本：
 
 ```bash
 mysql -h 100.73.70.4 -P 3306 -u root -p \

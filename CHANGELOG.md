@@ -13,7 +13,9 @@
 - 知识库扩展：标准话术 `scripts/`、赔付规则 `compensation/`、商品文档 `products/`
 - 机器可读索引 `knowledge_base/catalog.json`
 - 商品信息库：`products` / `product_skus` 表，41 个商品与 SKU 测试数据
-- 新增订单回写、流程结案、知识库一致性测试
+- 商品查询模块 `app/product_ops/`：按 ID/SKU 查询、关键词/类目检索、售后画像
+- 后端启动时自动补商品种子数据
+- 新增订单回写、流程结案、商品查询、知识库一致性测试
 
 ### 变更
 
