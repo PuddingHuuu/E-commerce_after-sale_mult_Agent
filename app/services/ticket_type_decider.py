@@ -37,7 +37,9 @@ CATEGORY_KEYWORDS: dict[str, tuple[str, ...]] = {
     "贴身衣物": ("内裤", "内衣", "袜子", "文胸", "泳衣"),
     "定制": ("定制", "客制化", "订制", "刻字", "印字"),
     "虚拟": ("软件", "会员", "卡券", "兑换码", "激活码", "课程"),
-    "数码": ("耳机", "手机", "键盘", "音箱", "数据线", "充电", "电脑", "平板", "相机"),
+    "数码": ("耳机", "手机", "键盘", "音箱", "数据线", "充电", "电脑", "平板", "相机",
+             "显示器", "屏幕", "电视", "鼠标", "手表", "路由器", "打印机", "投影",
+             "冰箱", "洗衣机", "空调", "电饭煲", "扫地机"),
 }
 
 # 默认保修月数 —— 数据库没有保修字段，按类目给个约定值（可改）
@@ -95,11 +97,18 @@ class OrderFacts:
 
     @property
     def category(self) -> str:
+        """从商品名推断类目。
+
+        一单多商品时可能命中多个类目，此时返回「混合」，规则层按普通商品处理。
+        宁可放宽，也不要把「咖啡 + 显示器」这种单子误判成食品类而错误拒赔。
+        """
         text = " ".join(self.product_names)
-        for cat, words in CATEGORY_KEYWORDS.items():
-            if any(w in text for w in words):
-                return cat
-        return "普通"
+        hits = [cat for cat, words in CATEGORY_KEYWORDS.items() if any(w in text for w in words)]
+        if not hits:
+            return "普通"
+        if len(hits) > 1:
+            return "混合"
+        return hits[0]
 
     @property
     def months_since_sign(self) -> int | None:
@@ -183,7 +192,12 @@ def decide(
             return Decision(t, "merchant", 24, False, "破损·严重", "补发或全额退款，运费商家承担")
 
         if days is None:
-            return _human("缺少签收时间", "无法判断是否在售后期内")
+            if facts.shipping_status != "delivered":
+                return _human(
+                    "订单尚未签收",
+                    "该订单还未签收，无法判断售后期；请签收后再申请，或转人工核实是否提前损坏",
+                )
+            return _human("缺少签收时间", "订单已送达但未记录签收时间，需人工核实")
 
         if days <= 15:
             if user_wants in ("换", "退"):
@@ -208,7 +222,9 @@ def decide(
         if special:
             return _reject("特殊商品不支持退换", f"{facts.category}类商品非质量问题不受理")
         if days is None:
-            return _human("缺少签收时间", "无法判断是否在7天内")
+            if facts.shipping_status != "delivered":
+                return _human("订单尚未签收", "该订单还未签收，7 天无理由从签收日起算，请签收后再申请")
+            return _human("缺少签收时间", "订单已送达但未记录签收时间，需人工核实")
         if days > 7:
             return _reject("超过7天无理由", f"签收第{days}天，超过7天")
         if facts.product_intact is False:

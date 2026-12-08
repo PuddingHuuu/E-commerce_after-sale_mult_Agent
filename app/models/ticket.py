@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import JSON, DateTime, Float, ForeignKey, String, Text
+from sqlalchemy import JSON, DateTime, Float, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base, BigInt, UnsignedBigInt
@@ -39,6 +39,8 @@ class Ticket(Base):
     resolution: Mapped[str | None] = mapped_column(String(32), nullable=True, index=True)
     return_tracking_no: Mapped[str | None] = mapped_column(String(64), nullable=True)
     operator_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    workflow_step: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    workflow_history: Mapped[list[dict[str, Any]] | None] = mapped_column(JSON, nullable=True)
     confidence: Mapped[float | None] = mapped_column(Float, nullable=True)
     status: Mapped[str] = mapped_column(
         String(32),

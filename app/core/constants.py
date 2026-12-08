@@ -100,3 +100,45 @@ TICKET_TYPE_LABELS: dict[str, str] = {
     "clarify": "需澄清",
     "other": "其他处理",
 }
+
+
+# 每种工单类型的处理步骤（流程编排）
+WORKFLOW_STEPS: dict[str, list[str]] = {
+    "refund_only": ["核实退款条件", "确认退款金额", "执行退款"],
+    "return_refund": ["通知用户寄回", "登记退回单号", "收货验收", "执行退款"],
+    "exchange": ["确认换货规格", "生成换货单", "仓库出库", "发货并通知"],
+    "repair": ["引导寄修", "检测与报价", "维修处理", "寄回用户"],
+    "logistics": ["联系承运商", "核实包裹状态", "补发或退款"],
+    "urge_shipment": ["通知仓库加急", "回复预计发货时间", "跟踪是否发出"],
+    "order_modify": ["拦截订单", "修改收货信息或规格", "确认修改结果"],
+    "invoice": ["收集开票信息", "开具发票", "发送给用户"],
+    "reject": ["记录驳回原因"],
+    "other": ["人工研判", "给出处理结论"],
+}
+
+
+def workflow_steps(ticket_type: str | None) -> list[str]:
+    if not ticket_type:
+        return WORKFLOW_STEPS["other"]
+    return WORKFLOW_STEPS.get(ticket_type, WORKFLOW_STEPS["other"])
+
+
+# 每个步骤的执行方式：auto 代码自动 / manual 必须人工 / external 外部系统（模拟）
+WORKFLOW_STEP_KINDS: dict[str, list[str]] = {
+    "refund_only": ["auto", "manual", "external"],
+    "return_refund": ["auto", "manual", "manual", "external"],
+    "exchange": ["manual", "auto", "external", "external"],
+    "repair": ["auto", "manual", "external", "external"],
+    "logistics": ["external", "manual", "auto"],
+    "urge_shipment": ["auto", "manual", "auto"],
+    "order_modify": ["manual", "manual", "auto"],
+    "invoice": ["manual", "auto", "external"],
+    "reject": ["manual"],
+    "other": ["manual", "manual"],
+}
+
+
+def workflow_step_kinds(ticket_type: str | None) -> list[str]:
+    if not ticket_type:
+        return WORKFLOW_STEP_KINDS["other"]
+    return WORKFLOW_STEP_KINDS.get(ticket_type, WORKFLOW_STEP_KINDS["other"])

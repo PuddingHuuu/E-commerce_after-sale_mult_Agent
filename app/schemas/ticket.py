@@ -60,6 +60,10 @@ class TicketOut(BaseModel):
     resolution: str | None = None
     return_tracking_no: str | None = None
     operator_note: str | None = None
+    workflow_step: int = 0
+    workflow_steps: list[str] = []
+    workflow_step_kinds: list[str] = []
+    workflow_history: list[dict] = []
     confidence: float | None = None
     status: str
     priority: str

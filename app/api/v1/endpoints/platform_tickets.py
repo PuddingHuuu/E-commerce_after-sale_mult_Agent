@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Depends, Query
+from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app.api.deps import AuthContext, require_roles
@@ -59,3 +60,17 @@ def resolve_ticket(
     db: Session = Depends(get_db),
 ) -> TicketAdminOut:
     return ticket_service.resolve_ticket(db, ticket_id, payload, auth.user)
+
+
+class AdvanceWorkflowRequest(BaseModel):
+    note: str | None = None
+
+
+@router.post("/{ticket_id}/advance", response_model=TicketAdminOut)
+def advance_workflow(
+    ticket_id: int,
+    payload: AdvanceWorkflowRequest,
+    auth: AuthContext = Depends(platform_only),
+    db: Session = Depends(get_db),
+) -> TicketAdminOut:
+    return ticket_service.advance_workflow(db, ticket_id, payload.note, auth.user)

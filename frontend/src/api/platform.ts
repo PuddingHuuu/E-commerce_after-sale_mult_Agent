@@ -69,6 +69,14 @@ export const platformApi = {
     })
   },
 
+  advanceTicket(ticketId: number, note?: string | null): Promise<Ticket> {
+    return apiRequest<Ticket>('platform', {
+      method: 'POST',
+      url: `/platform/tickets/${ticketId}/advance`,
+      data: { note: note ?? null },
+    })
+  },
+
   getOrders(params: PlatformOrderQuery = {}): Promise<Page<Order>> {
     return apiRequest<Page<Order>>('platform', {
       method: 'GET',

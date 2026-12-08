@@ -269,3 +269,45 @@ def resolve_ticket(db: Session, ticket_id: int, payload, operator: User) -> Tick
     db.commit()
     db.refresh(ticket)
     return serialize_admin_ticket(db, ticket)
+
+
+def advance_workflow(db: Session, ticket_id: int, note: str | None, operator: User) -> TicketAdminOut:
+    """完成当前步骤，推进到下一步；走完最后一步则工单结案。"""
+    from app.core.constants import workflow_steps
+
+    ticket = db.get(Ticket, ticket_id)
+    if ticket is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="售后单不存在")
+    if ticket.status in (TicketStatus.RESOLVED.value, TicketStatus.CLOSED.value):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="工单已结束")
+
+    # 客服点「完成本步」即视为接手：待反馈 / 待接入的工单转入人工处理
+    if ticket.status in (TicketStatus.AWAITING_FEEDBACK.value, TicketStatus.WAITING_HUMAN.value):
+        ticket.status = TicketStatus.HUMAN_PROCESSING.value
+
+    steps = workflow_steps(ticket.ticket_type)
+    current = ticket.workflow_step or 0
+    if current >= len(steps):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="流程已全部完成")
+
+    history = list(ticket.workflow_history or [])
+    history.append({
+        "step": steps[current],
+        "index": current,
+        "note": note or "",
+        "operator": operator.display_name,
+        "at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+    })
+
+    ticket.workflow_history = history
+    ticket.workflow_step = current + 1
+    ticket.assignee_id = operator.id
+    ticket.updated_at = datetime.now()
+
+    if ticket.workflow_step >= len(steps):
+        ticket.status = TicketStatus.RESOLVED.value
+        ticket.resolved_at = datetime.now()
+
+    db.commit()
+    db.refresh(ticket)
+    return serialize_admin_ticket(db, ticket)

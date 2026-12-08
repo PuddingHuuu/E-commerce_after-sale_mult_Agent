@@ -17,6 +17,7 @@ from app.schemas.conversation import (
     MessageOut,
 )
 from app.schemas.order import OrderAdminOut, OrderOut, OrderItemOut
+from app.core.constants import workflow_step_kinds, workflow_steps
 from app.schemas.ticket import AgentRunOut, TicketAdminOut, TicketOrderOut, TicketOut
 
 
@@ -111,6 +112,10 @@ def serialize_ticket(ticket: Ticket, order: Order | None = None) -> TicketOut:
         resolution=ticket.resolution,
         return_tracking_no=ticket.return_tracking_no,
         operator_note=ticket.operator_note,
+        workflow_step=ticket.workflow_step or 0,
+        workflow_steps=workflow_steps(ticket.ticket_type),
+        workflow_step_kinds=workflow_step_kinds(ticket.ticket_type),
+        workflow_history=ticket.workflow_history or [],
         confidence=ticket.confidence,
         status=ticket.status,
         priority=ticket.priority,

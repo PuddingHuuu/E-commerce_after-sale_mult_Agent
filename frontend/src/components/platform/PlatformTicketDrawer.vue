@@ -24,6 +24,7 @@ import {
   agentStatusLabels,
   problemTypeLabel,
   resolutionLabel,
+  ticketTypeLabel,
 } from '@/utils/labels'
 import StatusTag from '@/components/common/StatusTag.vue'
 
@@ -48,9 +49,58 @@ const loading = ref(false)
 const updating = ref(false)
 const expandedRuns = ref<number[]>([])
 const resolveForm = ref({ resolution: '', return_tracking_no: '', note: '' })
+const STEP_KIND_LABELS: Record<string, string> = { auto: '自动', manual: '人工', external: '外部' }
+const STEP_KIND_TYPES: Record<string, 'success' | 'warning' | 'info'> = {
+  auto: 'success',
+  manual: 'warning',
+  external: 'info',
+}
+const decisionReason = computed(() => {
+  const data = ticket.value?.ai_result_json
+  return data?.decision?.reason || data?.decision?.policy_ref || ''
+})
+const workflowNote = ref('')
+function stepKind(index: number): string {
+  return ticket.value?.workflow_step_kinds?.[index] ?? 'manual'
+}
+function stepKindLabel(index: number): string {
+  return STEP_KIND_LABELS[stepKind(index)] ?? '人工'
+}
+function stepKindType(index: number): 'success' | 'warning' | 'info' {
+  return STEP_KIND_TYPES[stepKind(index)] ?? 'warning'
+}
+const isHumanStage = computed(() => {
+  const current = ticket.value
+  if (!current) return false
+  return ['human_processing', 'waiting_human'].includes(current.status)
+})
+const canAdvance = computed(() => {
+  const current = ticket.value
+  if (!current || !isHumanStage.value) return false
+  if (['resolved', 'closed'].includes(current.status)) return false
+  return (current.workflow_step || 0) < (current.workflow_steps?.length || 0)
+})
+
+async function advanceWorkflow(): Promise<void> {
+  if (!ticket.value || updating.value) return
+  updating.value = true
+  try {
+    ticket.value = await platformApi.advanceTicket(ticket.value.id, workflowNote.value || null)
+    workflowNote.value = ''
+    ElMessage.success('已推进到下一步')
+    emit('updated')
+  } catch (error) {
+    showError(error)
+  } finally {
+    updating.value = false
+  }
+}
 
 async function loadTicket(): Promise<void> {
   if (!props.ticketId) return
+  // 切换工单时清空表单，避免上一张工单填写的内容残留到下一张
+  resolveForm.value = { resolution: '', return_tracking_no: '', note: '' }
+  workflowNote.value = ''
   loading.value = true
   try {
     ticket.value = await platformApi.getTicket(props.ticketId)
@@ -156,6 +206,25 @@ function runSummary(runId: number): string {
       </header>
 
       <div class="drawer-scroll">
+        <section class="detail-card classify-card">
+          <h3>分类结果</h3>
+          <div class="classify-grid">
+            <div class="classify-item">
+              <span>问题类型</span>
+              <strong>{{ problemTypeLabel(ticket.problem_type) }}</strong>
+            </div>
+            <div class="classify-item">
+              <span>工单类型</span>
+              <strong>{{ ticketTypeLabel(ticket.ticket_type) || '未生成' }}</strong>
+            </div>
+            <div class="classify-item">
+              <span>置信度</span>
+              <strong>{{ ticket.confidence != null ? Math.round(ticket.confidence * 100) + '%' : '—' }}</strong>
+            </div>
+          </div>
+          <p v-if="decisionReason" class="classify-reason">判断依据：{{ decisionReason }}</p>
+        </section>
+
         <section class="summary-strip">
           <div>
             <span>消费者</span>
@@ -294,11 +363,63 @@ function runSummary(runId: number): string {
           </div>
         </section>
 
+        <section v-else-if="ticket.status === 'awaiting_feedback'" class="detail-card workflow-card">
+          <h3>处理流程</h3>
+          <p class="workflow-hint">
+            AI 已给出处理建议，正在等待用户反馈。用户不满意或主动要求人工时，工单会自动转入人工处理，
+            届时可以逐步推进下列步骤。
+          </p>
+          <el-steps :active="ticket.workflow_step" direction="vertical" size="small">
+            <el-step
+              v-for="(step, index) in ticket.workflow_steps"
+              :key="index"
+              :status="index < ticket.workflow_step ? 'finish' : (index === ticket.workflow_step ? 'process' : 'wait')"
+            >
+              <template #title>
+                <span>{{ step }}</span>
+                <el-tag size="small" effect="plain" :type="stepKindType(index)" class="step-kind">
+                  {{ stepKindLabel(index) }}
+                </el-tag>
+              </template>
+            </el-step>
+          </el-steps>
+        </section>
+
         <section v-else-if="ticket.resolution" class="detail-card resolve-card">
           <h3>处理结果</h3>
           <p>处理方式：{{ resolutionLabel(ticket.resolution) }}</p>
           <p v-if="ticket.return_tracking_no">退回单号：{{ ticket.return_tracking_no }}</p>
           <p v-if="ticket.operator_note">处理备注：{{ ticket.operator_note }}</p>
+        </section>
+
+        <section v-if="isHumanStage && ticket.workflow_steps.length" class="detail-card workflow-card">
+          <h3>处理流程</h3>
+          <el-steps :active="ticket.workflow_step" direction="vertical" size="small">
+            <el-step
+              v-for="(step, index) in ticket.workflow_steps"
+              :key="index"
+              :status="index < ticket.workflow_step ? 'finish' : (index === ticket.workflow_step ? 'process' : 'wait')"
+            >
+              <template #title>
+                <span>{{ step }}</span>
+                <el-tag size="small" effect="plain" :type="stepKindType(index)" class="step-kind">
+                  {{ stepKindLabel(index) }}
+                </el-tag>
+              </template>
+            </el-step>
+          </el-steps>
+          <div v-if="canAdvance" class="workflow-advance">
+            <el-input v-model="workflowNote" size="small" placeholder="本步备注（可选）" />
+            <el-button type="primary" size="small" :loading="updating" @click="advanceWorkflow">
+              完成本步
+            </el-button>
+          </div>
+          <div v-if="ticket.workflow_history.length" class="workflow-history">
+            <p v-for="(item, index) in ticket.workflow_history" :key="index">
+              ✓ {{ item.step }} — {{ item.operator }} · {{ item.at }}
+              <span v-if="item.note"> · {{ item.note }}</span>
+            </p>
+          </div>
         </section>
       </div>
 
@@ -790,5 +911,76 @@ function runSummary(runId: number): string {
   .foot-note {
     display: none;
   }
+}
+.workflow-card :deep(.el-steps) {
+  margin: 6px 0;
+}
+
+.classify-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.classify-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 1px solid #ececf1;
+  border-radius: 10px;
+  background: #fff;
+}
+
+.classify-item span {
+  color: #8a8a94;
+  font-size: 12px;
+}
+
+.classify-item strong {
+  font-size: 14px;
+  color: #2b2b33;
+}
+
+.classify-reason {
+  margin: 10px 0 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #f5f8ff;
+  color: #5a6478;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.workflow-hint {
+  margin: 6px 0 0;
+  color: #8a8a94;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.step-kind {
+  margin-left: 6px;
+  transform: scale(0.9);
+}
+
+.workflow-advance {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.workflow-history {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px dashed #ececf1;
+  color: #8a8a94;
+  font-size: 12px;
+}
+
+.workflow-history p {
+  margin: 3px 0;
+  line-height: 1.5;
 }
 </style>

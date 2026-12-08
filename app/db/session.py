@@ -71,6 +71,8 @@ def _ensure_ticket_columns() -> None:
         "resolution": "ALTER TABLE tickets ADD COLUMN resolution VARCHAR(32)",
         "return_tracking_no": "ALTER TABLE tickets ADD COLUMN return_tracking_no VARCHAR(64)",
         "operator_note": "ALTER TABLE tickets ADD COLUMN operator_note TEXT",
+        "workflow_step": "ALTER TABLE tickets ADD COLUMN workflow_step INT NOT NULL DEFAULT 0",
+        "workflow_history": "ALTER TABLE tickets ADD COLUMN workflow_history JSON",
     }
     with engine.begin() as conn:
         for column, ddl in additions.items():

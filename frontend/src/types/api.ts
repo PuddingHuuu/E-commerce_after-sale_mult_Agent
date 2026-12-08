@@ -118,6 +118,10 @@ export interface Ticket {
   resolution: string | null
   return_tracking_no: string | null
   operator_note: string | null
+  workflow_step: number
+  workflow_steps: string[]
+  workflow_step_kinds: string[]
+  workflow_history: { step: string; index: number; note: string; operator: string; at: string }[]
   confidence: number | null
   status: string
   priority: string
@@ -126,6 +130,10 @@ export interface Ticket {
     category?: string
     confidence?: number
     steps?: string[]
+    problem_type?: string
+    decision?: { ticket_type?: string; policy_ref?: string; reason?: string; freight_payer?: string }
+    emotion?: string
+    reply_source?: string
     facts?: Record<string, unknown>
     reply?: string
     model?: string
