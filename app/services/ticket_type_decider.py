@@ -11,8 +11,8 @@
   3. 每条结论都带 policy_ref，能指回知识库条款
 
 对齐说明：
-  - 工单类型沿用 app/core/constants.py 的 TICKET_CATEGORY_LABELS
-  - 建议扩展 invoice（发票）和 reject（不受理）两个值；未扩展前落到 other
+  - 工单类型与 app/core/constants.py 的 TICKET_TYPE_LABELS 保持一致
+  - 判定依据（policy_ref）与 knowledge_base/policies 下的条款一一对应
 """
 from __future__ import annotations
 

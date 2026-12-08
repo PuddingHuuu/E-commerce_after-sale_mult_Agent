@@ -35,10 +35,7 @@ class Settings(BaseSettings):
     llm_max_retries: int = 2
     llm_temperature: float = 0.2
     llm_max_tokens: int = 1200
-    llm_fallback_enabled: bool = True
     ai_confidence_threshold: float = 0.65
-
-    agent_orchestrator: str = "simple"
 
     model_config = SettingsConfigDict(
         # Anchor .env to the repository root. PyCharm may launch a script with

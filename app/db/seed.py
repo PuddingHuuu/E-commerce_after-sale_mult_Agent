@@ -215,6 +215,8 @@ def _seed_demo_tickets_if_empty(
         subject="商品使用问题售后",
         description="商品使用过程中出现异常，希望平台协助确认是否可以退货处理。",
         category="return_refund",
+        problem_type="退换货申请",
+        ticket_type="return_refund",
         confidence=0.88,
         status="awaiting_feedback",
         priority="normal",
@@ -225,6 +227,15 @@ def _seed_demo_tickets_if_empty(
         ),
         ai_result_json={
             "category": "return_refund",
+            "problem_type": "退换货申请",
+            "confidence": 0.88,
+            "facts": {"order_status": ai_order.order_status},
+            "decision": {
+                "ticket_type": "return_refund",
+                "freight_payer": "buyer",
+                "sla_hours": 48,
+                "policy_ref": "7天无理由",
+            },
             "steps": ["核对订单状态", "确认商品状态", "引导提交退货申请"],
             "retrieval_summary": "订单与商品信息已核对",
         },
@@ -233,9 +244,10 @@ def _seed_demo_tickets_if_empty(
     )
     ai_ticket.agent_runs.extend(
         [
-            _agent_run("classification", 1, {"category": "return_refund", "confidence": 0.88}, 88),
-            _agent_run("retrieval", 2, {"order_status": ai_order.order_status}, 42),
-            _agent_run("reply", 3, {"need_human": False}, 120),
+            _agent_run("classifier", 1, {"problem_type": "退换货申请", "confidence": 0.88}, 88),
+            _agent_run("order_query", 2, {"order_status": ai_order.order_status}, 42),
+            _agent_run("policy", 3, {"ticket_type": "return_refund", "policy_ref": "7天无理由"}, 35),
+            _agent_run("reply", 4, {"need_human": False}, 120),
         ]
     )
     ai_order.after_sale_status = "processing"
@@ -247,13 +259,34 @@ def _seed_demo_tickets_if_empty(
         subject="订单物流异常",
         description="订单显示已发货，但物流多日没有更新，希望人工核实。",
         category="logistics",
+        problem_type="物流未收到",
+        ticket_type="logistics",
         confidence=0.91,
         status="human_processing",
         priority="high",
         assignee_id=platform.id,
+        workflow_step=1,
+        workflow_history=[
+            {
+                "step": "联系承运商",
+                "index": 0,
+                "note": "已联系快递核实包裹位置",
+                "operator": platform.display_name,
+                "at": (now - timedelta(hours=3)).strftime("%Y-%m-%d %H:%M:%S"),
+            }
+        ],
         ai_reply="已为您整理订单物流信息，建议转人工进一步核实。",
         ai_result_json={
             "category": "logistics",
+            "problem_type": "物流未收到",
+            "confidence": 0.91,
+            "facts": {"logistics_company": transfer_order.logistics_company},
+            "decision": {
+                "ticket_type": "logistics",
+                "freight_payer": "merchant",
+                "sla_hours": 24,
+                "policy_ref": "物流停滞",
+            },
             "steps": ["核对物流单号", "核实物流节点", "等待人工跟进"],
             "retrieval_summary": "物流状态需要人工确认",
         },
@@ -263,9 +296,10 @@ def _seed_demo_tickets_if_empty(
     )
     transfer_ticket.agent_runs.extend(
         [
-            _agent_run("classification", 1, {"category": "logistics", "confidence": 0.91}, 100),
-            _agent_run("retrieval", 2, {"logistics_company": transfer_order.logistics_company}, 55),
-            _agent_run("reply", 3, {"need_human": True}, 140),
+            _agent_run("classifier", 1, {"problem_type": "物流未收到", "confidence": 0.91}, 100),
+            _agent_run("order_query", 2, {"logistics_company": transfer_order.logistics_company}, 55),
+            _agent_run("policy", 3, {"ticket_type": "logistics", "policy_ref": "物流停滞"}, 38),
+            _agent_run("reply", 4, {"need_human": True}, 140),
         ]
     )
     transfer_order.after_sale_status = "processing"
@@ -277,12 +311,33 @@ def _seed_demo_tickets_if_empty(
         subject="商品尺码换货",
         description="收到的商品尺码不合适，希望申请换货。",
         category="exchange",
+        problem_type="退换货申请",
+        ticket_type="exchange",
         confidence=0.86,
         status="human_processing",
         priority="normal",
         ai_reply="商品支持换货，已为您登记需求并转人工处理。",
+        workflow_step=1,
+        workflow_history=[
+            {
+                "step": "确认换货规格",
+                "index": 0,
+                "note": "用户需要更换大一码",
+                "operator": platform.display_name,
+                "at": (now - timedelta(hours=3)).strftime("%Y-%m-%d %H:%M:%S"),
+            }
+        ],
         ai_result_json={
             "category": "exchange",
+            "problem_type": "退换货申请",
+            "confidence": 0.86,
+            "facts": {"order_status": human_order.order_status},
+            "decision": {
+                "ticket_type": "exchange",
+                "freight_payer": "buyer",
+                "sla_hours": 48,
+                "policy_ref": "7天无理由",
+            },
             "steps": ["确认商品状态", "登记换货", "平台客服跟进"],
             "retrieval_summary": "订单信息完整",
         },
@@ -293,9 +348,10 @@ def _seed_demo_tickets_if_empty(
     )
     human_ticket.agent_runs.extend(
         [
-            _agent_run("classification", 1, {"category": "exchange", "confidence": 0.86}, 95),
-            _agent_run("retrieval", 2, {"order_status": human_order.order_status}, 48),
-            _agent_run("reply", 3, {"need_human": True}, 130),
+            _agent_run("classifier", 1, {"problem_type": "退换货申请", "confidence": 0.86}, 95),
+            _agent_run("order_query", 2, {"order_status": human_order.order_status}, 48),
+            _agent_run("policy", 3, {"ticket_type": "exchange", "policy_ref": "7天无理由"}, 33),
+            _agent_run("reply", 4, {"need_human": True}, 130),
         ]
     )
     human_order.after_sale_status = "processing"
@@ -364,21 +420,62 @@ def _seed_demo_tickets_if_empty(
         subject="退款申请已处理",
         description="用户申请退款，已由平台客服处理完成。",
         category="refund_only",
+        problem_type="退换货申请",
+        ticket_type="refund_only",
+        resolution="refunded",
         confidence=0.9,
         status="resolved",
         priority="normal",
         ai_reply="退款申请已完成处理。",
         feedback_result="satisfied",
         assignee_id=platform.id,
+        workflow_step=3,
+        workflow_history=[
+            {
+                "step": "核实退款条件",
+                "index": 0,
+                "note": "订单符合未发货退款条件",
+                "operator": platform.display_name,
+                "at": (now - timedelta(days=2, hours=2)).strftime("%Y-%m-%d %H:%M:%S"),
+            },
+            {
+                "step": "确认退款金额",
+                "index": 1,
+                "note": "按实付金额全额退款",
+                "operator": platform.display_name,
+                "at": (now - timedelta(days=2, hours=1)).strftime("%Y-%m-%d %H:%M:%S"),
+            },
+            {
+                "step": "执行退款",
+                "index": 2,
+                "note": "退款已完成",
+                "operator": platform.display_name,
+                "at": (now - timedelta(days=2)).strftime("%Y-%m-%d %H:%M:%S"),
+            },
+        ],
+        ai_result_json={
+            "category": "refund_only",
+            "problem_type": "退换货申请",
+            "confidence": 0.9,
+            "decision": {
+                "ticket_type": "refund_only",
+                "freight_payer": "none",
+                "sla_hours": 24,
+                "policy_ref": "未发货退款",
+            },
+            "steps": ["核对订单状态", "确认退款金额", "执行退款"],
+            "retrieval_summary": "订单状态允许退款",
+        },
         created_at=now - timedelta(days=4),
         updated_at=now - timedelta(days=2),
         resolved_at=now - timedelta(days=2),
     )
     resolved_ticket.agent_runs.extend(
         [
-            _agent_run("classification", 1, {"category": "refund_only", "confidence": 0.9}, 80),
-            _agent_run("retrieval", 2, {"order_status": resolved_order.order_status}, 40),
-            _agent_run("reply", 3, {"need_human": True}, 110),
+            _agent_run("classifier", 1, {"problem_type": "退换货申请", "confidence": 0.9}, 80),
+            _agent_run("order_query", 2, {"order_status": resolved_order.order_status}, 40),
+            _agent_run("policy", 3, {"ticket_type": "refund_only", "policy_ref": "未发货退款"}, 30),
+            _agent_run("reply", 4, {"need_human": True}, 110),
         ]
     )
     resolved_order.after_sale_status = "completed"

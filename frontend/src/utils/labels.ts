@@ -73,15 +73,6 @@ export function resolutionLabel(value: string | null | undefined): string {
   return resolutionLabels[value] ?? value
 }
 
-export const ticketCategoryLabels: Record<string, string> = {
-  refund_only: '仅退款',
-  return_refund: '退货退款',
-  exchange: '换货',
-  repair: '维修 / 质量问题',
-  logistics: '物流异常',
-  other: '其他问题',
-}
-
 export const problemTypeLabels: Record<string, string> = {
   质量问题: '质量问题',
   发错货: '发错货',
@@ -152,9 +143,14 @@ export const platformConversationFilters = [
 ]
 
 export const agentNameLabels: Record<string, string> = {
-  classification: '分类 Agent',
-  retrieval: '数据检索 Agent',
+  classifier: '分类 Agent',
+  order_query: '订单检索',
+  policy: '规则判定',
   reply: '回复 Agent',
+  pipeline: '流程编排',
+  // 兼容历史演示数据
+  classification: '分类 Agent',
+  retrieval: '订单检索',
   handoff: '转人工',
 }
 
@@ -188,10 +184,6 @@ export function getPriority(status: string): Meta {
   return priorityMeta[status] ?? { label: status, tone: 'gray' }
 }
 
-export function ticketCategoryLabel(category: string | null | undefined): string {
-  if (!category) return '待分类'
-  return ticketCategoryLabels[category] ?? category
-}
 export function problemTypeLabel(value: string | null | undefined): string {
   if (!value) return '待分类'
   return problemTypeLabels[value] ?? value

@@ -6,11 +6,17 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from app.core.constants import (
+    RESOLUTION_LABELS,
     TICKET_GROUP_STATUSES,
     TicketGroup,
     TicketStatus,
 )
 from app.models import Order, Ticket, User
+from app.order_ops import (
+    apply_after_sale_result,
+    default_resolution_for_ticket_type,
+    mark_after_sale_completed,
+)
 from app.schemas.common import Page
 from app.schemas.ticket import TicketAdminOut, TicketCreateRequest, TicketFeedbackRequest, TicketOut
 from app.services.conversation_service import transfer_ticket_to_human
@@ -117,7 +123,8 @@ def feedback_ticket(
         ticket.status = TicketStatus.RESOLVED.value
         ticket.resolved_at = datetime.now()
         ticket.updated_at = datetime.now()
-        ticket.order.after_sale_status = "completed"
+        if ticket.order is not None:
+            mark_after_sale_completed(db, ticket.order)
     else:
         ticket.feedback_result = "dissatisfied"
         conversation = transfer_ticket_to_human(
@@ -228,22 +235,15 @@ def update_platform_ticket(
     ticket.assignee_id = ticket.assignee_id or platform_user.id
     ticket.updated_at = datetime.now()
     if new_status == TicketStatus.RESOLVED.value:
+        ticket.resolution = ticket.resolution or default_resolution_for_ticket_type(ticket.ticket_type)
         ticket.resolved_at = datetime.now()
-        ticket.order.after_sale_status = "completed"
     else:
-        ticket.order.after_sale_status = "completed"
+        ticket.resolution = ticket.resolution or "closed"
+    if ticket.order is not None:
+        apply_after_sale_result(db, ticket.order, resolution=ticket.resolution)
     db.commit()
     db.refresh(ticket)
     return serialize_admin_ticket(db, ticket)
-
-
-RESOLUTION_LABELS = {
-    "refunded": "已退款",
-    "exchanged": "已换货",
-    "repaired": "已维修",
-    "rejected": "已驳回",
-    "closed": "已关闭",
-}
 
 
 def resolve_ticket(db: Session, ticket_id: int, payload, operator: User) -> TicketAdminOut:
@@ -264,7 +264,12 @@ def resolve_ticket(db: Session, ticket_id: int, payload, operator: User) -> Tick
 
     order = db.get(Order, ticket.order_id)
     if order is not None:
-        order.after_sale_status = "completed"
+        apply_after_sale_result(
+            db,
+            order,
+            resolution=payload.resolution,
+            refund_amount=payload.refund_amount,
+        )
 
     db.commit()
     db.refresh(ticket)
@@ -278,6 +283,8 @@ def advance_workflow(db: Session, ticket_id: int, note: str | None, operator: Us
     ticket = db.get(Ticket, ticket_id)
     if ticket is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="售后单不存在")
+    if ticket.status == TicketStatus.AI_PROCESSING.value:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="AI 处理中，暂不可推进流程")
     if ticket.status in (TicketStatus.RESOLVED.value, TicketStatus.CLOSED.value):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="工单已结束")
 
@@ -307,6 +314,10 @@ def advance_workflow(db: Session, ticket_id: int, note: str | None, operator: Us
     if ticket.workflow_step >= len(steps):
         ticket.status = TicketStatus.RESOLVED.value
         ticket.resolved_at = datetime.now()
+        ticket.resolution = ticket.resolution or default_resolution_for_ticket_type(ticket.ticket_type)
+        order = db.get(Order, ticket.order_id)
+        if order is not None and ticket.resolution:
+            apply_after_sale_result(db, order, resolution=ticket.resolution)
 
     db.commit()
     db.refresh(ticket)

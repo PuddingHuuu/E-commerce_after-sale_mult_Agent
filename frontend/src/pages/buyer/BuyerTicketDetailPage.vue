@@ -286,7 +286,7 @@ onBeforeUnmount(() => {
             <div class="ai-loader"><span /><span /><span /></div>
             <div>
               <strong>AI 正在处理</strong>
-              <p>正在执行分类 → 数据检索 → 生成方案，请稍候…</p>
+              <p>正在执行分类 → 订单事实 → 规则判定 → 生成方案，请稍候…</p>
             </div>
           </section>
 
@@ -299,8 +299,8 @@ onBeforeUnmount(() => {
                   <h2>AI 处理建议</h2>
                 </div>
               </div>
-              <span v-if="ticket.category" class="category-chip">
-                {{ problemTypeLabel(ticket.problem_type) }}
+              <span v-if="ticket.problem_type || ticket.category" class="category-chip">
+                {{ ticket.problem_type ? problemTypeLabel(ticket.problem_type) : ticketTypeLabel(ticket.category) }}
               </span>
             </div>
 

@@ -48,7 +48,12 @@ const ticket = ref<Ticket | null>(null)
 const loading = ref(false)
 const updating = ref(false)
 const expandedRuns = ref<number[]>([])
-const resolveForm = ref({ resolution: '', return_tracking_no: '', note: '' })
+const resolveForm = ref<{
+  resolution: string
+  refund_amount: number | null
+  return_tracking_no: string
+  note: string
+}>({ resolution: '', refund_amount: null, return_tracking_no: '', note: '' })
 const STEP_KIND_LABELS: Record<string, string> = { auto: '自动', manual: '人工', external: '外部' }
 const STEP_KIND_TYPES: Record<string, 'success' | 'warning' | 'info'> = {
   auto: 'success',
@@ -99,7 +104,7 @@ async function advanceWorkflow(): Promise<void> {
 async function loadTicket(): Promise<void> {
   if (!props.ticketId) return
   // 切换工单时清空表单，避免上一张工单填写的内容残留到下一张
-  resolveForm.value = { resolution: '', return_tracking_no: '', note: '' }
+  resolveForm.value = { resolution: '', refund_amount: null, return_tracking_no: '', note: '' }
   workflowNote.value = ''
   loading.value = true
   try {
@@ -143,6 +148,8 @@ async function submitResolve(): Promise<void> {
   try {
     ticket.value = await platformApi.resolveTicket(ticket.value.id, {
       resolution: resolveForm.value.resolution,
+      refund_amount:
+        resolveForm.value.resolution === 'refunded' ? resolveForm.value.refund_amount : null,
       return_tracking_no: resolveForm.value.return_tracking_no || null,
       note: resolveForm.value.note || null,
     })
@@ -358,6 +365,15 @@ function runSummary(runId: number): string {
               <el-option label="已驳回" value="rejected" />
               <el-option label="已关闭" value="closed" />
             </el-select>
+            <el-input-number
+              v-if="resolveForm.resolution === 'refunded'"
+              v-model="resolveForm.refund_amount"
+              size="small"
+              :min="0"
+              :precision="2"
+              :controls="false"
+              placeholder="退款金额（留空默认全额）"
+            />
             <el-input v-model="resolveForm.return_tracking_no" size="small" placeholder="退回物流单号（选填）" />
             <el-input v-model="resolveForm.note" size="small" type="textarea" :rows="2" placeholder="处理备注" />
           </div>

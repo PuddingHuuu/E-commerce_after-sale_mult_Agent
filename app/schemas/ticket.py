@@ -1,4 +1,5 @@
 from datetime import datetime
+from decimal import Decimal
 from typing import Any
 
 from pydantic import BaseModel, Field
@@ -97,6 +98,7 @@ class TicketResolveRequest(BaseModel):
     """人工处理结果。resolution 取值见 RESOLUTION_LABELS。"""
 
     resolution: str
+    refund_amount: Decimal | None = Field(default=None, ge=0)
     return_tracking_no: str | None = Field(default=None, max_length=64)
     note: str | None = Field(default=None, max_length=500)
 

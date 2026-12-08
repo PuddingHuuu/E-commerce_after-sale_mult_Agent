@@ -2,7 +2,7 @@
 
 课程实践项目：面向电商售后场景的三端协同系统。
 
-消费者提交售后申请后，由三个 Agent 依次完成分类、订单数据检索和回复。消费者满意则工单结束；不满意或 Agent 无法处理时转平台人工。进入人工阶段后才创建会话并开放对话框，平台客服还可以邀请商家加入会话。
+消费者提交售后申请后，系统先由分类 Agent 判断问题类型，再结合订单事实走确定性规则表，最后由回复 Agent 生成话术。用户满意则工单结束；不满意、信息不足或规则要求核实时转平台人工。进入人工阶段后创建会话并开放对话框，平台客服可以按工单类型逐步推进处理流程，也可以邀请商家加入会话。人工处理结果会通过订单操作模块回写订单数据。
 
 > **商家端只能参与被邀请的会话，工单、AI 分析和平台订单数据对商家不可见。**
 
@@ -13,7 +13,7 @@
 | 前端 | Vue 3、TypeScript、Vite、Vue Router、Pinia、Element Plus |
 | 后端 | FastAPI、Pydantic v2、SQLAlchemy 2、PyMySQL |
 | 数据库 | MySQL 8（本地演示可切换 SQLite） |
-| Agent | 简单顺序编排 + DeepSeek（OpenAI 兼容 API），后续替换为 LangGraph |
+| Agent | 分类 Agent + 回复 Agent，中间使用确定性规则表；DeepSeek（OpenAI 兼容 API），模型不可用时关键词兜底 |
 | 认证 | 服务端 session token、Argon2 密码哈希、72 小时有效期 |
 
 ## 已实现功能
@@ -23,7 +23,7 @@
 - 注册、登录、3 天内免登录
 - 我的订单按状态分类：待付款、待发货、待收货、待评价、已完成、退款/售后、已取消
 - 提交售后申请，用户侧统一使用「售后」而不是「工单」
-- 三个 Agent 自动处理售后，展示 AI 建议
+- AI 自动处理售后，展示问题类型、处理建议和工单类型
 - 用户确认已解决，或将结果转人工
 - 只有转人工后，才开放与平台客服的人工会话
 - 商家被邀请后，消费者可以看到商家客服消息
@@ -31,10 +31,12 @@
 ### 平台客服端
 
 - 工单中心：AI 处理中 / 转人工 / 已结束分类，支持搜索
-- 查看 AI Agent 完整处理链路、关联订单、用户反馈
+- 工单详情展示分类结果卡片：问题类型、工单类型、置信度、判断依据
+- 查看 Agent 完整执行链路、订单事实、用户反馈和转人工原因
+- 按工单类型逐步推进处理流程（自动 / 人工 / 外部步骤），所有操作留痕
+- 人工结案：选择处理结果（已退款 / 已换货 / 已维修 / 已驳回 / 已关闭），可填写退款金额、退回物流单号和备注
 - 订单查询：按订单号、消费者、手机号、商品搜索
-- 用户会话：只在转人工后出现
-- 接入会话、回复消费者、结束会话
+- 用户会话：只在转人工后出现；支持接入、回复、结束会话
 - 搜索商家并邀请商家加入会话
 
 ### 商家端
@@ -44,37 +46,162 @@
 - 无工单、订单、AI 分析入口
 - 后端接口同样禁止访问工单和平台数据
 
+## 售后处理链路
+
+```text
+消费者提交售后申请
+        ↓
+创建工单（AI 处理中，后台任务执行）
+        ↓
+① 分类 Agent
+   DeepSeek（温度 0）+ 关键词兜底
+   输出：问题类型 / 用户动作 / 置信度 / 是否需人工
+        ↓
+② 订单事实
+   确定性查询订单、商品、物流、签收时间等，不让模型编造
+        ↓
+③ 规则表 ticket_type_decider
+   问题类型 + 订单事实 + 用户诉求 → 工单类型 / 运费归属 / SLA / policy_ref
+        ↓
+④ 回复 Agent
+   只把已定结论写成客服话术，不得改变处置方式；LLM 失败用模板兜底
+        ↓
+┌───────────────┬────────────────┬─────────────────┐
+│ 规则判定需人工  │ 置信度不足       │ 正常自动处理      │
+│ → 转人工        │ → 转人工（打回除外）│ → 待用户反馈     │
+└───────────────┴────────────────┴─────────────────┘
+        ↓
+用户反馈
+├─ 已解决 → 工单结束，售后状态完成
+└─ 不满意 → 转人工，创建/复用人工会话
+        ↓
+平台客服按流程推进 / 提交处理结果
+        ↓
+订单操作模块回写订单（退款、换货、维修、驳回、关闭）
+```
+
+任何步骤异常都会转人工，工单不会卡在「处理中」。每个步骤都会写入 `ticket_agent_runs`，平台端可查看执行轨迹。
+
+## 问题类型与工单类型
+
+### 问题类型（分类 Agent 判定）
+
+| 问题类型 | 说明 |
+| --- | --- |
+| 质量问题 | 商品本身有问题、运输受损，包含维修/保修询问 |
+| 发错货 | 收到的 SKU、规格、颜色、数量与订单不一致 |
+| 退换货申请 | 商品没毛病，不喜欢、不合适、七天无理由 |
+| 物流未收到 | 已发货但未送达、停滞、丢件、错投、签收存疑 |
+| 订单履约 | 未发货时的催发货、改地址/规格、取消订单 |
+| 发票与凭证 | 开票、补开、重开、改抬头、发票违规诉求 |
+| 其他 | 乱码、闲聊、无理诉求、要求转人工等 |
+
+### 工单类型（规则表判定）
+
+仅退款、退货退款、换货、维修、物流跟进、催发货、订单修改、开票、不予受理、其他处理。
+
+每条规则结论都带 `policy_ref`，与知识库条款一一对应。
+
+## 人工处理与流程编排
+
+平台端为每种工单类型配置处理步骤，步骤分为：
+
+- `auto`：代码自动完成
+- `manual`：必须人工处理
+- `external`：外部系统（演示环境为模拟）
+
+客服调用 `POST /api/v1/platform/tickets/{id}/advance` 完成当前步骤并推进到下一步。客服点「完成本步」即视为接手工单。流程走完最后一步自动结案，并按工单类型推断默认处理结果：
+
+| 工单类型 | 默认处理结果 |
+| --- | --- |
+| 仅退款 / 退货退款 | 已退款 |
+| 换货 | 已换货 |
+| 维修 | 已维修 |
+| 不予受理 | 已驳回 |
+| 其他 | 已关闭 |
+
+人工也可以通过 `POST /api/v1/platform/tickets/{id}/resolve` 直接提交实际处理结果，覆盖默认值。
+
+## 订单结果回写
+
+`app/order_ops/` 是内部订单操作模块，**不暴露 HTTP 接口**，由结案接口、流程推进、AI 打回和用户满意反馈调用。
+
+| 处理结果 | 订单变化 |
+| --- | --- |
+| 已退款 | 默认全额退款；未发货订单置为已取消，已签收订单保持/置为已完成；全额时支付状态改为已退款 |
+| 已换货 | 售后状态完成，不产生退款 |
+| 已维修 | 售后状态完成，不产生退款 |
+| 已驳回 | 售后状态改为已驳回 |
+| 已关闭 | 售后状态完成 |
+
+补充规则：
+
+- 退款金额可部分填写，不能为负、不能超过实付金额
+- 重复提交幂等，不会累加，也不会把已退金额改小
+- 全额退款同步更新订单明细的退款数量和金额；部分退款按支付比例分摊
+- 存在售后工单的订单禁止删除
+- 模块只 `flush` 不 `commit`，事务由调用方控制
+
+## 知识库
+
+`knowledge_base/` 存放售后条款，当前为 Markdown，后续接入向量检索。
+
+```text
+knowledge_base/
+├─ README.md                 # 编写规范与向量化计划
+├─ catalog.md                # policy_ref ↔ 条款 ↔ 工单类型
+└─ policies/
+   ├─ 00-compliance.md       # 合规底线
+   ├─ 10-quality.md          # 质量问题、保修
+   ├─ 20-wrong-item.md       # 发错货
+   ├─ 30-return-exchange.md  # 7 天无理由
+   ├─ 40-logistics.md        # 物流未收到
+   ├─ 50-order-fulfillment.md# 订单履约
+   ├─ 60-invoice.md          # 发票
+   ├─ 70-workflow-sla.md     # 流程与 SLA
+   └─ 90-fallbacks.md        # 兜底与转人工
+```
+
+每个 H2 小节是一条可独立检索的条款，包含 `policy_ref`、适用问题类型、工单类型、运费归属、SLA、是否转人工等元数据。当前只维护内容，不引入向量库依赖；后续会按 H2 切块、生成 embedding 并写入向量存储。
+
 ## 项目目录
 
 ```text
 .
 ├─ app/                              # FastAPI 后端
+│  ├─ agents/
+│  │  ├─ llm_client.py               # DeepSeek / OpenAI 兼容客户端
+│  │  ├─ problem_classifier.py       # 分类 Agent（模型 + 关键词兜底）
+│  │  └─ reply_writer.py             # 回复生成 Agent（模型 + 模板兜底）
 │  ├─ api/
 │  │  ├─ deps.py                     # Bearer session、角色权限依赖
 │  │  └─ v1/
 │  │     ├─ router.py
 │  │     └─ endpoints/               # auth / buyer / platform / merchant API
-│  ├─ agents/                        # 三个 Agent 和顺序编排器
-│  │  ├─ llm_client.py               # DeepSeek / OpenAI 兼容客户端
-│  │  ├─ rules.py                    # 无 Key 时的规则降级
-│  │  ├─ orchestrator.py             # 分类 → 检索 → 回复 → 转人工
-│  │  └─ prompts/                    # 分类与回复 Prompt
-│  ├─ core/                          # 配置、安全、枚举常量
+│  ├─ core/                          # 配置、安全、枚举与流程常量
 │  ├─ db/                            # engine / session / 演示数据种子
 │  ├─ models/                        # SQLAlchemy 模型
+│  ├─ order_ops/                     # 内部订单 CRUD 与售后结果回写
+│  │  ├─ repository.py
+│  │  ├─ after_sale.py
+│  │  └─ README.md
 │  ├─ schemas/                       # Pydantic 接口模型
-│  ├─ services/                      # 认证、工单、会话、序列化
+│  ├─ services/
+│  │  ├─ ticket_pipeline.py          # 分类 → 事实 → 规则 → 回复 → 落库
+│  │  ├─ ticket_type_decider.py      # 纯规则工单类型判定
+│  │  ├─ ticket_service.py           # 工单、结案、流程推进
+│  │  ├─ order_service.py            # 买家/平台订单查询
+│  │  └─ conversation_service.py     # 会话与转人工
 │  └─ main.py                        # FastAPI 入口
 ├─ database/
 │  ├─ schema.sql                     # 完整 MySQL 表结构
 │  ├─ seed_orders_50.sql             # 50 条订单和 72 条明细种子
 │  ├─ orders_seed_data.json          # 后端自动种子使用的订单快照
-│  ├─ generate_orders_seed.py
-│  └─ README.md
+│  └─ generate_orders_seed.py
+├─ knowledge_base/                   # 售后条款知识库（Markdown）
 ├─ frontend/                         # Vue 3 前端
 ├─ tests/                            # FastAPI + SQLite 测试
-├─ .env                              # 本地密钥配置（不提交）
-├─ .env.example                      # 可提交的环境变量模板
+├─ CHANGELOG.md                      # 更新日志
 ├─ main.py                           # 兼容入口，也可直接在 PyCharm 运行启动后端
 └─ pyproject.toml
 ```
@@ -83,13 +210,11 @@
 
 ### 1. 配置环境变量
 
-复制模板：
-
 ```bash
 cp .env.example .env
 ```
 
-Windows PowerShell 可使用：
+Windows PowerShell：
 
 ```powershell
 Copy-Item .env.example .env
@@ -114,65 +239,28 @@ LLM_MODEL=deepseek-flash
 说明：
 
 - `.env` 已被 `.gitignore` 忽略，不会提交
-- `.env.example` 不包含任何真实密钥
-- 未配置 `LLM_API_KEY` 时，Agent 自动使用规则降级，流程仍可运行
-- 目前前端和后端都只使用后端的 Key，密钥不会进入浏览器
+- 未配置 `LLM_API_KEY` 时，分类和回复自动使用规则/模板兜底，流程仍可运行
+- API Key 只保存在后端，不会进入浏览器
 
 ### 2. 启动后端
-
-先明确入口约定：
-
-| 文件 / 方式 | 作用 |
-| --- | --- |
-| `app/main.py` | FastAPI 应用定义；`app.main:app` 是标准 ASGI 入口 |
-| 根目录 `main.py` | 可选的 PyCharm 一键启动器，不承载业务逻辑 |
-| `uvicorn app.main:app` | 推荐的日常开发启动方式 |
-| PyCharm FastAPI 配置 | 推荐的可调试启动方式 |
-
-不要直接运行 `app/main.py`；它只定义应用，不会自己监听端口。
-
-命令行方式：
 
 ```bash
 uv sync
 uv run uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
-PyCharm 方式：
-
-- 方式一：直接 Run 根目录的 `main.py`。该文件会启动 uvicorn；默认不带自动重载。
-- 方式二：使用 PyCharm 的 FastAPI Run Configuration：
-  - 目标：`app.main:app`
-  - Working directory：项目根目录
-  - Python interpreter：项目 `.venv`
-
-`.env` 现在通过项目根目录的绝对路径加载，即使 PyCharm 的 Working directory 不是项目根目录也能读取。
-
-启动前确认 8000 端口空闲：
-
-```powershell
-netstat -ano | findstr :8000
-```
+也可以直接 Run 根目录的 `main.py`。`app/main.py` 是标准 ASGI 入口，`app.main:app` 用于 uvicorn 或 PyCharm FastAPI 配置。
 
 接口文档：<http://127.0.0.1:8000/docs>
 
 后端启动时会：
 
-1. 自动建表
+1. 自动建表，并给已有的 `tickets` 表补新增列
 2. 创建三个演示账号和演示商家
 3. 如果订单表为空，自动写入 50 条演示订单
 4. 创建 AI/人工阶段的演示工单和会话
 
-如果 MySQL 暂时不可用，可以使用 SQLite 快速演示。
-
-PowerShell（项目当前默认终端）：
-
-```powershell
-$env:DATABASE_URL = "sqlite:///./dev_demo.db"
-uv run uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
-```
-
-Git Bash / macOS：
+SQLite 快速演示：
 
 ```bash
 DATABASE_URL="sqlite:///./dev_demo.db" uv run uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
@@ -180,7 +268,6 @@ DATABASE_URL="sqlite:///./dev_demo.db" uv run uvicorn app.main:app --reload --ho
 
 > 如果启动时报 `WinError 10013` 或端口占用，先用
 > `netstat -ano | findstr :8000` 检查 8000 是否已被另一个服务占用。
-> 本项目开发时请确保只启动一个后端实例。
 
 ### 3. 启动前端
 
@@ -204,49 +291,18 @@ npm run dev
 
 右侧固定竖排三个角色选项卡，分别进入三个独立端。三个端登录状态相互独立，可在同一个浏览器中同时打开三个标签页完成联动演示。
 
-## 核心流程图
+## 主要接口
 
-```text
-消费者提交完整售后表单
-        ↓
-创建工单（AI 处理中）
-        ↓
-分类 Agent
-  ├─ 低置信度 / 无法识别 → 转人工
-  └─ 数据检索 Agent
-        ├─ 数据异常 → 转人工
-        └─ 回复 Agent
-              ├─ 信息不足 → 转人工
-              └─ AI 处理建议
-                    ↓
-              用户反馈
-              ├─ 已解决 → 工单结束
-              └─ 不满意 → 转人工
-                        ↓
-              创建/复用人工会话
-                        ↓
-              平台客服接入
-                        ↓
-              平台邀请商家（可选）
-                        ↓
-              消费者 + 平台 + 商家协同对话
-```
-
-## AI Agent 说明
-
-当前版本使用简单顺序编排，不依赖 LangGraph：
-
-1. **分类 Agent**：使用 DeepSeek 或规则识别售后类型和置信度，输出处理步骤
-2. **数据检索 Agent**：只从 MySQL 检索订单、商品、物流等事实，不让模型编造订单数据
-3. **回复 Agent**：把分类和事实整合成消费者可读的处理建议
-
-任何 Agent 失败、低置信度或信息不足都会自动转人工。所有 Agent 执行记录会保存到 `ticket_agent_runs`，平台可在工单详情查看。
-
-后续会把 `AgentOrchestrator` 替换为 LangGraph 状态图，保留现有 Agent 接口、Prompt、工单状态和 API：
-
-```env
-AGENT_ORCHESTRATOR=langgraph
-```
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| POST | `/api/v1/buyer/tickets` | 提交售后，后台触发处理流水线 |
+| GET | `/api/v1/buyer/tickets/{id}` | 查看售后详情（不返回内部 Agent 轨迹） |
+| POST | `/api/v1/buyer/tickets/{id}/feedback` | 用户满意 / 不满意转人工 |
+| GET | `/api/v1/platform/tickets` | 工单中心，按分组/状态/关键词筛选 |
+| POST | `/api/v1/platform/tickets/{id}/advance` | 完成当前流程步骤 |
+| POST | `/api/v1/platform/tickets/{id}/resolve` | 提交人工处理结果并结案 |
+| PATCH | `/api/v1/platform/tickets/{id}` | 标记已解决 / 关闭 |
+| GET | `/api/v1/platform/orders` | 平台订单查询 |
 
 ## 测试
 
@@ -256,16 +312,19 @@ AGENT_ORCHESTRATOR=langgraph
 uv run pytest -q
 ```
 
-当前覆盖：
+当前共 13 个测试，覆盖：
 
 - 三端登录和角色隔离
 - 订单列表与平台搜索
-- 售后提交、三个 Agent 执行
-- 用户反馈后转人工
-- 平台接入、发送消息、邀请商家
+- 新分类流水线：问题类型、工单类型、Agent 轨迹
+- 无法识别工单自动打回，且订单售后状态同步为已驳回
+- 用户不满意转人工、平台接入、发送消息、邀请商家
 - 商家会话数据中不包含工单、订单字段
-- 转人工自动升级
-- 注册和平台邀请码
+- 人工退款结案后订单金额、支付状态、售后状态正确
+- 部分退款保持支付状态
+- 流程走完自动结案并回写订单
+- 订单 CRUD、删除保护、退款幂等
+- 知识库 `policy_ref` 覆盖完整性
 
 前端构建：
 
@@ -274,34 +333,29 @@ cd frontend
 npm run build
 ```
 
-## 数据库名称对照
+## 数据库说明
 
-当前应用连接：
+应用连接信息以 `.env` 为准。核心表：
 
-```text
-100.73.70.4:3306 / after_sale_agent
-```
-
-| 英文名称 | 中文含义 |
+| 表 | 说明 |
 | --- | --- |
-| `after_sale_agent` | 售后 Agent 系统数据库 |
-| `users` | 用户账号表 |
-| `auth_sessions` | 登录会话表 |
-| `merchants` | 商家资料表 |
+| `users` | 用户账号 |
+| `auth_sessions` | 登录会话 |
+| `merchants` | 商家资料 |
 | `orders` | 订单主表 |
-| `order_items` | 订单商品明细表 |
-| `tickets` | 售后工单表 |
-| `ticket_agent_runs` | Agent 执行记录表 |
-| `conversations` | 人工会话表 |
-| `conversation_messages` | 会话消息表 |
+| `order_items` | 订单商品明细 |
+| `tickets` | 售后工单（含问题类型、工单类型、分类置信度、流程进度、处理结果） |
+| `ticket_agent_runs` | Agent 执行记录 |
+| `conversations` | 人工会话 |
+| `conversation_messages` | 会话消息 |
 
-> DataGrip 里请展开 **`@100.73.70.4`** 数据源下的 `after_sale_agent`，不要看旧的 `docker-mysql`（`192.168.100.132`）。
+关键状态：
 
-## 数据库脚本
+- `order_status`：`pending_payment` / `pending_shipment` / `shipped` / `received` / `completed` / `refunding` / `cancelled`
+- `payment_status`：`unpaid` / `paid` / `refunding` / `refunded` / `closed`
+- `after_sale_status`：`none` / `processing` / `completed` / `rejected`
 
-- [`database/schema.sql`](./database/schema.sql)：完整 MySQL 表结构
-- [`database/seed_orders_50.sql`](./database/seed_orders_50.sql)：50 条订单和 72 条订单明细
-- 数据库启动时也会自动创建表并写入演示数据，详见 [`database/README.md`](./database/README.md)
+`database/schema.sql` 为完整 MySQL 表结构，后端启动时也会自动建表并为旧 SQLite 数据库补列。
 
 ## 安全边界与演示限制
 
@@ -310,4 +364,15 @@ npm run build
 - 应用不保存明文密码，密码使用 Argon2 哈希
 - 当前没有邮箱/短信验证、忘记密码、商家资质审核
 - 当前使用轮询同步，不包含 WebSocket
+- 退款、换货、开票、物流等外部系统均为模拟，没有对接真实支付或仓库
+- 知识库目前只维护 Markdown 条款，尚未接入向量检索
 - 商家看不到工单信息和平台订单模块，但三方会话内容对消费者和平台可见
+
+## 后续路线
+
+1. 将 `knowledge_base/` 条款切块并接入向量存储，为回复生成提供条款依据
+2. 把工单流水线替换为 LangGraph 状态图，保留现有 Agent 接口、Prompt、工单状态和 API
+3. 对接真实退款、物流、开票等外部系统
+4. 使用 WebSocket 替换轮询同步
+
+更多变更记录见 [CHANGELOG.md](./CHANGELOG.md)。

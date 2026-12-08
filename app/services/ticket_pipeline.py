@@ -21,6 +21,7 @@ from app.agents.reply_writer import write_reply
 from app.core.constants import TicketStatus
 from app.db.session import SessionLocal
 from app.models import Order, Ticket, TicketAgentRun
+from app.order_ops import apply_after_sale_result
 from app.services.conversation_service import transfer_ticket_to_human
 from app.services.ticket_type_decider import build_facts, decide
 
@@ -220,10 +221,15 @@ def process_ticket(ticket_id: int) -> None:
         if decision.ticket_type == "reject":
             ticket.status = TicketStatus.RESOLVED.value
             ticket.resolved_at = datetime.now()
+            ticket.resolution = "rejected"
+            try:
+                apply_after_sale_result(db, order, resolution="rejected")
+            except Exception:
+                logger.exception("打回后回写订单失败 ticket=%s", ticket.id)
         else:
             ticket.status = TicketStatus.AWAITING_FEEDBACK.value
+            order.after_sale_status = "processing"
         ticket.updated_at = datetime.now()
-        order.after_sale_status = "processing"
         db.commit()
 
     except Exception as exc:

@@ -37,21 +37,14 @@ def test_auth_sessions_and_role_isolation(client, auth_headers):
     assert merchant_on_platform.status_code == 403
 
 
-def test_ticket_agents_feedback_handoff_and_merchant_isolation(client, auth_headers):
-    completed = client.get(
-        "/api/v1/buyer/orders?tab=completed&page=1&page_size=5",
-        headers=auth_headers["consumer"],
-    )
-    assert completed.status_code == 200
-    order_id = completed.json()["items"][0]["id"]
-
+def test_ticket_agents_feedback_handoff_and_merchant_isolation(client, auth_headers, recent_order_id):
     created = client.post(
         "/api/v1/buyer/tickets",
         headers=auth_headers["consumer"],
         json={
-            "order_id": order_id,
-            "description": "商品存在质量问题，设备故障无法正常使用，申请维修处理。",
-            "expected_resolution": "维修",
+            "order_id": recent_order_id,
+            "description": "商品屏幕碎了，开不了机，完全不能用，希望换货处理。",
+            "expected_resolution": "换货",
         },
     )
     assert created.status_code == 202, created.text
@@ -61,7 +54,8 @@ def test_ticket_agents_feedback_handoff_and_merchant_isolation(client, auth_head
     assert ticket.status_code == 200
     payload = ticket.json()
     assert payload["status"] == "awaiting_feedback"
-    assert payload["category"] == "repair"
+    assert payload["problem_type"] == "质量问题"
+    assert payload["ticket_type"] == "exchange"
     assert payload["agent_runs"] == []  # internal traces are not exposed to consumers
 
     platform_ticket = client.get(
@@ -70,8 +64,9 @@ def test_ticket_agents_feedback_handoff_and_merchant_isolation(client, auth_head
     )
     assert platform_ticket.status_code == 200
     assert [run["agent_name"] for run in platform_ticket.json()["agent_runs"]] == [
-        "classification",
-        "retrieval",
+        "classifier",
+        "order_query",
+        "policy",
         "reply",
     ]
 
@@ -153,17 +148,12 @@ def test_ticket_agents_feedback_handoff_and_merchant_isolation(client, auth_head
     )
 
 
-def test_vague_ticket_auto_handoff(client, auth_headers):
-    completed = client.get(
-        "/api/v1/buyer/orders?tab=completed&page=1&page_size=1",
-        headers=auth_headers["consumer"],
-    )
-    order_id = completed.json()["items"][0]["id"]
+def test_vague_ticket_auto_reject(client, auth_headers, recent_order_id):
     created = client.post(
         "/api/v1/buyer/tickets",
         headers=auth_headers["consumer"],
         json={
-            "order_id": order_id,
+            "order_id": recent_order_id,
             "description": "这个订单有点问题，帮我看看怎么处理比较好。",
         },
     )
@@ -173,12 +163,19 @@ def test_vague_ticket_auto_handoff(client, auth_headers):
         headers=auth_headers["consumer"],
     )
     assert ticket.status_code == 200
-    assert ticket.json()["conversation_id"] is not None
-    assert ticket.json()["status"] in {"waiting_human", "human_processing"}
-    assert "无法识别" in (ticket.json()["escalation_reason"] or "")
+    assert ticket.json()["conversation_id"] is None
+    assert ticket.json()["status"] == "resolved"
+    assert ticket.json()["resolution"] == "rejected"
+
+    order = client.get(
+        f"/api/v1/platform/orders/{recent_order_id}",
+        headers=auth_headers["platform"],
+    )
+    assert order.status_code == 200
+    assert order.json()["after_sale_status"] == "rejected"
 
 
-def test_single_platform_conversation_per_consumer(client, auth_headers):
+def test_single_platform_conversation_per_consumer(client, auth_headers, recent_order_id):
     conversations = client.get(
         "/api/v1/platform/conversations?keyword=林晓",
         headers=auth_headers["platform"],
@@ -187,22 +184,23 @@ def test_single_platform_conversation_per_consumer(client, auth_headers):
     assert conversations.json()["total"] == 1
     conversation_id = conversations.json()["items"][0]["id"]
 
-    completed = client.get(
-        "/api/v1/buyer/orders?tab=completed&page=1&page_size=1",
-        headers=auth_headers["consumer"],
-    )
-    order_id = completed.json()["items"][0]["id"]
     created = client.post(
         "/api/v1/buyer/tickets",
         headers=auth_headers["consumer"],
         json={
-            "order_id": order_id,
-            "description": "订单商品有划痕，希望安排换货处理，麻烦人工确认。",
+            "order_id": recent_order_id,
+            "description": "商品屏幕碎了，开不了机，完全不能用，希望换货处理。",
             "expected_resolution": "换货",
         },
     )
     assert created.status_code == 202, created.text
     ticket_id = created.json()["id"]
+
+    created_ticket = client.get(
+        f"/api/v1/buyer/tickets/{ticket_id}",
+        headers=auth_headers["consumer"],
+    )
+    assert created_ticket.json()["status"] == "awaiting_feedback"
 
     feedback = client.post(
         f"/api/v1/buyer/tickets/{ticket_id}/feedback",

@@ -19,6 +19,7 @@ export interface PlatformTicketQuery {
 
 export interface TicketResolvePayload {
   resolution: string
+  refund_amount?: number | null
   return_tracking_no?: string | null
   note?: string | null
 }
