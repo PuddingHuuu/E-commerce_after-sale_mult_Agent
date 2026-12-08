@@ -142,27 +142,35 @@
 - 存在售后工单的订单禁止删除
 - 模块只 `flush` 不 `commit`，事务由调用方控制
 
-## 知识库
+## 知识库与商品信息
 
-`knowledge_base/` 存放售后条款，当前为 Markdown，后续接入向量检索。
+知识库按数据类型分层，避免把所有信息都塞进向量库：
+
+| 数据 | 存放位置 | AI 访问方式 | 向量化 |
+| --- | --- | --- | --- |
+| 售后政策、标准话术、赔付规则 | `knowledge_base/` | 精确查询 + 语义检索 | ✅ |
+| 商品描述与售后说明 | `knowledge_base/products/` | 语义检索 | ✅ |
+| 商品价格、规格、保修、特殊类目 | `products` / `product_skus` 表 | 按 ID / SKU 精确查询 | ❌ |
+| 订单、物流、金额 | 订单表 | 通过 `app/order_ops` 受控查询 | ❌ |
 
 ```text
 knowledge_base/
 ├─ README.md                 # 编写规范与向量化计划
-├─ catalog.md                # policy_ref ↔ 条款 ↔ 工单类型
-└─ policies/
-   ├─ 00-compliance.md       # 合规底线
-   ├─ 10-quality.md          # 质量问题、保修
-   ├─ 20-wrong-item.md       # 发错货
-   ├─ 30-return-exchange.md  # 7 天无理由
-   ├─ 40-logistics.md        # 物流未收到
-   ├─ 50-order-fulfillment.md# 订单履约
-   ├─ 60-invoice.md          # 发票
-   ├─ 70-workflow-sla.md     # 流程与 SLA
-   └─ 90-fallbacks.md        # 兜底与转人工
+├─ catalog.md                # 人工可读索引
+├─ catalog.json              # 机器可读索引
+├─ policies/                 # 售后政策
+├─ scripts/                  # 标准话术
+├─ compensation/             # 赔付规则
+└─ products/                 # 商品描述与售后说明
 ```
 
-每个 H2 小节是一条可独立检索的条款，包含 `policy_ref`、适用问题类型、工单类型、运费归属、SLA、是否转人工等元数据。当前只维护内容，不引入向量库依赖；后续会按 H2 切块、生成 embedding 并写入向量存储。
+- 每个 H2 小节是一条可独立检索的条款/话术/商品
+- 政策保留 `policy_ref`，与规则引擎的判定依据一一对应
+- 话术保留 `script_id`、场景、变量和禁用承诺
+- 赔付规则保留 `rule_id`、金额区间、审批阈值和证据要求
+- 商品价格、规格、保修期以数据库为准，商品文档只补充描述
+
+当前只维护内容，不引入向量库依赖；后续会按 H2 切块、生成 embedding 并写入向量存储，检索结果必须带 `policy_ref` / `script_id` / `rule_id` / `product_id` 引用。
 
 ## 项目目录
 
@@ -195,10 +203,12 @@ knowledge_base/
 │  └─ main.py                        # FastAPI 入口
 ├─ database/
 │  ├─ schema.sql                     # 完整 MySQL 表结构
+│  ├─ products_seed.sql              # 商品主数据 + SKU 建表与测试数据
+│  ├─ products_seed.json             # 41 个商品和 SKU 的 JSON 测试数据
 │  ├─ seed_orders_50.sql             # 50 条订单和 72 条明细种子
 │  ├─ orders_seed_data.json          # 后端自动种子使用的订单快照
 │  └─ generate_orders_seed.py
-├─ knowledge_base/                   # 售后条款知识库（Markdown）
+├─ knowledge_base/                   # 政策、话术、赔付规则、商品文档
 ├─ frontend/                         # Vue 3 前端
 ├─ tests/                            # FastAPI + SQLite 测试
 ├─ CHANGELOG.md                      # 更新日志
@@ -342,6 +352,8 @@ npm run build
 | `users` | 用户账号 |
 | `auth_sessions` | 登录会话 |
 | `merchants` | 商家资料 |
+| `products` | 商品主数据（类目、保修、特殊类目、售后说明） |
+| `product_skus` | 商品 SKU（编码、规格、参考价） |
 | `orders` | 订单主表 |
 | `order_items` | 订单商品明细 |
 | `tickets` | 售后工单（含问题类型、工单类型、分类置信度、流程进度、处理结果） |

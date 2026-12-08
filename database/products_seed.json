@@ -1,0 +1,949 @@
+{
+  "source": "database/generate_orders_seed.py PRODUCTS",
+  "note": "商品主数据种子；价格、规格以 SKU 表为准，售后说明供 AI 查询",
+  "products": [
+    {
+      "id": 1001,
+      "name": "无线降噪耳机",
+      "category": "数码",
+      "brand": "橙心优选",
+      "description": "无线降噪耳机，规格：曜石黑 / 旗舰版。数码类商品。",
+      "attributes": {
+        "sku_prefix": "DIGI",
+        "price_tier": "中端"
+      },
+      "warranty_months": 12,
+      "is_special_category": false,
+      "after_sale_note": "数码类商品支持 7 天无理由（未拆封、未激活且不影响二次销售）；保修期内非人为损坏免费维修，人为损坏可付费维修。",
+      "status": "active",
+      "skus": [
+        {
+          "sku_id": "DIGI-EAR-001",
+          "spec": "曜石黑 / 旗舰版",
+          "price": "399.00",
+          "status": "active"
+        }
+      ]
+    },
+    {
+      "id": 1002,
+      "name": "5G 智能手机",
+      "category": "数码",
+      "brand": "橙心优选",
+      "description": "5G 智能手机，规格：12GB+256GB / 星空蓝。数码类商品。",
+      "attributes": {
+        "sku_prefix": "DIGI",
+        "price_tier": "高端"
+      },
+      "warranty_months": 12,
+      "is_special_category": false,
+      "after_sale_note": "数码类商品支持 7 天无理由（未拆封、未激活且不影响二次销售）；保修期内非人为损坏免费维修，人为损坏可付费维修。",
+      "status": "active",
+      "skus": [
+        {
+          "sku_id": "DIGI-PHONE-001",
+          "spec": "12GB+256GB / 星空蓝",
+          "price": "3299.00",
+          "status": "active"
+        }
+      ]
+    },
+    {
+      "id": 1003,
+      "name": "14 英寸轻薄笔记本",
+      "category": "数码",
+      "brand": "橙心优选",
+      "description": "14 英寸轻薄笔记本，规格：16GB+512GB / 银灰。数码类商品。",
+      "attributes": {
+        "sku_prefix": "DIGI",
+        "price_tier": "高端"
+      },
+      "warranty_months": 12,
+      "is_special_category": false,
+      "after_sale_note": "数码类商品支持 7 天无理由（未拆封、未激活且不影响二次销售）；保修期内非人为损坏免费维修，人为损坏可付费维修。",
+      "status": "active",
+      "skus": [
+        {
+          "sku_id": "DIGI-LAPTOP-001",
+          "spec": "16GB+512GB / 银灰",
+          "price": "4999.00",
+          "status": "active"
+        }
+      ]
+    },
+    {
+      "id": 1004,
+      "name": "智能运动手表",
+      "category": "数码",
+      "brand": "橙心优选",
+      "description": "智能运动手表，规格：46mm / 曜黑。数码类商品。",
+      "attributes": {
+        "sku_prefix": "DIGI",
+        "price_tier": "高端"
+      },
+      "warranty_months": 12,
+      "is_special_category": false,
+      "after_sale_note": "数码类商品支持 7 天无理由（未拆封、未激活且不影响二次销售）；保修期内非人为损坏免费维修，人为损坏可付费维修。",
+      "status": "active",
+      "skus": [
+        {
+          "sku_id": "DIGI-WATCH-001",
+          "spec": "46mm / 曜黑",
+          "price": "899.00",
+          "status": "active"
+        }
+      ]
+    },
+    {
+      "id": 1005,
+      "name": "20000mAh 快充充电宝",
+      "category": "数码",
+      "brand": "橙心优选",
+      "description": "20000mAh 快充充电宝，规格：22.5W / 云白。数码类商品。",
+      "attributes": {
+        "sku_prefix": "DIGI",
+        "price_tier": "中端"
+      },
+      "warranty_months": 12,
+      "is_special_category": false,
+      "after_sale_note": "数码类商品支持 7 天无理由（未拆封、未激活且不影响二次销售）；保修期内非人为损坏免费维修，人为损坏可付费维修。",
+      "status": "active",
+      "skus": [
+        {
+          "sku_id": "DIGI-POWER-001",
+          "spec": "22.5W / 云白",
+          "price": "129.00",
+          "status": "active"
+        }
+      ]
+    },
+    {
+      "id": 1006,
+      "name": "机械键盘",
+      "category": "数码",
+      "brand": "橙心优选",
+      "description": "机械键盘，规格：87 键 / 茶轴。数码类商品。",
+      "attributes": {
+        "sku_prefix": "DIGI",
+        "price_tier": "中端"
+      },
+      "warranty_months": 12,
+      "is_special_category": false,
+      "after_sale_note": "数码类商品支持 7 天无理由（未拆封、未激活且不影响二次销售）；保修期内非人为损坏免费维修，人为损坏可付费维修。",
+      "status": "active",
+      "skus": [
+        {
+          "sku_id": "DIGI-KEYBOARD-001",
+          "spec": "87 键 / 茶轴",
+          "price": "329.00",
+          "status": "active"
+        }
+      ]
+    },
+    {
+      "id": 1007,
+      "name": "人体工学无线鼠标",
+      "category": "数码",
+      "brand": "橙心优选",
+      "description": "人体工学无线鼠标，规格：静音版 / 灰白。数码类商品。",
+      "attributes": {
+        "sku_prefix": "DIGI",
+        "price_tier": "入门"
+      },
+      "warranty_months": 12,
+      "is_special_category": false,
+      "after_sale_note": "数码类商品支持 7 天无理由（未拆封、未激活且不影响二次销售）；保修期内非人为损坏免费维修，人为损坏可付费维修。",
+      "status": "active",
+      "skus": [
+        {
+          "sku_id": "DIGI-MOUSE-001",
+          "spec": "静音版 / 灰白",
+          "price": "99.00",
+          "status": "active"
+        }
+      ]
+    },
+    {
+      "id": 1008,
+      "name": "27 英寸 2K 显示器",
+      "category": "数码",
+      "brand": "橙心优选",
+      "description": "27 英寸 2K 显示器，规格：180Hz / IPS 屏。数码类商品。",
+      "attributes": {
+        "sku_prefix": "DIGI",
+        "price_tier": "高端"
+      },
+      "warranty_months": 12,
+      "is_special_category": false,
+      "after_sale_note": "数码类商品支持 7 天无理由（未拆封、未激活且不影响二次销售）；保修期内非人为损坏免费维修，人为损坏可付费维修。",
+      "status": "active",
+      "skus": [
+        {
+          "sku_id": "DIGI-MONITOR-001",
+          "spec": "180Hz / IPS 屏",
+          "price": "1099.00",
+          "status": "active"
+        }
+      ]
+    },
+    {
+      "id": 1009,
+      "name": "智能触屏音箱",
+      "category": "数码",
+      "brand": "橙心优选",
+      "description": "智能触屏音箱，规格：触屏版 / 浅灰。数码类商品。",
+      "attributes": {
+        "sku_prefix": "DIGI",
+        "price_tier": "中端"
+      },
+      "warranty_months": 12,
+      "is_special_category": false,
+      "after_sale_note": "数码类商品支持 7 天无理由（未拆封、未激活且不影响二次销售）；保修期内非人为损坏免费维修，人为损坏可付费维修。",
+      "status": "active",
+      "skus": [
+        {
+          "sku_id": "DIGI-SPEAKER-001",
+          "spec": "触屏版 / 浅灰",
+          "price": "259.00",
+          "status": "active"
+        }
+      ]
+    },
+    {
+      "id": 1010,
+      "name": "4K 运动相机",
+      "category": "数码",
+      "brand": "橙心优选",
+      "description": "4K 运动相机，规格：防水套装 / 标准版。数码类商品。",
+      "attributes": {
+        "sku_prefix": "DIGI",
+        "price_tier": "高端"
+      },
+      "warranty_months": 12,
+      "is_special_category": false,
+      "after_sale_note": "数码类商品支持 7 天无理由（未拆封、未激活且不影响二次销售）；保修期内非人为损坏免费维修，人为损坏可付费维修。",
+      "status": "active",
+      "skus": [
+        {
+          "sku_id": "DIGI-CAMERA-001",
+          "spec": "防水套装 / 标准版",
+          "price": "1299.00",
+          "status": "active"
+        }
+      ]
+    },
+    {
+      "id": 2001,
+      "name": "不锈钢真空保温杯",
+      "category": "家居",
+      "brand": "橙心优选",
+      "description": "不锈钢真空保温杯，规格：500ml / 雾蓝。家居类商品。",
+      "attributes": {
+        "sku_prefix": "HOME",
+        "price_tier": "入门"
+      },
+      "warranty_months": 12,
+      "is_special_category": false,
+      "after_sale_note": "家居商品 7 天无理由需保持商品及包装完好；大件商品退货运费按实际情况协商。",
+      "status": "active",
+      "skus": [
+        {
+          "sku_id": "HOME-CUP-001",
+          "spec": "500ml / 雾蓝",
+          "price": "89.00",
+          "status": "active"
+        }
+      ]
+    },
+    {
+      "id": 2002,
+      "name": "记忆棉护颈枕",
+      "category": "家居",
+      "brand": "橙心优选",
+      "description": "记忆棉护颈枕，规格：标准版 / 灰色。家居类商品。",
+      "attributes": {
+        "sku_prefix": "HOME",
+        "price_tier": "中端"
+      },
+      "warranty_months": 12,
+      "is_special_category": false,
+      "after_sale_note": "家居商品 7 天无理由需保持商品及包装完好；大件商品退货运费按实际情况协商。",
+      "status": "active",
+      "skus": [
+        {
+          "sku_id": "HOME-PILLOW-001",
+          "spec": "标准版 / 灰色",
+          "price": "149.00",
+          "status": "active"
+        }
+      ]
+    },
+    {
+      "id": 2003,
+      "name": "全棉四件套",
+      "category": "家居",
+      "brand": "橙心优选",
+      "description": "全棉四件套，规格：1.8m 床 / 雾灰。家居类商品。",
+      "attributes": {
+        "sku_prefix": "HOME",
+        "price_tier": "中端"
+      },
+      "warranty_months": 12,
+      "is_special_category": false,
+      "after_sale_note": "家居商品 7 天无理由需保持商品及包装完好；大件商品退货运费按实际情况协商。",
+      "status": "active",
+      "skus": [
+        {
+          "sku_id": "HOME-BEDDING-001",
+          "spec": "1.8m 床 / 雾灰",
+          "price": "329.00",
+          "status": "active"
+        }
+      ]
+    },
+    {
+      "id": 2004,
+      "name": "超声波香薰机",
+      "category": "家居",
+      "brand": "橙心优选",
+      "description": "超声波香薰机，规格：300ml / 原木色。家居类商品。",
+      "attributes": {
+        "sku_prefix": "HOME",
+        "price_tier": "中端"
+      },
+      "warranty_months": 12,
+      "is_special_category": false,
+      "after_sale_note": "家居商品 7 天无理由需保持商品及包装完好；大件商品退货运费按实际情况协商。",
+      "status": "active",
+      "skus": [
+        {
+          "sku_id": "HOME-AROMA-001",
+          "spec": "300ml / 原木色",
+          "price": "119.00",
+          "status": "active"
+        }
+      ]
+    },
+    {
+      "id": 2005,
+      "name": "家用空气炸锅",
+      "category": "家居",
+      "brand": "橙心优选",
+      "description": "家用空气炸锅，规格：5L / 智能款。家居类商品。",
+      "attributes": {
+        "sku_prefix": "HOME",
+        "price_tier": "中端"
+      },
+      "warranty_months": 12,
+      "is_special_category": false,
+      "after_sale_note": "家居商品 7 天无理由需保持商品及包装完好；大件商品退货运费按实际情况协商。",
+      "status": "active",
+      "skus": [
+        {
+          "sku_id": "HOME-FRYER-001",
+          "spec": "5L / 智能款",
+          "price": "299.00",
+          "status": "active"
+        }
+      ]
+    },
+    {
+      "id": 2006,
+      "name": "IH 电饭煲",
+      "category": "家居",
+      "brand": "橙心优选",
+      "description": "IH 电饭煲，规格：4L / 智能预约。家居类商品。",
+      "attributes": {
+        "sku_prefix": "HOME",
+        "price_tier": "中端"
+      },
+      "warranty_months": 12,
+      "is_special_category": false,
+      "after_sale_note": "家居商品 7 天无理由需保持商品及包装完好；大件商品退货运费按实际情况协商。",
+      "status": "active",
+      "skus": [
+        {
+          "sku_id": "HOME-RICE-001",
+          "spec": "4L / 智能预约",
+          "price": "499.00",
+          "status": "active"
+        }
+      ]
+    },
+    {
+      "id": 2007,
+      "name": "负离子吹风机",
+      "category": "家居",
+      "brand": "橙心优选",
+      "description": "负离子吹风机，规格：1600W / 樱花粉。家居类商品。",
+      "attributes": {
+        "sku_prefix": "HOME",
+        "price_tier": "中端"
+      },
+      "warranty_months": 12,
+      "is_special_category": false,
+      "after_sale_note": "家居商品 7 天无理由需保持商品及包装完好；大件商品退货运费按实际情况协商。",
+      "status": "active",
+      "skus": [
+        {
+          "sku_id": "HOME-DRYER-001",
+          "spec": "1600W / 樱花粉",
+          "price": "269.00",
+          "status": "active"
+        }
+      ]
+    },
+    {
+      "id": 2008,
+      "name": "声波电动牙刷",
+      "category": "家居",
+      "brand": "橙心优选",
+      "description": "声波电动牙刷，规格：珍珠白 / 基础款。家居类商品。",
+      "attributes": {
+        "sku_prefix": "HOME",
+        "price_tier": "中端"
+      },
+      "warranty_months": 12,
+      "is_special_category": false,
+      "after_sale_note": "家居商品 7 天无理由需保持商品及包装完好；大件商品退货运费按实际情况协商。",
+      "status": "active",
+      "skus": [
+        {
+          "sku_id": "HOME-TOOTHBRUSH-001",
+          "spec": "珍珠白 / 基础款",
+          "price": "199.00",
+          "status": "active"
+        }
+      ]
+    },
+    {
+      "id": 2009,
+      "name": "国 AA 级护眼台灯",
+      "category": "家居",
+      "brand": "橙心优选",
+      "description": "国 AA 级护眼台灯，规格：白色 / 无极调光。家居类商品。",
+      "attributes": {
+        "sku_prefix": "HOME",
+        "price_tier": "中端"
+      },
+      "warranty_months": 12,
+      "is_special_category": false,
+      "after_sale_note": "家居商品 7 天无理由需保持商品及包装完好；大件商品退货运费按实际情况协商。",
+      "status": "active",
+      "skus": [
+        {
+          "sku_id": "HOME-LAMP-001",
+          "spec": "白色 / 无极调光",
+          "price": "159.00",
+          "status": "active"
+        }
+      ]
+    },
+    {
+      "id": 2010,
+      "name": "折叠收纳箱",
+      "category": "家居",
+      "brand": "橙心优选",
+      "description": "折叠收纳箱，规格：66L / 米白。家居类商品。",
+      "attributes": {
+        "sku_prefix": "HOME",
+        "price_tier": "入门"
+      },
+      "warranty_months": 12,
+      "is_special_category": false,
+      "after_sale_note": "家居商品 7 天无理由需保持商品及包装完好；大件商品退货运费按实际情况协商。",
+      "status": "active",
+      "skus": [
+        {
+          "sku_id": "HOME-STORAGE-001",
+          "spec": "66L / 米白",
+          "price": "59.00",
+          "status": "active"
+        }
+      ]
+    },
+    {
+      "id": 3001,
+      "name": "纯棉基础 T 恤",
+      "category": "服饰",
+      "brand": "橙心优选",
+      "description": "纯棉基础 T 恤，规格：黑色 / L。服饰类商品。",
+      "attributes": {
+        "sku_prefix": "CLOTH",
+        "price_tier": "入门"
+      },
+      "warranty_months": 3,
+      "is_special_category": false,
+      "after_sale_note": "服饰需吊牌完整、未洗涤，支持 7 天无理由；贴身衣物非质量问题不支持退换。",
+      "status": "active",
+      "skus": [
+        {
+          "sku_id": "CLOTH-TSHIRT-001",
+          "spec": "黑色 / L",
+          "price": "69.00",
+          "status": "active"
+        }
+      ]
+    },
+    {
+      "id": 3002,
+      "name": "宽松连帽卫衣",
+      "category": "服饰",
+      "brand": "橙心优选",
+      "description": "宽松连帽卫衣，规格：雾灰 / XL。服饰类商品。",
+      "attributes": {
+        "sku_prefix": "CLOTH",
+        "price_tier": "中端"
+      },
+      "warranty_months": 3,
+      "is_special_category": false,
+      "after_sale_note": "服饰需吊牌完整、未洗涤，支持 7 天无理由；贴身衣物非质量问题不支持退换。",
+      "status": "active",
+      "skus": [
+        {
+          "sku_id": "CLOTH-HOODIE-001",
+          "spec": "雾灰 / XL",
+          "price": "199.00",
+          "status": "active"
+        }
+      ]
+    },
+    {
+      "id": 3003,
+      "name": "轻量羽绒服",
+      "category": "服饰",
+      "brand": "橙心优选",
+      "description": "轻量羽绒服，规格：米白 / M。服饰类商品。",
+      "attributes": {
+        "sku_prefix": "CLOTH",
+        "price_tier": "高端"
+      },
+      "warranty_months": 3,
+      "is_special_category": false,
+      "after_sale_note": "服饰需吊牌完整、未洗涤，支持 7 天无理由；贴身衣物非质量问题不支持退换。",
+      "status": "active",
+      "skus": [
+        {
+          "sku_id": "CLOTH-DOWN-001",
+          "spec": "米白 / M",
+          "price": "599.00",
+          "status": "active"
+        }
+      ]
+    },
+    {
+      "id": 3004,
+      "name": "直筒牛仔裤",
+      "category": "服饰",
+      "brand": "橙心优选",
+      "description": "直筒牛仔裤，规格：深蓝 / 30。服饰类商品。",
+      "attributes": {
+        "sku_prefix": "CLOTH",
+        "price_tier": "中端"
+      },
+      "warranty_months": 3,
+      "is_special_category": false,
+      "after_sale_note": "服饰需吊牌完整、未洗涤，支持 7 天无理由；贴身衣物非质量问题不支持退换。",
+      "status": "active",
+      "skus": [
+        {
+          "sku_id": "CLOTH-JEANS-001",
+          "spec": "深蓝 / 30",
+          "price": "229.00",
+          "status": "active"
+        }
+      ]
+    },
+    {
+      "id": 3005,
+      "name": "轻量跑步鞋",
+      "category": "运动",
+      "brand": "橙心优选",
+      "description": "轻量跑步鞋，规格：黑色 / 42。运动类商品。",
+      "attributes": {
+        "sku_prefix": "SPORT",
+        "price_tier": "中端"
+      },
+      "warranty_months": 3,
+      "is_special_category": false,
+      "after_sale_note": "运动商品需保持完好、不影响二次销售；鞋类要求鞋底无磨损、吊牌完整。",
+      "status": "active",
+      "skus": [
+        {
+          "sku_id": "SPORT-SHOES-001",
+          "spec": "黑色 / 42",
+          "price": "329.00",
+          "status": "active"
+        }
+      ]
+    },
+    {
+      "id": 3006,
+      "name": "高帮帆布鞋",
+      "category": "服饰",
+      "brand": "橙心优选",
+      "description": "高帮帆布鞋，规格：米白 / 39。服饰类商品。",
+      "attributes": {
+        "sku_prefix": "CLOTH",
+        "price_tier": "中端"
+      },
+      "warranty_months": 3,
+      "is_special_category": false,
+      "after_sale_note": "服饰需吊牌完整、未洗涤，支持 7 天无理由；贴身衣物非质量问题不支持退换。",
+      "status": "active",
+      "skus": [
+        {
+          "sku_id": "CLOTH-CANVAS-001",
+          "spec": "米白 / 39",
+          "price": "159.00",
+          "status": "active"
+        }
+      ]
+    },
+    {
+      "id": 3007,
+      "name": "城市双肩包",
+      "category": "服饰",
+      "brand": "橙心优选",
+      "description": "城市双肩包，规格：20L / 黑色。服饰类商品。",
+      "attributes": {
+        "sku_prefix": "CLOTH",
+        "price_tier": "中端"
+      },
+      "warranty_months": 3,
+      "is_special_category": false,
+      "after_sale_note": "服饰需吊牌完整、未洗涤，支持 7 天无理由；贴身衣物非质量问题不支持退换。",
+      "status": "active",
+      "skus": [
+        {
+          "sku_id": "CLOTH-BAG-001",
+          "spec": "20L / 黑色",
+          "price": "249.00",
+          "status": "active"
+        }
+      ]
+    },
+    {
+      "id": 4001,
+      "name": "氨基酸洗面奶",
+      "category": "美妆",
+      "brand": "橙心优选",
+      "description": "氨基酸洗面奶，规格：120g / 温和型。美妆类商品。",
+      "attributes": {
+        "sku_prefix": "BEAUTY",
+        "price_tier": "入门"
+      },
+      "warranty_months": 0,
+      "is_special_category": false,
+      "after_sale_note": "美妆商品拆封后非质量问题不支持退换；过敏等问题需提供凭证并按质量问题处理。",
+      "status": "active",
+      "skus": [
+        {
+          "sku_id": "BEAUTY-CLEANSER-001",
+          "spec": "120g / 温和型",
+          "price": "89.00",
+          "status": "active"
+        }
+      ]
+    },
+    {
+      "id": 4002,
+      "name": "补水保湿面膜",
+      "category": "美妆",
+      "brand": "橙心优选",
+      "description": "补水保湿面膜，规格：10 片装。美妆类商品。",
+      "attributes": {
+        "sku_prefix": "BEAUTY",
+        "price_tier": "入门"
+      },
+      "warranty_months": 0,
+      "is_special_category": false,
+      "after_sale_note": "美妆商品拆封后非质量问题不支持退换；过敏等问题需提供凭证并按质量问题处理。",
+      "status": "active",
+      "skus": [
+        {
+          "sku_id": "BEAUTY-MASK-001",
+          "spec": "10 片装",
+          "price": "69.00",
+          "status": "active"
+        }
+      ]
+    },
+    {
+      "id": 4003,
+      "name": "修护面霜",
+      "category": "美妆",
+      "brand": "橙心优选",
+      "description": "修护面霜，规格：50g / 滋润型。美妆类商品。",
+      "attributes": {
+        "sku_prefix": "BEAUTY",
+        "price_tier": "中端"
+      },
+      "warranty_months": 0,
+      "is_special_category": false,
+      "after_sale_note": "美妆商品拆封后非质量问题不支持退换；过敏等问题需提供凭证并按质量问题处理。",
+      "status": "active",
+      "skus": [
+        {
+          "sku_id": "BEAUTY-CREAM-001",
+          "spec": "50g / 滋润型",
+          "price": "199.00",
+          "status": "active"
+        }
+      ]
+    },
+    {
+      "id": 4004,
+      "name": "木质调淡香水",
+      "category": "美妆",
+      "brand": "橙心优选",
+      "description": "木质调淡香水，规格：50ml。美妆类商品。",
+      "attributes": {
+        "sku_prefix": "BEAUTY",
+        "price_tier": "中端"
+      },
+      "warranty_months": 0,
+      "is_special_category": false,
+      "after_sale_note": "美妆商品拆封后非质量问题不支持退换；过敏等问题需提供凭证并按质量问题处理。",
+      "status": "active",
+      "skus": [
+        {
+          "sku_id": "BEAUTY-PERFUME-001",
+          "spec": "50ml",
+          "price": "359.00",
+          "status": "active"
+        }
+      ]
+    },
+    {
+      "id": 5001,
+      "name": "每日坚果礼盒",
+      "category": "食品",
+      "brand": "橙心优选",
+      "description": "每日坚果礼盒，规格：30 袋装。食品类商品。",
+      "attributes": {
+        "sku_prefix": "FOOD",
+        "price_tier": "中端"
+      },
+      "warranty_months": 0,
+      "is_special_category": true,
+      "after_sale_note": "食品类商品非质量问题不支持退换；变质、异物、异味按质量问题处理。",
+      "status": "active",
+      "skus": [
+        {
+          "sku_id": "FOOD-NUTS-001",
+          "spec": "30 袋装",
+          "price": "129.00",
+          "status": "active"
+        }
+      ]
+    },
+    {
+      "id": 5002,
+      "name": "精品挂耳咖啡",
+      "category": "食品",
+      "brand": "橙心优选",
+      "description": "精品挂耳咖啡，规格：20 包 / 中度烘焙。食品类商品。",
+      "attributes": {
+        "sku_prefix": "FOOD",
+        "price_tier": "入门"
+      },
+      "warranty_months": 0,
+      "is_special_category": true,
+      "after_sale_note": "食品类商品非质量问题不支持退换；变质、异物、异味按质量问题处理。",
+      "status": "active",
+      "skus": [
+        {
+          "sku_id": "FOOD-COFFEE-001",
+          "spec": "20 包 / 中度烘焙",
+          "price": "79.00",
+          "status": "active"
+        }
+      ]
+    },
+    {
+      "id": 5003,
+      "name": "全脂纯牛奶",
+      "category": "食品",
+      "brand": "橙心优选",
+      "description": "全脂纯牛奶，规格：250ml × 24 盒。食品类商品。",
+      "attributes": {
+        "sku_prefix": "FOOD",
+        "price_tier": "入门"
+      },
+      "warranty_months": 0,
+      "is_special_category": true,
+      "after_sale_note": "食品类商品非质量问题不支持退换；变质、异物、异味按质量问题处理。",
+      "status": "active",
+      "skus": [
+        {
+          "sku_id": "FOOD-MILK-001",
+          "spec": "250ml × 24 盒",
+          "price": "89.00",
+          "status": "active"
+        }
+      ]
+    },
+    {
+      "id": 5004,
+      "name": "乳清蛋白粉",
+      "category": "食品",
+      "brand": "橙心优选",
+      "description": "乳清蛋白粉，规格：香草味 / 1kg。食品类商品。",
+      "attributes": {
+        "sku_prefix": "FOOD",
+        "price_tier": "中端"
+      },
+      "warranty_months": 0,
+      "is_special_category": true,
+      "after_sale_note": "食品类商品非质量问题不支持退换；变质、异物、异味按质量问题处理。",
+      "status": "active",
+      "skus": [
+        {
+          "sku_id": "FOOD-PROTEIN-001",
+          "spec": "香草味 / 1kg",
+          "price": "259.00",
+          "status": "active"
+        }
+      ]
+    },
+    {
+      "id": 6001,
+      "name": "婴儿纸尿裤",
+      "category": "母婴",
+      "brand": "橙心优选",
+      "description": "婴儿纸尿裤，规格：L 码 / 48 片。母婴类商品。",
+      "attributes": {
+        "sku_prefix": "BABY",
+        "price_tier": "中端"
+      },
+      "warranty_months": 0,
+      "is_special_category": false,
+      "after_sale_note": "未拆封可 7 天无理由；拆封后非质量问题不支持退换，质量问题需提供凭证。",
+      "status": "active",
+      "skus": [
+        {
+          "sku_id": "BABY-DIAPER-001",
+          "spec": "L 码 / 48 片",
+          "price": "119.00",
+          "status": "active"
+        }
+      ]
+    },
+    {
+      "id": 6002,
+      "name": "婴儿手口湿巾",
+      "category": "母婴",
+      "brand": "橙心优选",
+      "description": "婴儿手口湿巾，规格：80 抽 × 6 包。母婴类商品。",
+      "attributes": {
+        "sku_prefix": "BABY",
+        "price_tier": "入门"
+      },
+      "warranty_months": 0,
+      "is_special_category": false,
+      "after_sale_note": "未拆封可 7 天无理由；拆封后非质量问题不支持退换，质量问题需提供凭证。",
+      "status": "active",
+      "skus": [
+        {
+          "sku_id": "BABY-WIPES-001",
+          "spec": "80 抽 × 6 包",
+          "price": "49.00",
+          "status": "active"
+        }
+      ]
+    },
+    {
+      "id": 7001,
+      "name": "防滑瑜伽垫",
+      "category": "运动",
+      "brand": "橙心优选",
+      "description": "防滑瑜伽垫，规格：183×61cm / 紫色。运动类商品。",
+      "attributes": {
+        "sku_prefix": "SPORT",
+        "price_tier": "入门"
+      },
+      "warranty_months": 3,
+      "is_special_category": false,
+      "after_sale_note": "运动商品需保持完好、不影响二次销售；鞋类要求鞋底无磨损、吊牌完整。",
+      "status": "active",
+      "skus": [
+        {
+          "sku_id": "SPORT-YOGA-001",
+          "spec": "183×61cm / 紫色",
+          "price": "99.00",
+          "status": "active"
+        }
+      ]
+    },
+    {
+      "id": 7002,
+      "name": "迷你筋膜枪",
+      "category": "运动",
+      "brand": "橙心优选",
+      "description": "迷你筋膜枪，规格：便携款 / 灰色。运动类商品。",
+      "attributes": {
+        "sku_prefix": "SPORT",
+        "price_tier": "中端"
+      },
+      "warranty_months": 3,
+      "is_special_category": false,
+      "after_sale_note": "运动商品需保持完好、不影响二次销售；鞋类要求鞋底无磨损、吊牌完整。",
+      "status": "active",
+      "skus": [
+        {
+          "sku_id": "SPORT-MASSAGE-001",
+          "spec": "便携款 / 灰色",
+          "price": "299.00",
+          "status": "active"
+        }
+      ]
+    },
+    {
+      "id": 7003,
+      "name": "碳素羽毛球拍",
+      "category": "运动",
+      "brand": "橙心优选",
+      "description": "碳素羽毛球拍，规格：4U / 单拍。运动类商品。",
+      "attributes": {
+        "sku_prefix": "SPORT",
+        "price_tier": "中端"
+      },
+      "warranty_months": 3,
+      "is_special_category": false,
+      "after_sale_note": "运动商品需保持完好、不影响二次销售；鞋类要求鞋底无磨损、吊牌完整。",
+      "status": "active",
+      "skus": [
+        {
+          "sku_id": "SPORT-BADMINTON-001",
+          "spec": "4U / 单拍",
+          "price": "269.00",
+          "status": "active"
+        }
+      ]
+    },
+    {
+      "id": 7004,
+      "name": "三合一户外冲锋衣",
+      "category": "运动",
+      "brand": "橙心优选",
+      "description": "三合一户外冲锋衣，规格：男款 L / 黑色。运动类商品。",
+      "attributes": {
+        "sku_prefix": "SPORT",
+        "price_tier": "中端"
+      },
+      "warranty_months": 3,
+      "is_special_category": false,
+      "after_sale_note": "运动商品需保持完好、不影响二次销售；鞋类要求鞋底无磨损、吊牌完整。",
+      "status": "active",
+      "skus": [
+        {
+          "sku_id": "SPORT-JACKET-001",
+          "spec": "男款 L / 黑色",
+          "price": "459.00",
+          "status": "active"
+        }
+      ]
+    }
+  ]
+}

@@ -2,6 +2,9 @@
 domain: 工单流程与 SLA
 version: 1.0
 effective_date: 2026-12-08
+doc_type: policy
+owner: 平台售后
+source: 平台售后规则（课程示例）
 ---
 
 # 工单流程与 SLA

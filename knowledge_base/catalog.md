@@ -1,4 +1,8 @@
-# 条款索引
+# 知识库索引
+
+`catalog.json` 为机器可读版本；本文件供人工查阅。
+
+## 一、售后政策 `policies/`
 
 `policy_ref` 与 `app/services/ticket_type_decider.py` 的判定依据一一对应。
 
@@ -35,3 +39,68 @@
 | 规则未覆盖 | `policies/90-fallbacks.md` | 转人工 |
 
 流程步骤与 SLA 见 `policies/70-workflow-sla.md`，不单独占用 `policy_ref`。
+
+## 二、标准话术 `scripts/`
+
+| script_id | 场景 | 文件 |
+| --- | --- | --- |
+| SCR-COM-OPEN-001 | 通用开场安抚 | `scripts/00-common.md` |
+| SCR-COM-VERIFY-001 | 核实中告知 | `scripts/00-common.md` |
+| SCR-COM-HANDOFF-001 | 转人工告知 | `scripts/00-common.md` |
+| SCR-COM-CLARIFY-001 | 需补充信息 | `scripts/00-common.md` |
+| SCR-COM-CLOSE-001 | 结束语与满意确认 | `scripts/00-common.md` |
+| SCR-QLTY-EXCHANGE-001 | 质量问题换货 | `scripts/10-quality.md` |
+| SCR-QLTY-RETURN-001 | 质量问题退货退款 | `scripts/10-quality.md` |
+| SCR-QLTY-REPAIR-001 | 保修维修 | `scripts/10-quality.md` |
+| SCR-QLTY-REJECT-001 | 超保修/人为损坏 | `scripts/10-quality.md` |
+| SCR-QLTY-HUMAN-001 | 质量问题转人工 | `scripts/10-quality.md` |
+| SCR-WRONG-EXCHANGE-001 | 发错货补发 | `scripts/20-wrong-item.md` |
+| SCR-WRONG-RETURN-001 | 发错货退货退款 | `scripts/20-wrong-item.md` |
+| SCR-WRONG-HUMAN-001 | 发错货未签收核实 | `scripts/20-wrong-item.md` |
+| SCR-RET-EXCHANGE-001 | 7 天无理由换货 | `scripts/30-return-exchange.md` |
+| SCR-RET-RETURN-001 | 7 天无理由退货退款 | `scripts/30-return-exchange.md` |
+| SCR-RET-REJECT-SPECIAL-001 | 特殊商品不受理 | `scripts/30-return-exchange.md` |
+| SCR-RET-REJECT-OVER-001 | 超 7 天/不完好不受理 | `scripts/30-return-exchange.md` |
+| SCR-LOG-STALE-001 | 物流停滞催件 | `scripts/40-logistics.md` |
+| SCR-LOG-LOST-001 | 丢件退款 | `scripts/40-logistics.md` |
+| SCR-LOG-TRACK-001 | 物流持续跟进 | `scripts/40-logistics.md` |
+| SCR-LOG-HUMAN-001 | 物流信息矛盾转人工 | `scripts/40-logistics.md` |
+| SCR-FUL-URGE-001 | 催发货 | `scripts/50-order-fulfillment.md` |
+| SCR-FUL-MODIFY-001 | 订单修改 | `scripts/50-order-fulfillment.md` |
+| SCR-FUL-CANCEL-001 | 未发货退款 | `scripts/50-order-fulfillment.md` |
+| SCR-FUL-HUMAN-001 | 已发货/诉求不明转人工 | `scripts/50-order-fulfillment.md` |
+| SCR-INV-SUCCESS-001 | 开票受理 | `scripts/60-invoice.md` |
+| SCR-INV-REJECT-001 | 发票违规驳回 | `scripts/60-invoice.md` |
+| SCR-REJ-COMPLIANCE-001 | 合规驳回 | `scripts/90-reject.md` |
+| SCR-REJ-VAGUE-001 | 无法识别驳回 | `scripts/90-reject.md` |
+| SCR-REJ-HANDOFF-001 | 人工研判转接 | `scripts/90-reject.md` |
+| SCR-REJ-USER-REQUEST-001 | 用户主动要求人工 | `scripts/90-reject.md` |
+
+## 三、赔付规则 `compensation/`
+
+| rule_id | 场景 | 状态 | 文件 |
+| --- | --- | --- | --- |
+| COMP-BASE-001 | 金额与审批总则 | active | `compensation/00-principles.md` |
+| COMP-LOG-STALE-001 | 物流停滞补偿 | active | `compensation/10-logistics.md` |
+| COMP-LOG-LOST-001 | 丢件退款 | active | `compensation/10-logistics.md` |
+| COMP-FUL-DELAY-001 | 物流超时未发货 | draft | `compensation/10-logistics.md` |
+| COMP-QLTY-DAMAGE-001 | 严重破损 | active | `compensation/20-quality.md` |
+| COMP-QLTY-REPAIR-001 | 保修维修运费 | active | `compensation/20-quality.md` |
+| COMP-QLTY-REJECT-001 | 超保修/人为损坏 | active | `compensation/20-quality.md` |
+| COMP-QLTY-WINDOW-001 | 质量问题时间边界 | active | `compensation/20-quality.md` |
+| COMP-SRV-001 | 服务体验补偿 | draft | `compensation/30-service.md` |
+| COMP-SRV-002 | 重复赔付校验 | active | `compensation/30-service.md` |
+
+## 四、商品文档 `products/`
+
+| 类目 | 文件 | 商品数 |
+| --- | --- | --- |
+| 数码 | `products/digital.md` | 10 |
+| 家居 | `products/home.md` | 10 |
+| 服饰 | `products/clothing.md` | 6 |
+| 运动 | `products/sports.md` | 5 |
+| 美妆 | `products/beauty.md` | 4 |
+| 食品 | `products/food.md` | 4 |
+| 母婴 | `products/baby.md` | 2 |
+
+商品价格、规格、保修期、特殊类目以 `products` / `product_skus` 表为准。

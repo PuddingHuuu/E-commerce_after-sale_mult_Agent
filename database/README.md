@@ -23,6 +23,8 @@ MySQL 里一个数据库也常叫 schema。
 | `users` | 用户账号表 | 三端账号：消费者、平台客服、商家 |
 | `auth_sessions` | 登录会话表 | 保存 72 小时会话的 token 哈希，不保存明文密码 |
 | `merchants` | 商家资料表 | 商家店铺名称、联系人、状态 |
+| `products` | 商品主数据表 | 商品类目、描述、保修月数、特殊类目、售后说明 |
+| `product_skus` | 商品 SKU 表 | SKU 编码、规格、参考价 |
 | `orders` | 订单主表 | 订单号、状态、金额、收货信息和物流快照 |
 | `order_items` | 订单商品明细表 | 每个订单包含的商品、SKU、数量和成交价 |
 | `tickets` | 售后工单表 | AI/人工处理的售后问题记录 |
@@ -33,17 +35,22 @@ MySQL 里一个数据库也常叫 schema。
 一句话理解：
 
 ```text
-用户账号 → 下单生成订单 → 申请售后生成工单
-→ 三个 Agent 处理并记录日志
+商品主数据 / SKU
+→ 用户下单生成订单（商品快照）
+→ 申请售后生成工单
+→ 分类、规则判定、回复并记录日志
 → 不满意转人工后创建会话
 → 平台客服和商家在会话里发消息
+→ 处理结果通过订单操作模块回写订单
 ```
 
 ## 文件
 
 | 文件 | 说明 |
 | --- | --- |
-| `schema.sql` | 后端完整表结构，包含用户、商家、登录会话、订单、工单、Agent 日志、会话和消息 |
+| `schema.sql` | 后端完整表结构，包含商品、用户、商家、登录会话、订单、工单、Agent 日志、会话和消息 |
+| `products_seed.sql` | 商品主数据和 SKU 的建表 + 测试数据，可重复执行 |
+| `products_seed.json` | 41 个商品和 SKU 的 JSON 测试数据 |
 | `seed_orders_50.sql` | 50 条订单 + 72 条订单明细的 MySQL 种子数据 |
 | `orders_seed_data.json` | 后端启动时自动写入 50 条订单所使用的 JSON 快照 |
 | `generate_orders_seed.py` | 同时生成 SQL 和 JSON 的订单种子生成器 |
@@ -51,6 +58,9 @@ MySQL 里一个数据库也常叫 schema。
 关系：
 
 ```text
+products 1 ── N product_skus
+products 1 ── N order_items（通过 product_id 关联，商品快照仍保存在 order_items）
+
 users 1 ── N conversations
 users 1 ── N orders
 users 1 ── N tickets
@@ -92,6 +102,14 @@ tickets 1 ── N ticket_agent_runs
 3. 订单表为空时读取 `orders_seed_data.json` 写入 50 条订单
 4. 创建 AI 处理中、转人工、人工处理中、已完成等演示工单和会话
 
+商品主数据目前通过独立脚本导入（后续商品模块接入后可由后端自动建表）：
+
+```bash
+mysql -h 100.73.70.4 -P 3306 -u root -p \
+  --default-character-set=utf8mb4 \
+  < database/products_seed.sql
+```
+
 ```bash
 uv run uvicorn app.main:app --reload --port 8000
 ```
@@ -101,15 +119,20 @@ uv run uvicorn app.main:app --reload --port 8000
 如果你的 MySQL 需要手动初始化：
 
 1. 在 DataGrip 中执行 `schema.sql`
-2. 再执行 `seed_orders_50.sql`
-3. 启动后端，后端仍会自动补齐演示账号、商家、工单和会话
+2. 执行 `products_seed.sql` 导入商品和 SKU
+3. 再执行 `seed_orders_50.sql`
+4. 启动后端，后端仍会自动补齐演示账号、商家、工单和会话
 
-两个脚本都包含 `CREATE DATABASE IF NOT EXISTS after_sale_agent` 和 `USE after_sale_agent;`，不需要手动选择 schema。
+`schema.sql` 和 `seed_orders_50.sql` 都包含 `CREATE DATABASE IF NOT EXISTS after_sale_agent` 和 `USE after_sale_agent;`，不需要手动选择 schema；`products_seed.sql` 也包含 `USE after_sale_agent;`。
 
 ```bash
 mysql -h 100.73.70.4 -P 3306 -u root -p \
   --default-character-set=utf8mb4 \
   < database/schema.sql
+
+mysql -h 100.73.70.4 -P 3306 -u root -p \
+  --default-character-set=utf8mb4 \
+  < database/products_seed.sql
 
 mysql -h 100.73.70.4 -P 3306 -u root -p \
   --default-character-set=utf8mb4 \

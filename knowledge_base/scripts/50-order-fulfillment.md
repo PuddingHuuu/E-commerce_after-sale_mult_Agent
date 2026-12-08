@@ -1,0 +1,85 @@
+---
+doc_type: script
+domain: 订单履约
+version: 1.0
+effective_date: 2026-12-08
+---
+
+# 订单履约话术
+
+引用政策：`knowledge_base/policies/50-order-fulfillment.md`。
+
+## 催发货
+
+- script_id: SCR-FUL-URGE-001
+- doc_type: script
+- scene: 订单履约 / urge_shipment / 建议阶段
+- emotion: anxious / angry
+- policy_ref: 催发货
+- variables: order_no, product_name, estimate_ship_time, sla_hours
+- tone: 共情、给出预计时间
+- max_length: 120
+- forbidden: 承诺具体物流时效；承诺赔偿
+
+**模板**
+
+```text
+亲，让您久等了。已核实订单 {order_no} 的「{product_name}」还未发出，我们已通知仓库加急处理，
+预计 {estimate_ship_time} 前发出，{sla_hours} 小时内会同步发货进展。
+```
+
+## 订单修改 · 人工核实
+
+- script_id: SCR-FUL-MODIFY-001
+- doc_type: script
+- scene: 订单履约 / order_modify / 建议阶段
+- emotion: anxious
+- policy_ref: 订单修改
+- variables: order_no, modify_content, sla_hours
+- tone: 稳重、说明拦截风险
+- max_length: 120
+- forbidden: 承诺一定修改成功
+
+**模板**
+
+```text
+亲，已收到您修改订单 {order_no} 的需求（{modify_content}）。
+由于订单需要人工拦截核实，这边已为您转接处理，预计 {sla_hours} 小时内确认修改结果。
+```
+
+## 未发货退款
+
+- script_id: SCR-FUL-CANCEL-001
+- doc_type: script
+- scene: 订单履约 / refund_only / 建议阶段
+- emotion: calm / angry
+- policy_ref: 未发货退款
+- variables: order_no, product_name, refund_amount, sla_hours
+- tone: 干脆、明确
+- max_length: 120
+- forbidden: 承诺具体到账时间
+
+**模板**
+
+```text
+亲，已核实订单 {order_no} 的「{product_name}」尚未发出。
+我们已为您取消订单并登记原路退款（{refund_amount} 元），预计 {sla_hours} 小时内处理完成。
+```
+
+## 已发货或诉求不明 · 转人工
+
+- script_id: SCR-FUL-HUMAN-001
+- doc_type: script
+- scene: 订单履约 / other / 转人工
+- emotion: any
+- policy_ref: 货已发出 / 履约诉求不明确
+- variables: none
+- tone: 礼貌、说明需要确认
+- max_length: 100
+- forbidden: 替用户猜测诉求
+
+**模板**
+
+```text
+您反馈的订单需求需要人工进一步确认，这边已为您转接人工客服，请稍等。
+```

@@ -1,0 +1,423 @@
+{
+  "version": 1,
+  "effective_date": "2026-12-08",
+  "principles": {
+    "order_data": "实时查询 order_ops，不进入知识库",
+    "product_master": "以 products / product_skus 表为准",
+    "vectorize": [
+      "policy",
+      "script",
+      "compensation",
+      "product_doc"
+    ]
+  },
+  "stats": {
+    "policy_refs": 29,
+    "script_ids": 31,
+    "compensation_rules": 10,
+    "products": 41
+  },
+  "documents": [
+    {
+      "doc_type": "policy",
+      "path": "policies/00-compliance.md",
+      "domain": "合规底线",
+      "version": "1.0",
+      "effective_date": "2026-12-01",
+      "policy_refs": [
+        "合规底线"
+      ]
+    },
+    {
+      "doc_type": "policy",
+      "path": "policies/10-quality.md",
+      "domain": "质量问题",
+      "version": "1.0",
+      "effective_date": "2026-12-01",
+      "policy_refs": [
+        "破损·严重",
+        "15天质量问题换货",
+        "用户诉求不明确",
+        "保修规则",
+        "超保修期",
+        "人为损坏不予保修",
+        "订单尚未签收",
+        "缺少签收时间"
+      ]
+    },
+    {
+      "doc_type": "policy",
+      "path": "policies/20-wrong-item.md",
+      "domain": "发错货",
+      "version": "1.0",
+      "effective_date": "2026-12-01",
+      "policy_refs": [
+        "尚未签收",
+        "发错货→退货退款",
+        "发错货→优先补发"
+      ]
+    },
+    {
+      "doc_type": "policy",
+      "path": "policies/30-return-exchange.md",
+      "domain": "退换货申请",
+      "version": "1.0",
+      "effective_date": "2026-12-01",
+      "policy_refs": [
+        "7天无理由",
+        "特殊商品不支持退换",
+        "超过7天无理由",
+        "不满足完好标准",
+        "订单尚未签收",
+        "缺少签收时间"
+      ]
+    },
+    {
+      "doc_type": "policy",
+      "path": "policies/40-logistics.md",
+      "domain": "物流未收到",
+      "version": "1.0",
+      "effective_date": "2026-12-01",
+      "policy_refs": [
+        "订单尚未发货",
+        "签收状态存疑",
+        "物流停滞",
+        "物流异常→退款",
+        "物流跟进"
+      ]
+    },
+    {
+      "doc_type": "policy",
+      "path": "policies/50-order-fulfillment.md",
+      "domain": "订单履约",
+      "version": "1.0",
+      "effective_date": "2026-12-01",
+      "policy_refs": [
+        "货已发出",
+        "催发货",
+        "订单修改",
+        "未发货退款",
+        "履约诉求不明确"
+      ]
+    },
+    {
+      "doc_type": "policy",
+      "path": "policies/60-invoice.md",
+      "domain": "发票与凭证",
+      "version": "1.0",
+      "effective_date": "2026-12-01",
+      "policy_refs": [
+        "发票规则"
+      ]
+    },
+    {
+      "doc_type": "policy",
+      "path": "policies/70-workflow-sla.md",
+      "domain": "工单流程与 SLA",
+      "version": "1.0",
+      "effective_date": "2026-12-08",
+      "policy_refs": []
+    },
+    {
+      "doc_type": "policy",
+      "path": "policies/90-fallbacks.md",
+      "domain": "兜底与转人工",
+      "version": "1.0",
+      "effective_date": "2026-12-01",
+      "policy_refs": [
+        "申请不合规",
+        "规则未覆盖"
+      ]
+    },
+    {
+      "doc_type": "script",
+      "path": "scripts/00-common.md",
+      "domain": "通用话术",
+      "script_ids": [
+        "SCR-COM-OPEN-001",
+        "SCR-COM-VERIFY-001",
+        "SCR-COM-HANDOFF-001",
+        "SCR-COM-CLARIFY-001",
+        "SCR-COM-CLOSE-001"
+      ],
+      "scenes": [
+        "通用 / any / 建议阶段",
+        "通用 / any / 建议阶段",
+        "通用 / handoff / 转人工",
+        "通用 / clarify / 需澄清",
+        "通用 / resolved / 已解决"
+      ]
+    },
+    {
+      "doc_type": "script",
+      "path": "scripts/10-quality.md",
+      "domain": "质量问题",
+      "script_ids": [
+        "SCR-QLTY-EXCHANGE-001",
+        "SCR-QLTY-RETURN-001",
+        "SCR-QLTY-REPAIR-001",
+        "SCR-QLTY-REJECT-001",
+        "SCR-QLTY-HUMAN-001"
+      ],
+      "scenes": [
+        "质量问题 / exchange / 建议阶段",
+        "质量问题 / return_refund / 建议阶段",
+        "质量问题 / repair / 建议阶段",
+        "质量问题 / reject / 已驳回",
+        "质量问题 / other / 转人工"
+      ]
+    },
+    {
+      "doc_type": "script",
+      "path": "scripts/20-wrong-item.md",
+      "domain": "发错货",
+      "script_ids": [
+        "SCR-WRONG-EXCHANGE-001",
+        "SCR-WRONG-RETURN-001",
+        "SCR-WRONG-HUMAN-001"
+      ],
+      "scenes": [
+        "发错货 / exchange / 建议阶段",
+        "发错货 / return_refund / 建议阶段",
+        "发错货 / other / 转人工"
+      ]
+    },
+    {
+      "doc_type": "script",
+      "path": "scripts/30-return-exchange.md",
+      "domain": "退换货申请",
+      "script_ids": [
+        "SCR-RET-EXCHANGE-001",
+        "SCR-RET-RETURN-001",
+        "SCR-RET-REJECT-SPECIAL-001",
+        "SCR-RET-REJECT-OVER-001"
+      ],
+      "scenes": [
+        "退换货申请 / exchange / 建议阶段",
+        "退换货申请 / return_refund / 建议阶段",
+        "退换货申请 / reject / 已驳回",
+        "退换货申请 / reject / 已驳回"
+      ]
+    },
+    {
+      "doc_type": "script",
+      "path": "scripts/40-logistics.md",
+      "domain": "物流未收到",
+      "script_ids": [
+        "SCR-LOG-STALE-001",
+        "SCR-LOG-LOST-001",
+        "SCR-LOG-TRACK-001",
+        "SCR-LOG-HUMAN-001"
+      ],
+      "scenes": [
+        "物流未收到 / logistics / 建议阶段",
+        "物流未收到 / return_refund / 建议阶段",
+        "物流未收到 / logistics / 建议阶段",
+        "物流未收到 / other / 转人工"
+      ]
+    },
+    {
+      "doc_type": "script",
+      "path": "scripts/50-order-fulfillment.md",
+      "domain": "订单履约",
+      "script_ids": [
+        "SCR-FUL-URGE-001",
+        "SCR-FUL-MODIFY-001",
+        "SCR-FUL-CANCEL-001",
+        "SCR-FUL-HUMAN-001"
+      ],
+      "scenes": [
+        "订单履约 / urge_shipment / 建议阶段",
+        "订单履约 / order_modify / 建议阶段",
+        "订单履约 / refund_only / 建议阶段",
+        "订单履约 / other / 转人工"
+      ]
+    },
+    {
+      "doc_type": "script",
+      "path": "scripts/60-invoice.md",
+      "domain": "发票与凭证",
+      "script_ids": [
+        "SCR-INV-SUCCESS-001",
+        "SCR-INV-REJECT-001"
+      ],
+      "scenes": [
+        "发票与凭证 / invoice / 建议阶段",
+        "发票与凭证 / reject / 已驳回"
+      ]
+    },
+    {
+      "doc_type": "script",
+      "path": "scripts/90-reject.md",
+      "domain": "驳回与转人工",
+      "script_ids": [
+        "SCR-REJ-COMPLIANCE-001",
+        "SCR-REJ-VAGUE-001",
+        "SCR-REJ-HANDOFF-001",
+        "SCR-REJ-USER-REQUEST-001"
+      ],
+      "scenes": [
+        "其他 / reject / 已驳回",
+        "其他 / reject / 已驳回",
+        "其他 / other / 转人工",
+        "其他 / handoff / 转人工"
+      ]
+    },
+    {
+      "doc_type": "compensation",
+      "path": "compensation/00-principles.md",
+      "domain": "赔付总则",
+      "rule_ids": [
+        "COMP-BASE-001"
+      ],
+      "statuses": [
+        "active",
+        "active"
+      ]
+    },
+    {
+      "doc_type": "compensation",
+      "path": "compensation/10-logistics.md",
+      "domain": "物流赔付",
+      "rule_ids": [
+        "COMP-LOG-STALE-001",
+        "COMP-LOG-LOST-001",
+        "COMP-FUL-DELAY-001"
+      ],
+      "statuses": [
+        "active",
+        "active",
+        "active",
+        "draft"
+      ]
+    },
+    {
+      "doc_type": "compensation",
+      "path": "compensation/20-quality.md",
+      "domain": "质量赔付",
+      "rule_ids": [
+        "COMP-QLTY-DAMAGE-001",
+        "COMP-QLTY-REPAIR-001",
+        "COMP-QLTY-REJECT-001",
+        "COMP-QLTY-WINDOW-001"
+      ],
+      "statuses": [
+        "active",
+        "active",
+        "active",
+        "active",
+        "active"
+      ]
+    },
+    {
+      "doc_type": "compensation",
+      "path": "compensation/30-service.md",
+      "domain": "服务体验赔付",
+      "rule_ids": [
+        "COMP-SRV-001",
+        "COMP-SRV-002"
+      ],
+      "statuses": [
+        "draft",
+        "draft",
+        "active"
+      ]
+    },
+    {
+      "doc_type": "product_category",
+      "path": "products/baby.md",
+      "category": "母婴",
+      "product_ids": [
+        6001,
+        6002
+      ]
+    },
+    {
+      "doc_type": "product_category",
+      "path": "products/beauty.md",
+      "category": "美妆",
+      "product_ids": [
+        4001,
+        4002,
+        4003,
+        4004
+      ]
+    },
+    {
+      "doc_type": "product_category",
+      "path": "products/clothing.md",
+      "category": "服饰",
+      "product_ids": [
+        3001,
+        3002,
+        3003,
+        3004,
+        3006,
+        3007
+      ]
+    },
+    {
+      "doc_type": "product_category",
+      "path": "products/digital.md",
+      "category": "数码",
+      "product_ids": [
+        1001,
+        1002,
+        1003,
+        1004,
+        1005,
+        1006,
+        1007,
+        1008,
+        1009,
+        1010
+      ]
+    },
+    {
+      "doc_type": "product_category",
+      "path": "products/food.md",
+      "category": "食品",
+      "product_ids": [
+        5001,
+        5002,
+        5003,
+        5004
+      ]
+    },
+    {
+      "doc_type": "product_category",
+      "path": "products/home.md",
+      "category": "家居",
+      "product_ids": [
+        2001,
+        2002,
+        2003,
+        2004,
+        2005,
+        2006,
+        2007,
+        2008,
+        2009,
+        2010
+      ]
+    },
+    {
+      "doc_type": "product_docs",
+      "path": "products/README.md",
+      "category": "",
+      "product_ids": []
+    },
+    {
+      "doc_type": "product_category",
+      "path": "products/sports.md",
+      "category": "运动",
+      "product_ids": [
+        3005,
+        7001,
+        7002,
+        7003,
+        7004
+      ]
+    }
+  ]
+}

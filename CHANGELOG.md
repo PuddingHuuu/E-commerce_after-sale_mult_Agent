@@ -10,6 +10,9 @@
 - 退款、换货、维修、驳回、关闭结果自动更新订单状态、支付状态、退款金额和商品明细
 - 售后退款支持部分退款金额；结案表单新增退款金额输入
 - 售后条款知识库 `knowledge_base/`：Markdown 条款、索引与向量化预留规范
+- 知识库扩展：标准话术 `scripts/`、赔付规则 `compensation/`、商品文档 `products/`
+- 机器可读索引 `knowledge_base/catalog.json`
+- 商品信息库：`products` / `product_skus` 表，41 个商品与 SKU 测试数据
 - 新增订单回写、流程结案、知识库一致性测试
 
 ### 变更

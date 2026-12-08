@@ -15,6 +15,42 @@ CREATE DATABASE IF NOT EXISTS after_sale_agent
 
 USE after_sale_agent;
 
+-- products
+CREATE TABLE IF NOT EXISTS products (
+	id BIGINT UNSIGNED NOT NULL,
+	name VARCHAR(200) NOT NULL,
+	category VARCHAR(32) NOT NULL,
+	brand VARCHAR(64),
+	description TEXT,
+	attributes JSON,
+	warranty_months INTEGER NOT NULL DEFAULT 12,
+	is_special_category TINYINT(1) NOT NULL DEFAULT 0,
+	after_sale_note VARCHAR(500),
+	status VARCHAR(16) NOT NULL DEFAULT 'active',
+	created_at DATETIME NOT NULL,
+	updated_at DATETIME NOT NULL,
+	PRIMARY KEY (id),
+  KEY `ix_products_category` (`category`),
+  KEY `ix_products_special` (`is_special_category`),
+  KEY `ix_products_status` (`status`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+-- product_skus
+CREATE TABLE IF NOT EXISTS product_skus (
+	id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+	product_id BIGINT UNSIGNED NOT NULL,
+	sku_id VARCHAR(64) NOT NULL,
+	spec VARCHAR(200),
+	price NUMERIC(12, 2) NOT NULL,
+	status VARCHAR(16) NOT NULL DEFAULT 'active',
+	created_at DATETIME NOT NULL,
+	updated_at DATETIME NOT NULL,
+	PRIMARY KEY (id),
+  UNIQUE KEY `uq_product_skus_sku_id` (`sku_id`),
+  KEY `ix_product_skus_product_id` (`product_id`),
+  CONSTRAINT fk_product_skus_product FOREIGN KEY (product_id) REFERENCES products (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
 -- orders
 CREATE TABLE IF NOT EXISTS orders (
 	id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT, 
