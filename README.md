@@ -13,7 +13,7 @@
 | 前端 | Vue 3、TypeScript、Vite、Vue Router、Pinia、Element Plus |
 | 后端 | FastAPI、Pydantic v2、SQLAlchemy 2、PyMySQL |
 | 数据库 | MySQL 8（本地演示可切换 SQLite） |
-| Agent | 分类 Agent + 回复 Agent，中间使用确定性规则表；DeepSeek（OpenAI 兼容 API），模型不可用时关键词兜底 |
+| Agent | LangGraph 编排：分类 Agent → 知识检索 Agent → 回复 Agent；规则/校验确定性；DeepSeek + 关键词/模板兜底；LangSmith 可选观测 |
 | 认证 | 服务端 session token、Argon2 密码哈希、72 小时有效期 |
 
 ## 已实现功能
@@ -53,23 +53,26 @@
         ↓
 创建工单（AI 处理中，后台任务执行）
         ↓
-① 分类 Agent
-   DeepSeek（温度 0）+ 关键词兜底
-   输出：问题类型 / 用户动作 / 置信度 / 是否需人工
+LangGraph: 分类 Agent（子图）
+   classify_problem（DeepSeek 温度 0 + 关键词兜底）
+   → 订单事实（order_ops）
+   → 商品信息（product_ops）
+   → 规则工具 decide_ticket_type（ticket_type_decider）
+   输出：problem_type / action / ticket_type / policy_ref / confidence
         ↓
-② 订单事实
-   确定性查询订单、商品、物流、签收时间等，不让模型编造
+LangGraph: 知识检索 Agent（独立子图）
+   按 policy_ref / ticket_type / problem_type / product_id 检索
+   政策条款、标准话术、赔付规则、商品文档 → citations
         ↓
-③ 规则表 ticket_type_decider
-   问题类型 + 订单事实 + 用户诉求 → 工单类型 / 运费归属 / SLA / policy_ref
+LangGraph: 回复 Agent
+   整合分类 + 检索结果，输出 reply / resolution / order_update_plan
+   只表达结论，不得改变规则决策；LLM 失败用模板兜底
         ↓
-④ 回复 Agent
-   只把已定结论写成客服话术，不得改变处置方式；LLM 失败用模板兜底
+LangGraph: 校验节点
+   结论一致性 / 金额 / 引用 / 禁用承诺；失败重试一次后转人工
         ↓
-┌───────────────┬────────────────┬─────────────────┐
-│ 规则判定需人工  │ 置信度不足       │ 正常自动处理      │
-│ → 转人工        │ → 转人工（打回除外）│ → 待用户反馈     │
-└───────────────┴────────────────┴─────────────────┘
+LangGraph: 落库节点
+   写入工单结果与 Agent 轨迹；待反馈 / 转人工 / 打回
         ↓
 用户反馈
 ├─ 已解决 → 工单结束，售后状态完成
@@ -80,7 +83,7 @@
 订单操作模块回写订单（退款、换货、维修、驳回、关闭）
 ```
 
-任何步骤异常都会转人工，工单不会卡在「处理中」。每个步骤都会写入 `ticket_agent_runs`，平台端可查看执行轨迹。
+任何步骤异常都会转人工，工单不会卡在「处理中」。每个步骤都会写入 `ticket_agent_runs`，平台端可查看执行轨迹。用户确认满意后，再根据 `order_update_plan` 调用内部订单工具（后置实现）。
 
 ## 问题类型与工单类型
 
@@ -178,9 +181,13 @@ knowledge_base/
 .
 ├─ app/                              # FastAPI 后端
 │  ├─ agents/
+│  │  ├─ classification/             # 分类 Agent 子图：文本分类 + 事实 + 规则
+│  │  ├─ retrieval/                  # 知识检索 Agent 子图
+│  │  ├─ reply/                      # 回复 Agent 节点
+│  │  ├─ graph/                      # LangGraph 主图、校验、落库、运行器
 │  │  ├─ llm_client.py               # DeepSeek / OpenAI 兼容客户端
-│  │  ├─ problem_classifier.py       # 分类 Agent（模型 + 关键词兜底）
-│  │  └─ reply_writer.py             # 回复生成 Agent（模型 + 模板兜底）
+│  │  ├─ problem_classifier.py       # 分类核心（模型 + 关键词兜底）
+│  │  └─ reply_writer.py             # 回复生成核心（模型 + 模板兜底）
 │  ├─ api/
 │  │  ├─ deps.py                     # Bearer session、角色权限依赖
 │  │  └─ v1/
@@ -196,9 +203,11 @@ knowledge_base/
 │  ├─ product_ops/                   # 内部商品信息查询（AI 使用）
 │  │  ├─ query.py
 │  │  └─ README.md
+│  ├─ knowledge/                     # 知识加载与检索（政策/话术/赔付/商品文档）
 │  ├─ schemas/                       # Pydantic 接口模型
 │  ├─ services/
-│  │  ├─ ticket_pipeline.py          # 分类 → 事实 → 规则 → 回复 → 落库
+│  │  ├─ ticket_runner.py            # 编排入口：langgraph / legacy 切换
+│  │  ├─ ticket_pipeline.py          # legacy 顺序流水线（回退用）
 │  │  ├─ ticket_type_decider.py      # 纯规则工单类型判定
 │  │  ├─ ticket_service.py           # 工单、结案、流程推进
 │  │  ├─ order_service.py            # 买家/平台订单查询
@@ -247,6 +256,19 @@ LLM_PROVIDER=deepseek
 LLM_API_KEY=你的 DeepSeek API Key
 LLM_BASE_URL=https://api.deepseek.com
 LLM_MODEL=deepseek-flash
+```
+
+工单编排与 LangSmith：
+
+```env
+# langgraph（默认）或 legacy（旧顺序流水线）
+AGENT_ORCHESTRATOR=langgraph
+
+# 可选：开启后 LangGraph/OpenAI 调用会上报到 LangSmith
+LANGSMITH_TRACING=false
+LANGSMITH_API_KEY=
+LANGSMITH_PROJECT=orange-after-sale
+LANGSMITH_ENDPOINT=https://api.smith.langchain.com
 ```
 
 说明：
@@ -326,7 +348,7 @@ npm run dev
 uv run pytest -q
 ```
 
-当前共 17 个测试，覆盖：
+当前共 23 个测试，覆盖：
 
 - 三端登录和角色隔离
 - 订单列表与平台搜索
@@ -340,6 +362,9 @@ uv run pytest -q
 - 订单 CRUD、删除保护、退款幂等
 - 商品按 ID / SKU 查询、关键词与类目检索、售后画像
 - 知识库 `policy_ref` 覆盖完整性
+- LangGraph 分类 → 知识检索 → 回复 → 校验完整链路
+- 知识检索：政策、话术、赔付规则、商品文档
+- 无法签收/信息不足时正确转人工
 
 前端构建：
 
@@ -387,9 +412,10 @@ npm run build
 
 ## 后续路线
 
-1. 将 `knowledge_base/` 条款切块并接入向量存储，为回复生成提供条款依据
-2. 把工单流水线替换为 LangGraph 状态图，保留现有 Agent 接口、Prompt、工单状态和 API
-3. 对接真实退款、物流、开票等外部系统
-4. 使用 WebSocket 替换轮询同步
+1. 将 `knowledge_base/` 条款切块并接入向量存储，作为关键词检索的补充
+2. 完成用户确认满意后的 `order_update_plan` 自动执行与审批阈值
+3. 在 LangSmith 中增加评测集、Prompt 对比和转人工率看板
+4. 对接真实退款、物流、开票等外部系统
+5. 使用 WebSocket 替换轮询同步
 
 更多变更记录见 [CHANGELOG.md](./CHANGELOG.md)。

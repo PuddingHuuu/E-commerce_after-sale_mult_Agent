@@ -16,6 +16,7 @@ import logging
 from datetime import datetime
 from typing import Any
 
+from app.agents.classification.signals import detect_emotion, detect_wants
 from app.agents.problem_classifier import classify_problem
 from app.agents.reply_writer import write_reply
 from app.core.constants import TicketStatus
@@ -26,41 +27,6 @@ from app.services.conversation_service import transfer_ticket_to_human
 from app.services.ticket_type_decider import build_facts, decide
 
 logger = logging.getLogger(__name__)
-
-EMOTION_HINTS = {
-    "angry": ("气死", "什么破", "垃圾", "投诉", "差评", "太差", "！"),
-    "anxious": ("急", "明天", "赶紧", "尽快", "都几天"),
-}
-
-
-def _detect_emotion(text: str) -> str:
-    if any(w in text for w in EMOTION_HINTS["angry"]):
-        return "angry"
-    if any(w in text for w in EMOTION_HINTS["anxious"]):
-        return "anxious"
-    return "calm"
-
-
-def _detect_wants(text: str) -> str:
-    if any(w in text for w in ("取消订单", "取消吧", "拦截", "不想要了帮我取消")):
-        return "取消"
-    if any(w in text for w in ("改地址", "地址写错", "地址填错", "改收货", "换地址", "更改地址",
-                               "修改地址", "改一下地址", "地址改", "改成", "改到", "更改",
-                               "改规格", "换个颜色", "换个尺码", "改型号")):
-        return "改"
-    if any(w in text for w in ("换", "换货", "换新", "换一个", "补发", "重新发")):
-        return "换"
-    if any(w in text for w in ("退货", "退款", "退钱", "退掉", "不想要")):
-        return "退"
-    if any(w in text for w in ("维修", "保修", "修一下", "送修", "返厂")):
-        return "修"
-    if any(w in text for w in ("赔", "补偿", "精神损失")):
-        return "赔"
-    if any(w in text for w in ("催", "快点", "快发", "赶紧发", "赶紧", "什么时候发", "什么时候能发", "还不发", "没发货")):
-        return "催"
-    if any(w in text for w in ("发票", "开票")):
-        return "开票"
-    return "未表态"
 
 
 def _add_run(
@@ -140,12 +106,12 @@ def process_ticket(ticket_id: int) -> None:
             return
 
         text = f"{ticket.description} {ticket.expected_resolution or ''}"
-        emotion = _detect_emotion(text)
+        emotion = detect_emotion(text)
 
         # ① 分类 Agent：只判问题类型
         problem = classify_problem(ticket.description, ticket.expected_resolution)
         # 优先用模型判断出的动作；模型没给（或走规则兜底）再用关键词
-        wants = problem.get("action") or _detect_wants(text)
+        wants = problem.get("action") or detect_wants(text)
         ticket.problem_type = problem["problem_type"]
         ticket.confidence = problem["confidence"]
         _add_run(

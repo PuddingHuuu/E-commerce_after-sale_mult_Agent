@@ -8,6 +8,11 @@ from app.order_ops.after_sale import (
     default_resolution_for_ticket_type,
     mark_after_sale_completed,
 )
+from app.order_ops.query import (
+    get_after_sale_history,
+    get_order_snapshot,
+    get_order_snapshot_by_no,
+)
 from app.order_ops.repository import (
     create_order,
     delete_order,
@@ -22,6 +27,9 @@ __all__ = [
     "delete_order",
     "get_order",
     "get_order_or_404",
+    "get_after_sale_history",
+    "get_order_snapshot",
+    "get_order_snapshot_by_no",
     "list_orders",
     "update_order",
     "apply_after_sale_result",

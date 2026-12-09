@@ -123,6 +123,8 @@ def feedback_ticket(
         ticket.status = TicketStatus.RESOLVED.value
         ticket.resolved_at = datetime.now()
         ticket.updated_at = datetime.now()
+        # TODO: 用户确认满意后，根据 ai_result_json.ticket_result.order_update_plan
+        #       调用 apply_confirmed_order_update（后置实现）。
         if ticket.order is not None:
             mark_after_sale_completed(db, ticket.order)
     else:

@@ -79,8 +79,12 @@ def write_reply(
     facts: dict[str, Any],
     decision: dict[str, Any],
     emotion: str = "calm",
+    knowledge: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """返回 {"reply": str, "source": "llm"|"template", "model": str}。"""
+    """返回 {"reply": str, "source": "llm"|"template", "model": str}。
+
+    knowledge 只作为表达参考，不得改变 decision 的结论。
+    """
     # 不予受理：直接给打回结论，不要咨询式对话
     if decision.get("ticket_type") == "reject":
         reason = decision.get("reason") or "申请原因不合规"
@@ -93,6 +97,15 @@ def write_reply(
         text += "如仍有疑问，可以联系人工客服进一步咨询。"
         return {"reply": text, "source": "template", "model": "template"}
 
+    policy_context = ""
+    script_context = ""
+    if knowledge:
+        policy = knowledge.get("policy") or {}
+        policy_context = str(policy.get("body") or "")[:800]
+        scripts = knowledge.get("scripts") or []
+        if scripts:
+            script_context = str(scripts[0].get("template") or "")[:600]
+
     if llm_client.available:
         user_prompt = (
             f"问题类型：{problem.get('problem_type')}\n"
@@ -104,6 +117,10 @@ def write_reply(
             f"依据条款：{decision.get('policy_ref') or '售后政策'}\n"
             f"补充说明：{decision.get('reason') or '无'}\n"
         )
+        if policy_context:
+            user_prompt += f"政策原文参考（不得改变结论）：{policy_context}\n"
+        if script_context:
+            user_prompt += f"标准话术参考（可润色但不得改变结论）：{script_context}\n"
         try:
             result = llm_client.chat_json(SYSTEM_PROMPT, user_prompt)
             reply = str(result.data.get("reply") or "").strip()

@@ -31,12 +31,20 @@ class LLMClient:
         if self._client is None:
             from openai import OpenAI
 
-            self._client = OpenAI(
+            client = OpenAI(
                 api_key=settings.llm_api_key,
                 base_url=settings.llm_base_url,
                 timeout=settings.llm_timeout_seconds,
                 max_retries=settings.llm_max_retries,
             )
+            if settings.langsmith_tracing and settings.langsmith_api_key.strip():
+                try:
+                    from langsmith.wrappers import wrap_openai
+
+                    client = wrap_openai(client)
+                except Exception:
+                    pass
+            self._client = client
         return self._client
 
     @staticmethod

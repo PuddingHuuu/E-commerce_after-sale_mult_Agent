@@ -66,8 +66,11 @@ def test_ticket_agents_feedback_handoff_and_merchant_isolation(client, auth_head
     assert [run["agent_name"] for run in platform_ticket.json()["agent_runs"]] == [
         "classifier",
         "order_query",
+        "product_query",
         "policy",
+        "knowledge",
         "reply",
+        "verify",
     ]
 
     feedback = client.post(

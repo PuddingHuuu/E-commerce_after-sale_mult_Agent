@@ -1,0 +1,64 @@
+# -*- coding: utf-8 -*-
+"""回复 Agent 节点。
+
+输入：ClassificationResult + RetrievalResult + emotion
+输出：TicketResult（reply / resolution / citations / order_update_plan）
+"""
+from __future__ import annotations
+
+from typing import Any
+
+from app.agents.graph.state import AfterSaleState
+from app.agents.reply_writer import write_reply
+from app.core.taxonomy import TICKET_TYPE_RESOLUTION, Resolution
+
+
+def _build_update_plan(
+    decision: dict[str, Any],
+    resolution: str | None,
+) -> dict[str, Any] | None:
+    if resolution not in {
+        Resolution.REFUNDED.value,
+        Resolution.EXCHANGED.value,
+        Resolution.REPAIRED.value,
+    }:
+        return None
+    return {
+        "action": decision.get("ticket_type"),
+        "resolution": resolution,
+        "refund_amount": None,
+        "requires_human_approval": bool(decision.get("need_human")),
+        "reason": decision.get("reason") or "",
+    }
+
+
+def reply_node(state: AfterSaleState) -> dict[str, Any]:
+    classification = state.get("classification") or {}
+    decision = state.get("decision") or {
+        "ticket_type": classification.get("ticket_type", "other"),
+        "freight_payer": "none",
+        "sla_hours": 0,
+        "need_human": True,
+        "policy_ref": classification.get("policy_ref"),
+        "reason": "规则未覆盖",
+    }
+    facts = state.get("facts_payload") or {}
+    knowledge = state.get("knowledge") or {}
+    emotion = state.get("emotion") or "calm"
+
+    result = write_reply(classification, facts, decision, emotion, knowledge)
+    resolution = TICKET_TYPE_RESOLUTION.get(decision.get("ticket_type"))
+    ticket_result = {
+        "reply": result["reply"],
+        "resolution": resolution,
+        "need_human": bool(classification.get("need_human") or decision.get("need_human")),
+        "reason": decision.get("reason") or "",
+        "citations": knowledge.get("citations") or {},
+        "order_update_plan": _build_update_plan(decision, resolution),
+        "reply_source": result.get("source"),
+        "model": result.get("model"),
+    }
+    return {"ticket_result": ticket_result}
+
+
+__all__ = ["reply_node"]

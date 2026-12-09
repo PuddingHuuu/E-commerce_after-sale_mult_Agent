@@ -145,8 +145,11 @@ export const platformConversationFilters = [
 export const agentNameLabels: Record<string, string> = {
   classifier: '分类 Agent',
   order_query: '订单检索',
+  product_query: '商品检索',
   policy: '规则判定',
+  knowledge: '知识检索',
   reply: '回复 Agent',
+  verify: '结果校验',
   pipeline: '流程编排',
   // 兼容历史演示数据
   classification: '分类 Agent',

@@ -1,0 +1,42 @@
+# -*- coding: utf-8 -*-
+"""主图：分类 Agent → 知识检索 Agent → 回复 Agent → 校验 → 落库。"""
+from __future__ import annotations
+
+from langgraph.graph import END, START, StateGraph
+
+from app.agents.classification.graph import build_classification_graph
+from app.agents.graph.persist import persist_node
+from app.agents.graph.state import AfterSaleState
+from app.agents.graph.verify import retry_node, route_after_verify, verify_node
+from app.agents.reply.agent import reply_node
+from app.agents.retrieval.graph import build_knowledge_retrieval_graph
+
+
+def build_after_sale_graph():
+    graph = StateGraph(AfterSaleState)
+
+    graph.add_node("classification", build_classification_graph())
+    graph.add_node("knowledge_retrieval", build_knowledge_retrieval_graph())
+    graph.add_node("reply", reply_node)
+    graph.add_node("verify", verify_node)
+    graph.add_node("retry_reply", retry_node)
+    graph.add_node("persist", persist_node)
+
+    graph.add_edge(START, "classification")
+    graph.add_edge("classification", "knowledge_retrieval")
+    graph.add_edge("knowledge_retrieval", "reply")
+    graph.add_edge("reply", "verify")
+    graph.add_conditional_edges(
+        "verify",
+        route_after_verify,
+        {
+            "retry_reply": "retry_reply",
+            "persist": "persist",
+        },
+    )
+    graph.add_edge("retry_reply", "reply")
+    graph.add_edge("persist", END)
+    return graph.compile()
+
+
+__all__ = ["build_after_sale_graph"]

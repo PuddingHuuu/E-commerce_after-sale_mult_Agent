@@ -1,0 +1,91 @@
+# -*- coding: utf-8 -*-
+"""LangGraph 工单运行器，入口与旧 ticket_pipeline.process_ticket 保持一致。"""
+from __future__ import annotations
+
+import logging
+from functools import lru_cache
+from typing import Any
+
+from app.agents.graph.builder import build_after_sale_graph
+from app.agents.graph.state import GRAPH_VERSION
+from app.agents.graph.tracing import configure_langsmith
+from app.core.constants import TicketStatus
+from app.db.session import SessionLocal
+from app.models import Ticket
+from app.services.conversation_service import transfer_ticket_to_human
+
+logger = logging.getLogger(__name__)
+
+HANDOFF_REPLY = (
+    "亲，您反馈的情况需要人工客服进一步核实处理，"
+    "这边已经为您转接，请稍等片刻，客服会尽快与您联系～"
+)
+
+
+@lru_cache(maxsize=1)
+def get_graph():
+    return build_after_sale_graph()
+
+
+def fallback_handoff(ticket_id: int, reason: str) -> None:
+    db = SessionLocal()
+    try:
+        ticket = db.get(Ticket, ticket_id)
+        if ticket is None or ticket.status in {
+            TicketStatus.RESOLVED.value,
+            TicketStatus.CLOSED.value,
+        }:
+            return
+        ticket.status = TicketStatus.WAITING_HUMAN.value
+        ticket.escalation_reason = reason[:500]
+        if not ticket.ai_reply:
+            ticket.ai_reply = HANDOFF_REPLY
+        try:
+            transfer_ticket_to_human(db, ticket, reason)
+        except Exception:
+            logger.exception("LangGraph 兜底转人工失败 ticket=%s", ticket_id)
+        db.commit()
+    finally:
+        db.close()
+
+
+def process_ticket(ticket_id: int) -> None:
+    configure_langsmith()
+    db = SessionLocal()
+    try:
+        ticket = db.get(Ticket, ticket_id)
+        if ticket is None or ticket.status != TicketStatus.AI_PROCESSING.value:
+            return
+        state: dict[str, Any] = {
+            "ticket_id": ticket.id,
+            "ticket_no": ticket.ticket_no,
+            "order_id": ticket.order_id,
+            "customer_id": ticket.customer_id,
+            "description": ticket.description,
+            "expected_resolution": ticket.expected_resolution,
+            "graph_version": GRAPH_VERSION,
+            "errors": [],
+            "retry_count": 0,
+        }
+    finally:
+        db.close()
+
+    config = {
+        "run_name": f"after-sale-ticket-{ticket_id}",
+        "tags": ["after-sale", "langgraph"],
+        "metadata": {
+            "ticket_id": ticket_id,
+            "order_id": state.get("order_id"),
+            "graph_version": GRAPH_VERSION,
+        },
+        "recursion_limit": 50,
+    }
+
+    try:
+        get_graph().invoke(state, config=config)
+    except Exception as exc:
+        logger.exception("LangGraph 处理异常 ticket=%s", ticket_id)
+        fallback_handoff(ticket_id, f"LangGraph 处理异常：{exc}")
+
+
+__all__ = ["process_ticket", "get_graph", "fallback_handoff"]

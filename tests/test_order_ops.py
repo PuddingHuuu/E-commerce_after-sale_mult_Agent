@@ -13,6 +13,7 @@ from app.order_ops import (
     create_order,
     delete_order,
     get_order,
+    get_order_snapshot,
     list_orders,
     update_order,
 )
@@ -80,6 +81,22 @@ def test_order_crud_and_delete_guard(client):
         db.flush()
         delete_order(db, order.id)
         assert get_order(db, order.id) is None
+    finally:
+        db.rollback()
+        db.close()
+
+
+def test_ai_order_snapshot_excludes_pii(client):
+    db = SessionLocal()
+    try:
+        order = _make_order(db, received_at=datetime.now() - timedelta(days=2))
+        snapshot = get_order_snapshot(db, order.id)
+        assert snapshot is not None
+        assert snapshot["order_no"] == order.order_no
+        assert snapshot["items"][0]["product_name"] == "演示商品"
+        assert "receiver_phone" not in snapshot
+        assert "receiver_address" not in snapshot
+        assert "receiver_name" not in snapshot
     finally:
         db.rollback()
         db.close()

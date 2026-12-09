@@ -1,0 +1,69 @@
+# -*- coding: utf-8 -*-
+"""回复结果校验节点（确定性）。"""
+from __future__ import annotations
+
+from typing import Any
+
+from app.agents.graph.state import AfterSaleState
+from app.core.taxonomy import TICKET_TYPE_RESOLUTION
+
+FORBIDDEN_PHRASES = (
+    "保证",
+    "百分百",
+    "一定可以",
+    "额外赔偿",
+    "精神损失费",
+    "私下转账",
+)
+
+
+def verify_node(state: AfterSaleState) -> dict[str, Any]:
+    errors: list[str] = []
+    classification = state.get("classification") or {}
+    decision = state.get("decision") or {}
+    ticket_result = state.get("ticket_result") or {}
+    knowledge = state.get("knowledge") or {}
+    reply = str(ticket_result.get("reply") or "").strip()
+
+    if not reply:
+        errors.append("回复为空")
+
+    expected_resolution = TICKET_TYPE_RESOLUTION.get(decision.get("ticket_type"))
+    actual_resolution = ticket_result.get("resolution")
+    if expected_resolution and actual_resolution != expected_resolution:
+        errors.append(
+            f"处理结果与规则不一致：规则 {decision.get('ticket_type')} → {expected_resolution}，回复为 {actual_resolution}"
+        )
+
+    citations = ticket_result.get("citations") or knowledge.get("citations") or {}
+    policy_ref = decision.get("policy_ref") or classification.get("policy_ref")
+    if policy_ref and not citations.get("policy_ref"):
+        errors.append(f"缺少政策引用：{policy_ref}")
+
+    lowered_reply = reply.lower()
+    for phrase in FORBIDDEN_PHRASES:
+        if phrase in lowered_reply:
+            errors.append(f"回复包含禁用承诺：{phrase}")
+
+    retry_allowed = bool(errors) and int(state.get("retry_count") or 0) < 1
+    return {
+        "verify": {
+            "passed": not errors,
+            "errors": errors,
+            "retry_allowed": retry_allowed,
+        }
+    }
+
+
+def retry_node(state: AfterSaleState) -> dict[str, Any]:
+    return {"retry_count": int(state.get("retry_count") or 0) + 1}
+
+
+def route_after_verify(state: AfterSaleState) -> str:
+    verify = state.get("verify") or {}
+    if verify.get("passed") or not verify.get("retry_allowed"):
+        return "persist"
+    return "retry_reply"
+
+
+__all__ = ["verify_node", "retry_node", "route_after_verify", "FORBIDDEN_PHRASES"]

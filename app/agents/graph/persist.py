@@ -1,0 +1,240 @@
+# -*- coding: utf-8 -*-
+"""LangGraph 落库节点：写工单结果、Agent 轨迹，并处理转人工/打回。"""
+from __future__ import annotations
+
+import logging
+from datetime import datetime
+from typing import Any
+
+from app.agents.graph.state import GRAPH_VERSION, AfterSaleState
+from app.agents.graph.tracing import current_run_id
+from app.core.constants import TicketStatus
+from app.db.session import SessionLocal
+from app.models import Order, Ticket, TicketAgentRun
+from app.order_ops import apply_after_sale_result
+from app.services.conversation_service import transfer_ticket_to_human
+
+logger = logging.getLogger(__name__)
+
+HANDOFF_REPLY = (
+    "亲，您反馈的情况需要人工客服进一步核实处理，"
+    "这边已经为您转接，请稍等片刻，客服会尽快与您联系～"
+)
+
+
+def _add_run(
+    db,
+    ticket_id: int,
+    sequence: int,
+    agent_name: str,
+    input_json: dict[str, Any] | None,
+    output_json: dict[str, Any] | None,
+    *,
+    status: str = "success",
+    model: str | None = None,
+    duration_ms: int | None = None,
+) -> None:
+    db.add(
+        TicketAgentRun(
+            ticket_id=ticket_id,
+            agent_name=agent_name,
+            sequence=sequence,
+            status=status,
+            model_name=model,
+            input_json=input_json,
+            output_json=output_json,
+            duration_ms=duration_ms,
+        )
+    )
+
+
+def _knowledge_summary(knowledge: dict[str, Any]) -> dict[str, Any]:
+    policy = knowledge.get("policy") or {}
+    scripts = knowledge.get("scripts") or []
+    compensation = knowledge.get("compensation") or {}
+    return {
+        "policy": {
+            "policy_ref": policy.get("policy_ref"),
+            "path": policy.get("path"),
+        } if policy else None,
+        "script_id": scripts[0].get("script_id") if scripts else None,
+        "compensation_rule_id": compensation.get("rule_id"),
+        "citations": knowledge.get("citations"),
+        "warnings": knowledge.get("warnings") or [],
+    }
+
+
+def _handoff_reason(state: AfterSaleState) -> str:
+    classification = state.get("classification") or {}
+    decision = state.get("decision") or {}
+    verify = state.get("verify") or {}
+    errors = list(state.get("errors") or [])
+    if verify.get("errors"):
+        return "AI 结果校验失败：" + "；".join(verify["errors"])
+    if errors:
+        return "AI 处理异常：" + "；".join(errors)
+    if decision.get("need_human"):
+        return f"{decision.get('policy_ref') or '规则要求'}: {decision.get('reason') or '需要人工核实'}"
+    if classification.get("need_human"):
+        return (
+            f"分类置信度不足（{classification.get('confidence')}）："
+            f"{classification.get('reason') or '信息不足'}"
+        )
+    return "需要人工核实"
+
+
+def persist_node(state: AfterSaleState) -> dict[str, Any]:
+    db = SessionLocal()
+    ticket: Ticket | None = None
+    try:
+        ticket = db.get(Ticket, int(state.get("ticket_id") or 0))
+        if ticket is None:
+            return {}
+        if ticket.status != TicketStatus.AI_PROCESSING.value:
+            return {}  # 幂等
+
+        order = db.get(Order, ticket.order_id)
+        classification = state.get("classification") or {}
+        decision = state.get("decision") or {}
+        knowledge = state.get("knowledge") or {}
+        ticket_result = state.get("ticket_result") or {}
+        verify = state.get("verify") or {}
+        ticket_type = decision.get("ticket_type") or classification.get("ticket_type") or "other"
+
+        ticket.problem_type = classification.get("problem_type")
+        ticket.ticket_type = ticket_type
+        ticket.confidence = classification.get("confidence")
+        ticket.ai_reply = ticket_result.get("reply") or None
+        ticket.ai_result_json = {
+            "orchestrator": "langgraph",
+            "graph_version": GRAPH_VERSION,
+            "langsmith_run_id": current_run_id(),
+            "classification": classification,
+            "facts": state.get("facts_payload") or {},
+            "order_snapshot": {
+                key: (state.get("order_facts") or {}).get(key)
+                for key in (
+                    "order_no",
+                    "order_status",
+                    "payment_status",
+                    "shipping_status",
+                    "after_sale_status",
+                    "paid_amount",
+                    "refund_amount",
+                    "logistics_company",
+                    "tracking_no",
+                    "received_at",
+                )
+            },
+            "products": [
+                {
+                    "product_id": product.get("product_id"),
+                    "name": product.get("name"),
+                    "category": product.get("category"),
+                    "warranty_months": product.get("warranty_months"),
+                    "is_special_category": product.get("is_special_category"),
+                }
+                for product in (state.get("products") or [])
+            ],
+            "decision": decision,
+            "knowledge": _knowledge_summary(knowledge),
+            "ticket_result": ticket_result,
+            "verify": verify,
+            "errors": state.get("errors") or [],
+            "emotion": state.get("emotion"),
+        }
+
+        if decision.get("ticket_type") == "reject":
+            ticket.status = TicketStatus.RESOLVED.value
+            ticket.resolution = "rejected"
+            ticket.resolved_at = datetime.now()
+            if order is not None:
+                try:
+                    apply_after_sale_result(db, order, resolution="rejected")
+                except Exception:
+                    logger.exception("打回后回写订单失败 ticket=%s", ticket.id)
+        else:
+            need_human = bool(
+                classification.get("need_human")
+                or decision.get("need_human")
+                or (verify and not verify.get("passed"))
+                or state.get("errors")
+            )
+            if need_human:
+                reason = _handoff_reason(state)
+                ticket.status = TicketStatus.WAITING_HUMAN.value
+                ticket.escalation_reason = reason[:500]
+                # 转人工时统一展示转接提示，避免用户看到 AI 的普通处理建议
+                ticket.ai_reply = HANDOFF_REPLY
+                try:
+                    transfer_ticket_to_human(db, ticket, reason)
+                except Exception:
+                    logger.exception("转人工失败，仅更新工单状态 ticket=%s", ticket.id)
+            else:
+                ticket.status = TicketStatus.AWAITING_FEEDBACK.value
+                if order is not None:
+                    order.after_sale_status = "processing"
+
+        ticket.updated_at = datetime.now()
+
+        _add_run(
+            db, ticket.id, 1, "classifier",
+            {"description": state.get("description"), "expected_resolution": state.get("expected_resolution")},
+            classification,
+            model=classification.get("model"),
+            duration_ms=classification.get("duration_ms"),
+        )
+        _add_run(
+            db, ticket.id, 2, "order_query",
+            {"order_id": state.get("order_id")},
+            state.get("facts_payload") or {},
+            status="success" if state.get("order_facts") else "failed",
+        )
+        _add_run(
+            db, ticket.id, 3, "product_query",
+            {"product_ids": [product.get("product_id") for product in (state.get("products") or [])]},
+            {"products": state.get("products") or []},
+        )
+        _add_run(
+            db, ticket.id, 4, "policy",
+            {"classification": classification, "facts": state.get("facts_payload") or {}},
+            decision,
+        )
+        _add_run(
+            db, ticket.id, 5, "knowledge",
+            {"policy_ref": classification.get("policy_ref"), "ticket_type": ticket_type},
+            _knowledge_summary(knowledge),
+        )
+        _add_run(
+            db, ticket.id, 6, "reply",
+            {"decision": decision, "emotion": state.get("emotion")},
+            ticket_result,
+            model=ticket_result.get("model"),
+        )
+        _add_run(
+            db, ticket.id, 7, "verify",
+            {"ticket_result": ticket_result},
+            verify,
+            status="success" if verify.get("passed") else "failed",
+        )
+
+        db.commit()
+    except Exception:
+        db.rollback()
+        logger.exception("LangGraph 落库失败 ticket_id=%s", state.get("ticket_id"))
+        if ticket is not None:
+            try:
+                ticket.status = TicketStatus.WAITING_HUMAN.value
+                ticket.escalation_reason = "LangGraph 落库异常"
+                ticket.updated_at = datetime.now()
+                if not ticket.ai_reply:
+                    ticket.ai_reply = HANDOFF_REPLY
+                db.commit()
+            except Exception:
+                logger.exception("落库失败后兜底也失败 ticket=%s", ticket.id)
+    finally:
+        db.close()
+    return {}
+
+
+__all__ = ["persist_node"]

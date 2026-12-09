@@ -15,11 +15,20 @@
 - 商品信息库：`products` / `product_skus` 表，41 个商品与 SKU 测试数据
 - 商品查询模块 `app/product_ops/`：按 ID/SKU 查询、关键词/类目检索、售后画像
 - 后端启动时自动补商品种子数据
-- 新增订单回写、流程结案、商品查询、知识库一致性测试
+- LangGraph 三 Agent 编排：分类 Agent → 知识检索 Agent → 回复 Agent
+- 分类子图内部调用订单事实、商品信息和规则工具，输出 problem_type / action / ticket_type
+- 知识检索子图：政策、标准话术、赔付规则、商品文档与引用
+- 回复 Agent 输出 reply / resolution / order_update_plan
+- 确定性校验节点：结论一致性、引用、禁用承诺；失败重试一次后转人工
+- 售后分类枚举 `app/core/taxonomy.py`：ProblemType / UserAction / TicketType / Resolution
+- 订单只读查询 `app/order_ops/query.py`：面向 AI 的安全订单快照
+- 可选 LangSmith 观测；`AGENT_ORCHESTRATOR=langgraph|legacy` 回退开关
+- 新增订单回写、流程结案、商品查询、知识库、LangGraph 链路测试
 
 ### 变更
 
-- README 按「分类 → 规则 → 回复 → 流程编排 → 订单回写」重写
+- 后台工单处理入口改为 `ticket_runner`，默认使用 LangGraph，旧流水线保留回退
+- README 按「分类 → 知识检索 → 回复 → 校验 → 落库」更新
 - 演示工单补齐问题类型、工单类型和流程进度
 - `database/schema.sql` 补齐工单新增字段
 

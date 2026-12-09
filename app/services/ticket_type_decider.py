@@ -75,6 +75,7 @@ class OrderFacts:
     updated_at: datetime | None = None       # 订单最后更新时间（物流停滞的近似依据）
     paid_amount: float = 0.0                 # 实付金额
     product_names: list[str] = field(default_factory=list)
+    category_hint: str | None = None         # 商品主数据提供的类目；为空时回退商品名推断
     human_damage: bool | None = None         # 是否疑似人为损坏
     damage_severity: str | None = None       # 轻微 / 严重
     product_intact: bool | None = None       # 是否完好、可二次销售
@@ -102,6 +103,8 @@ class OrderFacts:
         一单多商品时可能命中多个类目，此时返回「混合」，规则层按普通商品处理。
         宁可放宽，也不要把「咖啡 + 显示器」这种单子误判成食品类而错误拒赔。
         """
+        if self.category_hint:
+            return self.category_hint
         text = " ".join(self.product_names)
         hits = [cat for cat, words in CATEGORY_KEYWORDS.items() if any(w in text for w in words)]
         if not hits:
@@ -297,6 +300,8 @@ def build_facts(
     damage_severity: str | None = None,
     product_intact: bool | None = None,
     compliance_flags: list[str] | None = None,
+    category_hint: str | None = None,
+    warranty_months: int | None = None,
     now: datetime | None = None,
 ) -> OrderFacts:
     """从 ORM 的 Order 对象构建事实。上游抽取出来的信号通过关键字参数传入。"""
@@ -309,16 +314,80 @@ def build_facts(
         updated_at=getattr(order, "updated_at", None),
         paid_amount=float(getattr(order, "paid_amount", 0) or 0),
         product_names=[getattr(i, "product_name", "") for i in items],
+        category_hint=category_hint,
         human_damage=human_damage,
         damage_severity=damage_severity,
         product_intact=product_intact,
         has_shipping_insurance=False,   # TODO: 订单表补字段后改为读取
+        warranty_months=warranty_months,
+        compliance_flags=compliance_flags or [],
+        now=now,
+    )
+
+
+def _parse_dt(value: Any) -> datetime | None:
+    if value is None or isinstance(value, datetime):
+        return value
+    try:
+        return datetime.fromisoformat(str(value))
+    except ValueError:
+        return None
+
+
+def build_facts_from_snapshot(
+    snapshot: dict[str, Any],
+    *,
+    products: list[dict[str, Any]] | None = None,
+    human_damage: bool | None = None,
+    damage_severity: str | None = None,
+    product_intact: bool | None = None,
+    compliance_flags: list[str] | None = None,
+    now: datetime | None = None,
+) -> OrderFacts:
+    """从 order_ops.query 的快照构建事实，并用商品主数据覆盖类目/保修。
+
+    多类目订单返回「混合」，保修期回退类目默认值，避免拿最严格类目误拒赔。
+    """
+    items = snapshot.get("items") or []
+    categories = {
+        str(product.get("category"))
+        for product in (products or [])
+        if product.get("category")
+    }
+    category_hint: str | None = None
+    warranty_months: int | None = None
+    if len(categories) == 1:
+        category_hint = next(iter(categories))
+        warranties = [
+            int(product["warranty_months"])
+            for product in (products or [])
+            if product.get("warranty_months") is not None
+        ]
+        if warranties:
+            warranty_months = min(warranties)
+    elif len(categories) > 1:
+        category_hint = "混合"
+
+    return OrderFacts(
+        shipping_status=snapshot.get("shipping_status", "unshipped"),
+        order_status=snapshot.get("order_status", ""),
+        received_at=_parse_dt(snapshot.get("received_at")),
+        shipped_at=_parse_dt(snapshot.get("shipped_at")),
+        updated_at=_parse_dt(snapshot.get("updated_at") or snapshot.get("created_at")),
+        paid_amount=float(snapshot.get("paid_amount") or 0),
+        product_names=[str(item.get("product_name") or "") for item in items],
+        category_hint=category_hint,
+        human_damage=human_damage,
+        damage_severity=damage_severity,
+        product_intact=product_intact,
+        has_shipping_insurance=False,
+        warranty_months=warranty_months,
         compliance_flags=compliance_flags or [],
         now=now,
     )
 
 
 __all__ = [
-    "OrderFacts", "Decision", "decide", "build_facts",
+    "OrderFacts", "Decision", "decide", "build_facts", "build_facts_from_snapshot",
     "SPECIAL_CATEGORIES", "DEFAULT_WARRANTY_MONTHS",
 ]

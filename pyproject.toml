@@ -6,6 +6,9 @@ requires-python = ">=3.14"
 dependencies = [
     "cryptography>=50.0.2",
     "fastapi>=0.162.5",
+    "langchain-core>=1.9.2",
+    "langgraph>=1.2.25",
+    "langsmith>=0.16.10",
     "openai>=3.57.0",
     "pwdlib[argon2]>=0.4.2",
     "pydantic-settings>=2.16.3",

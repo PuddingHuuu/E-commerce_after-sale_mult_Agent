@@ -37,6 +37,15 @@ class Settings(BaseSettings):
     llm_max_tokens: int = 1200
     ai_confidence_threshold: float = 0.65
 
+    # langgraph = 新编排；legacy / simple = 旧顺序流水线
+    agent_orchestrator: str = "langgraph"
+
+    # LangSmith 观测；没有 Key 或关闭时不产生外部请求
+    langsmith_tracing: bool = False
+    langsmith_api_key: str = ""
+    langsmith_project: str = "orange-after-sale"
+    langsmith_endpoint: str = "https://api.smith.langchain.com"
+
     model_config = SettingsConfigDict(
         # Anchor .env to the repository root. PyCharm may launch a script with
         # a different working directory, and a relative .env path would silently

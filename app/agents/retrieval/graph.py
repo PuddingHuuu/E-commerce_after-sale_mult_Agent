@@ -1,0 +1,117 @@
+# -*- coding: utf-8 -*-
+"""知识检索子图（第二阶段检索）。
+
+输入：分类 Agent 聚合结果（含 ticket_type / policy_ref）+ 订单事实 + 商品画像。
+输出：政策、标准话术、赔付规则、商品文档和引用。
+"""
+from __future__ import annotations
+
+from typing import Any
+
+from langgraph.graph import END, START, StateGraph
+
+from app.agents.graph.state import AfterSaleState
+from app.knowledge import get_retriever
+
+
+def _knowledge(state: AfterSaleState) -> dict[str, Any]:
+    return dict(state.get("knowledge") or {})
+
+
+def policy_node(state: AfterSaleState) -> dict[str, Any]:
+    classification = state.get("classification") or {}
+    policy = get_retriever().get_policy(classification.get("policy_ref"))
+    return {"knowledge": {**_knowledge(state), "policy": policy}}
+
+
+def scripts_node(state: AfterSaleState) -> dict[str, Any]:
+    classification = state.get("classification") or {}
+    script = get_retriever().get_script(
+        classification.get("problem_type"),
+        classification.get("ticket_type"),
+        resolution=classification.get("resolution"),
+        emotion=state.get("emotion"),
+        policy_ref=classification.get("policy_ref"),
+    )
+    return {
+        "knowledge": {
+            **_knowledge(state),
+            "scripts": [script] if script else [],
+        }
+    }
+
+
+def compensation_node(state: AfterSaleState) -> dict[str, Any]:
+    classification = state.get("classification") or {}
+    rule = get_retriever().get_compensation(
+        ticket_type=classification.get("ticket_type"),
+        policy_ref=classification.get("policy_ref"),
+    )
+    return {"knowledge": {**_knowledge(state), "compensation": rule}}
+
+
+def product_docs_node(state: AfterSaleState) -> dict[str, Any]:
+    product_ids = [
+        int(product["product_id"])
+        for product in (state.get("products") or [])
+        if product.get("product_id") is not None
+    ]
+    docs = get_retriever().get_product_docs(product_ids)
+    return {"knowledge": {**_knowledge(state), "product_docs": docs}}
+
+
+def finalize_node(state: AfterSaleState) -> dict[str, Any]:
+    knowledge = _knowledge(state)
+    classification = state.get("classification") or {}
+    policy = knowledge.get("policy")
+    scripts = knowledge.get("scripts") or []
+    compensation = knowledge.get("compensation")
+    product_ids = [
+        int(product["product_id"])
+        for product in (state.get("products") or [])
+        if product.get("product_id") is not None
+    ]
+
+    warnings: list[str] = list(knowledge.get("warnings") or [])
+    if classification.get("policy_ref") and not policy:
+        warnings.append(f"未找到政策条款：{classification['policy_ref']}")
+    if not scripts:
+        warnings.append(
+            f"未找到场景话术：{classification.get('problem_type')} / {classification.get('ticket_type')}"
+        )
+
+    citations = {
+        "policy_ref": classification.get("policy_ref"),
+        "policy_path": policy.get("path") if policy else None,
+        "script_id": scripts[0].get("script_id") if scripts else None,
+        "compensation_rule_id": compensation.get("rule_id") if compensation else None,
+        "product_ids": product_ids,
+    }
+    return {"knowledge": {**knowledge, "citations": citations, "warnings": warnings}}
+
+
+def build_knowledge_retrieval_graph():
+    graph = StateGraph(AfterSaleState)
+    graph.add_node("retrieve_policy", policy_node)
+    graph.add_node("retrieve_scripts", scripts_node)
+    graph.add_node("retrieve_compensation", compensation_node)
+    graph.add_node("retrieve_product_docs", product_docs_node)
+    graph.add_node("finalize_retrieval", finalize_node)
+
+    graph.add_edge(START, "retrieve_policy")
+    graph.add_edge("retrieve_policy", "retrieve_scripts")
+    graph.add_edge("retrieve_scripts", "retrieve_compensation")
+    graph.add_edge("retrieve_compensation", "retrieve_product_docs")
+    graph.add_edge("retrieve_product_docs", "finalize_retrieval")
+    graph.add_edge("finalize_retrieval", END)
+    return graph.compile()
+
+
+__all__ = [
+    "build_knowledge_retrieval_graph",
+    "policy_node",
+    "scripts_node",
+    "compensation_node",
+    "product_docs_node",
+    "finalize_node",
+]
