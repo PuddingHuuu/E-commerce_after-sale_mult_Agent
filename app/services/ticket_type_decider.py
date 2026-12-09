@@ -181,6 +181,10 @@ def decide(
     if facts.compliance_flags:
         return _reject("合规底线", f"命中合规标记：{'、'.join(facts.compliance_flags)}")
 
+    # 信息不足时先追问，而不是直接转人工或打回
+    if user_wants == "澄清":
+        return Decision("clarify", "none", 0, False, "需补充信息", "需要用户补充问题细节或凭证")
+
     days = facts.days_since_sign
     special = facts.category in SPECIAL_CATEGORIES
 
@@ -222,6 +226,16 @@ def decide(
 
     # ---------- 3. 退换货申请（无理由） ----------
     if problem_type == "退换货申请":
+        # 未发货订单不应受 7 天/特殊类目限制，可直接取消退款
+        if facts.shipping_status == "unshipped":
+            if user_wants in ("退", "取消"):
+                return Decision(
+                    "refund_only", "none", 24, False,
+                    "未发货退款", "订单尚未发货，可直接取消并原路退款",
+                )
+            if user_wants == "换":
+                return _human("订单尚未发货", "未发货订单改规格需要人工拦截修改")
+            return _human("订单尚未发货", "订单还未发货，需要确认取消还是修改")
         if special:
             return _reject("特殊商品不支持退换", f"{facts.category}类商品非质量问题不受理")
         if days is None:
@@ -283,11 +297,14 @@ def decide(
             return _reject("合规底线", "要求虚开发票金额")
         return Decision("invoice", "none", 48, False, "发票规则", "按开票信息开具，电子票24h内")
 
-    # ---------- 7. 其他：不合规，直接打回 ----------
+    # ---------- 7. 其他：违规打回，信息不足则追问 ----------
     if problem_type == "其他":
         if user_wants == "拒绝" or facts.compliance_flags:
             return _reject("合规底线", "申请原因不合规，例如索要他人信息、超额索赔或要求违规操作")
-        return _reject("申请不合规", "内容无法识别或不属于售后申请范围")
+        return Decision(
+            "clarify", "none", 0, False,
+            "需补充信息", "暂时无法识别具体诉求，需要用户补充问题描述或凭证",
+        )
 
     # ---------- 8. 兜底 ----------
     return _human("规则未覆盖", f"问题类型 {problem_type} 未命中任何规则")

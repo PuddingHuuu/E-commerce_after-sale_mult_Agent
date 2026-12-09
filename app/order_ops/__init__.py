@@ -8,6 +8,10 @@ from app.order_ops.after_sale import (
     default_resolution_for_ticket_type,
     mark_after_sale_completed,
 )
+from app.order_ops.confirmation import (
+    apply_confirmed_order_update,
+    extract_order_update_plan,
+)
 from app.order_ops.query import (
     get_after_sale_history,
     get_order_snapshot,
@@ -35,4 +39,6 @@ __all__ = [
     "apply_after_sale_result",
     "default_resolution_for_ticket_type",
     "mark_after_sale_completed",
+    "apply_confirmed_order_update",
+    "extract_order_update_plan",
 ]

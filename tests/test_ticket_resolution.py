@@ -122,8 +122,8 @@ def test_ai_reject_updates_order(client, auth_headers, recent_order_id):
         client,
         auth_headers,
         recent_order_id,
-        "这个订单有点问题，帮我看看怎么处理比较好。",
-        "帮我看看",
+        "我不小心把商品摔坏了，想换货处理。",
+        "换货",
     )
 
     ticket = client.get(
@@ -132,6 +132,7 @@ def test_ai_reject_updates_order(client, auth_headers, recent_order_id):
     )
     assert ticket.status_code == 200
     assert ticket.json()["status"] == "resolved"
+    assert ticket.json()["ticket_type"] == "reject"
     assert ticket.json()["resolution"] == "rejected"
 
     order = client.get(

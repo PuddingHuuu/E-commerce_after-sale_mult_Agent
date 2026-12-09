@@ -37,6 +37,7 @@
 | 发票规则 | `policies/60-invoice.md` | invoice |
 | 申请不合规 | `policies/90-fallbacks.md` | reject |
 | 规则未覆盖 | `policies/90-fallbacks.md` | 转人工 |
+| 需补充信息 | `policies/90-fallbacks.md` | clarify |
 
 流程步骤与 SLA 见 `policies/70-workflow-sla.md`，不单独占用 `policy_ref`。
 

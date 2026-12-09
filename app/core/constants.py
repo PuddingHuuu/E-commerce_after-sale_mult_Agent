@@ -9,6 +9,7 @@ class Role(StrEnum):
 
 class TicketStatus(StrEnum):
     AI_PROCESSING = "ai_processing"
+    AWAITING_CLARIFICATION = "awaiting_clarification"
     AWAITING_FEEDBACK = "awaiting_feedback"
     WAITING_HUMAN = "waiting_human"
     HUMAN_PROCESSING = "human_processing"
@@ -36,7 +37,11 @@ class TicketGroup(StrEnum):
 
 
 TICKET_GROUP_STATUSES: dict[TicketGroup, tuple[str, ...]] = {
-    TicketGroup.AI: (TicketStatus.AI_PROCESSING, TicketStatus.AWAITING_FEEDBACK),
+    TicketGroup.AI: (
+        TicketStatus.AI_PROCESSING,
+        TicketStatus.AWAITING_CLARIFICATION,
+        TicketStatus.AWAITING_FEEDBACK,
+    ),
     TicketGroup.HUMAN: (TicketStatus.WAITING_HUMAN, TicketStatus.HUMAN_PROCESSING),
     TicketGroup.ENDED: (TicketStatus.RESOLVED, TicketStatus.CLOSED),
 }

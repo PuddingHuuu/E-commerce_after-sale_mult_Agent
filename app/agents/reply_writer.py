@@ -62,6 +62,11 @@ def _template_reply(problem: dict[str, Any], facts: dict[str, Any], decision: di
         if freight:
             body += f"{freight}。"
         body += "如果您愿意，我们也可以帮您转接人工客服进一步沟通。"
+    elif decision["ticket_type"] == "clarify":
+        body = (
+            "为了更准确地为您处理，还需要您补充一下具体信息："
+            "请描述商品/订单遇到的问题、发生时间，并尽量提供照片或视频。"
+        )
     elif decision["ticket_type"] == "invoice":
         body = "开票申请已经为您登记，电子发票会在 24 小时内发送到您预留的邮箱。"
     else:

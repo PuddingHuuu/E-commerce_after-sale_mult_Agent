@@ -40,6 +40,9 @@ class Settings(BaseSettings):
     # langgraph = 新编排；legacy / simple = 旧顺序流水线
     agent_orchestrator: str = "langgraph"
 
+    # 用户确认满意后，退款金额超过该值转人工审核
+    order_update_auto_max_refund: float = 100.0
+
     # LangSmith 观测；没有 Key 或关闭时不产生外部请求
     langsmith_tracing: bool = False
     langsmith_api_key: str = ""

@@ -1,3 +1,4 @@
+import logging
 from datetime import datetime
 from uuid import uuid4
 
@@ -14,14 +15,22 @@ from app.core.constants import (
 from app.models import Order, Ticket, User
 from app.order_ops import (
     apply_after_sale_result,
+    apply_confirmed_order_update,
     default_resolution_for_ticket_type,
     mark_after_sale_completed,
 )
 from app.schemas.common import Page
-from app.schemas.ticket import TicketAdminOut, TicketCreateRequest, TicketFeedbackRequest, TicketOut
+from app.schemas.ticket import (
+    TicketAdminOut,
+    TicketClarifyRequest,
+    TicketCreateRequest,
+    TicketFeedbackRequest,
+    TicketOut,
+)
 from app.services.conversation_service import transfer_ticket_to_human
 from app.services.serializers import serialize_admin_ticket, serialize_ticket
 
+logger = logging.getLogger(__name__)
 
 BUYER_ELIGIBLE_ORDER_STATUSES = (
     "pending_shipment",
@@ -120,13 +129,29 @@ def feedback_ticket(
     conversation_id: int | None = None
     if payload.satisfied:
         ticket.feedback_result = "satisfied"
-        ticket.status = TicketStatus.RESOLVED.value
-        ticket.resolved_at = datetime.now()
         ticket.updated_at = datetime.now()
-        # TODO: 用户确认满意后，根据 ai_result_json.ticket_result.order_update_plan
-        #       调用 apply_confirmed_order_update（后置实现）。
+        update_result: dict = {"applied": False, "needs_human": True, "reason": "缺少关联订单"}
         if ticket.order is not None:
-            mark_after_sale_completed(db, ticket.order)
+            try:
+                update_result = apply_confirmed_order_update(db, ticket, ticket.order)
+            except Exception as exc:  # noqa: BLE001
+                logger.exception("用户确认后回写订单失败 ticket=%s", ticket.id)
+                update_result = {
+                    "applied": False,
+                    "needs_human": True,
+                    "reason": f"订单回写失败：{exc}",
+                }
+
+        if update_result.get("applied") or update_result.get("reason") == "no_plan":
+            ticket.status = TicketStatus.RESOLVED.value
+            ticket.resolved_at = datetime.now()
+            if ticket.order is not None:
+                mark_after_sale_completed(db, ticket.order)
+        else:
+            reason = str(update_result.get("reason") or "用户已确认，订单变更需要人工审核")
+            ticket.escalation_reason = reason[:500]
+            conversation = transfer_ticket_to_human(db, ticket, reason)
+            conversation_id = conversation.id
     else:
         ticket.feedback_result = "dissatisfied"
         conversation = transfer_ticket_to_human(
@@ -138,6 +163,50 @@ def feedback_ticket(
     db.commit()
     db.refresh(ticket)
     return _buyer_hide_internal_runs(serialize_ticket(ticket)), conversation_id
+
+
+MAX_CLARIFICATION_ROUNDS = 2
+
+
+def clarify_ticket(
+    db: Session,
+    customer_id: int,
+    ticket_id: int,
+    payload: TicketClarifyRequest,
+) -> TicketOut:
+    """买家补充信息后重新进入 AI 处理；超过轮次则转人工。"""
+    ticket = db.get(Ticket, ticket_id)
+    if ticket is None or ticket.customer_id != customer_id:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="售后单不存在")
+    if ticket.status != TicketStatus.AWAITING_CLARIFICATION.value:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="当前售后单不需要补充信息")
+
+    data = dict(ticket.ai_result_json or {})
+    clarifications = list(data.get("clarifications") or [])
+    if len(clarifications) >= MAX_CLARIFICATION_ROUNDS:
+        reason = "澄清轮次已用完，仍需人工核实"
+        ticket.escalation_reason = reason
+        transfer_ticket_to_human(db, ticket, reason)
+        db.commit()
+        db.refresh(ticket)
+        return _buyer_hide_internal_runs(serialize_ticket(ticket))
+
+    original = data.get("original_description") or ticket.description
+    message = payload.message.strip()
+    clarifications.append(
+        {"message": message, "at": datetime.now().isoformat(timespec="seconds")}
+    )
+    data["original_description"] = original
+    data["clarifications"] = clarifications
+    ticket.ai_result_json = data
+    ticket.description = f"{original}\n用户补充（{len(clarifications)}）：{message}"
+    ticket.status = TicketStatus.AI_PROCESSING.value
+    ticket.escalation_reason = None
+    ticket.feedback_result = None
+    ticket.updated_at = datetime.now()
+    db.commit()
+    db.refresh(ticket)
+    return _buyer_hide_internal_runs(serialize_ticket(ticket))
 
 
 def _ticket_counts(tickets: list[Ticket]) -> dict[str, int]:

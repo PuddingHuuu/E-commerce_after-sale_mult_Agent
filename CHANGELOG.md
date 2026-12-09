@@ -24,6 +24,14 @@
 - 订单只读查询 `app/order_ops/query.py`：面向 AI 的安全订单快照
 - 可选 LangSmith 观测；`AGENT_ORCHESTRATOR=langgraph|legacy` 回退开关
 - 新增订单回写、流程结案、商品查询、知识库、LangGraph 链路测试
+- 用户确认满意后自动执行 `order_update_plan`；退款超过 100 元转人工审核
+- 新增「待补充信息」状态与 `/buyer/tickets/{id}/clarify` 补充信息接口
+- 信息不足时 AI 追问，用户补充后重新执行 LangGraph；最多 2 轮后转人工
+
+### 修复
+
+- 转人工时保留 AI 已生成的处理结果，不再用通用转接文案覆盖
+- 未发货订单的退换货申请改为「仅退款」，不再直接转人工
 
 ### 变更
 

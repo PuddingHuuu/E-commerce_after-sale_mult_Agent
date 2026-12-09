@@ -7,7 +7,7 @@ from datetime import datetime
 from typing import Any
 
 from app.agents.graph.state import GRAPH_VERSION, AfterSaleState
-from app.agents.graph.tracing import current_run_id
+from app.agents.graph.tracing import add_run_metadata, current_run_id
 from app.core.constants import TicketStatus
 from app.db.session import SessionLocal
 from app.models import Order, Ticket, TicketAgentRun
@@ -101,6 +101,31 @@ def persist_node(state: AfterSaleState) -> dict[str, Any]:
         verify = state.get("verify") or {}
         ticket_type = decision.get("ticket_type") or classification.get("ticket_type") or "other"
 
+        old_data = ticket.ai_result_json or {}
+        clarifications = list(old_data.get("clarifications") or [])
+        original_description = old_data.get("original_description")
+        clarify_exhausted = ticket_type == "clarify" and len(clarifications) >= 2
+
+        add_run_metadata(
+            {
+                "ticket_id": ticket.id,
+                "ticket_no": ticket.ticket_no,
+                "order_id": ticket.order_id,
+                "problem_type": classification.get("problem_type"),
+                "ticket_type": ticket_type,
+                "policy_ref": decision.get("policy_ref") or classification.get("policy_ref"),
+                "need_human": bool(
+                    classification.get("need_human")
+                    or decision.get("need_human")
+                    or (verify and not verify.get("passed"))
+                    or clarify_exhausted
+                ),
+                "verify_passed": verify.get("passed"),
+                "graph_version": GRAPH_VERSION,
+                "langsmith_run_id": current_run_id(),
+            }
+        )
+
         ticket.problem_type = classification.get("problem_type")
         ticket.ticket_type = ticket_type
         ticket.confidence = classification.get("confidence")
@@ -142,6 +167,9 @@ def persist_node(state: AfterSaleState) -> dict[str, Any]:
             "verify": verify,
             "errors": state.get("errors") or [],
             "emotion": state.get("emotion"),
+            "clarifications": clarifications,
+            "clarification_round": len(clarifications),
+            "original_description": original_description,
         }
 
         if decision.get("ticket_type") == "reject":
@@ -153,19 +181,33 @@ def persist_node(state: AfterSaleState) -> dict[str, Any]:
                     apply_after_sale_result(db, order, resolution="rejected")
                 except Exception:
                     logger.exception("打回后回写订单失败 ticket=%s", ticket.id)
+        elif ticket_type == "clarify" and not clarify_exhausted:
+            ticket.status = TicketStatus.AWAITING_CLARIFICATION.value
+            ticket.resolution = None
+            if order is not None:
+                order.after_sale_status = "processing"
         else:
             need_human = bool(
                 classification.get("need_human")
                 or decision.get("need_human")
                 or (verify and not verify.get("passed"))
                 or state.get("errors")
+                or clarify_exhausted
             )
             if need_human:
-                reason = _handoff_reason(state)
+                reason = (
+                    "澄清轮次已用完，仍需人工核实"
+                    if clarify_exhausted
+                    else _handoff_reason(state)
+                )
                 ticket.status = TicketStatus.WAITING_HUMAN.value
                 ticket.escalation_reason = reason[:500]
-                # 转人工时统一展示转接提示，避免用户看到 AI 的普通处理建议
-                ticket.ai_reply = HANDOFF_REPLY
+                # 保留 AI 已生成的结果，再追加转接提示；不要用通用文案覆盖
+                ai_reply = str(ticket_result.get("reply") or "").strip()
+                if ai_reply and verify.get("passed") and not clarify_exhausted:
+                    ticket.ai_reply = ai_reply + "\n\n如仍有疑问，这边可以为您转接人工客服进一步处理。"
+                else:
+                    ticket.ai_reply = HANDOFF_REPLY
                 try:
                     transfer_ticket_to_human(db, ticket, reason)
                 except Exception:

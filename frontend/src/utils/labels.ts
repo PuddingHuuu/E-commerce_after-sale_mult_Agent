@@ -40,6 +40,7 @@ export const orderStatusMeta: Record<string, Meta> = {
 
 export const ticketStatusMeta: Record<string, Meta> = {
   ai_processing: { label: 'AI 处理中', tone: 'blue' },
+  awaiting_clarification: { label: '待补充信息', tone: 'amber' },
   awaiting_feedback: { label: '待用户反馈', tone: 'violet' },
   waiting_human: { label: '等待人工接入', tone: 'amber' },
   human_processing: { label: '人工处理中', tone: 'green' },

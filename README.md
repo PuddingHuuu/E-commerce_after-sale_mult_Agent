@@ -24,7 +24,9 @@
 - 我的订单按状态分类：待付款、待发货、待收货、待评价、已完成、退款/售后、已取消
 - 提交售后申请，用户侧统一使用「售后」而不是「工单」
 - AI 自动处理售后，展示问题类型、处理建议和工单类型
-- 用户确认已解决，或将结果转人工
+- 信息不足时可以补充描述，AI 会重新处理
+- 用户确认已解决后自动执行订单结果（退款超过 100 元转人工审核）
+- 用户不满意时转人工
 - 只有转人工后，才开放与平台客服的人工会话
 - 商家被邀请后，消费者可以看到商家客服消息
 
@@ -264,8 +266,11 @@ LLM_MODEL=deepseek-flash
 # langgraph（默认）或 legacy（旧顺序流水线）
 AGENT_ORCHESTRATOR=langgraph
 
-# 可选：开启后 LangGraph/OpenAI 调用会上报到 LangSmith
-LANGSMITH_TRACING=false
+# 用户确认满意后，退款金额超过该值转人工审核
+ORDER_UPDATE_AUTO_MAX_REFUND=100
+
+# LangSmith 观测；Key 为空时自动跳过，不产生外部请求
+LANGSMITH_TRACING=true
 LANGSMITH_API_KEY=
 LANGSMITH_PROJECT=orange-after-sale
 LANGSMITH_ENDPOINT=https://api.smith.langchain.com
@@ -276,6 +281,28 @@ LANGSMITH_ENDPOINT=https://api.smith.langchain.com
 - `.env` 已被 `.gitignore` 忽略，不会提交
 - 未配置 `LLM_API_KEY` 时，分类和回复自动使用规则/模板兜底，流程仍可运行
 - API Key 只保存在后端，不会进入浏览器
+- `LANGSMITH_API_KEY` 留空时，即使 `LANGSMITH_TRACING=true` 也不会产生外部请求；填入 Key 并重启后自动开始上报
+
+### LangSmith 观测（可选）
+
+1. 在 [LangSmith](https://smith.langchain.com/) 创建项目和 API Key
+2. 填入 `.env`：
+
+```env
+LANGSMITH_TRACING=true
+LANGSMITH_API_KEY=你的 Key
+LANGSMITH_PROJECT=orange-after-sale
+```
+
+3. 重启后端，提交一张售后工单
+4. 在 LangSmith 项目里找到 `after-sale-ticket-{ticket_id}`，可查看：
+   - 分类子图：分类、订单事实、商品信息、规则工具
+   - 知识检索子图：政策、话术、赔付、商品文档
+   - 回复、校验、落库节点
+   - OpenAI/DeepSeek 调用、token 用量和耗时
+   - `problem_type` / `ticket_type` / `policy_ref` 等 metadata
+
+测试环境默认禁用 tracing，不会产生外部请求。LangGraph 会自动上报节点轨迹，OpenAI 客户端通过 `wrap_openai` 接入。
 
 ### 2. 启动后端
 
@@ -348,7 +375,7 @@ npm run dev
 uv run pytest -q
 ```
 
-当前共 23 个测试，覆盖：
+当前共 31 个测试，覆盖：
 
 - 三端登录和角色隔离
 - 订单列表与平台搜索
@@ -364,7 +391,10 @@ uv run pytest -q
 - 知识库 `policy_ref` 覆盖完整性
 - LangGraph 分类 → 知识检索 → 回复 → 校验完整链路
 - 知识检索：政策、话术、赔付规则、商品文档
-- 无法签收/信息不足时正确转人工
+- 信息不足时进入待补充信息并可重新处理
+- 用户确认满意后自动执行订单结果
+- 退款超过 100 元或信息不足时正确转人工
+- 未发货退货自动走仅退款，不再直接转人工
 
 前端构建：
 
@@ -395,6 +425,7 @@ npm run build
 
 - `order_status`：`pending_payment` / `pending_shipment` / `shipped` / `received` / `completed` / `refunding` / `cancelled`
 - `payment_status`：`unpaid` / `paid` / `refunding` / `refunded` / `closed`
+- `ticket_status`：`ai_processing` / `awaiting_clarification` / `awaiting_feedback` / `waiting_human` / `human_processing` / `resolved` / `closed`
 - `after_sale_status`：`none` / `processing` / `completed` / `rejected`
 
 `database/schema.sql` 为完整 MySQL 表结构，后端启动时也会自动建表并为旧 SQLite 数据库补列。

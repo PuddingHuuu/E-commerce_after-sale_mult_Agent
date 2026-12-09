@@ -128,7 +128,8 @@ def decision_node(state: AfterSaleState) -> dict[str, Any]:
     action = normalize_action(classification.get("action"))
     decision = decide(classification.get("problem_type", "其他"), facts, action)
     need_human = decision.need_human or (
-        bool(classification.get("need_human")) and decision.ticket_type != "reject"
+        bool(classification.get("need_human"))
+        and decision.ticket_type not in {"reject", "clarify"}
     )
     classification.update(
         {

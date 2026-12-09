@@ -7,6 +7,7 @@ from app.core.constants import Role
 from app.db.session import get_db
 from app.schemas.common import Page
 from app.schemas.ticket import (
+    TicketClarifyRequest,
     TicketCreateRequest,
     TicketFeedbackRequest,
     TicketFeedbackResponse,
@@ -54,6 +55,24 @@ def get_ticket(
     db: Session = Depends(get_db),
 ) -> TicketOut:
     return ticket_service.get_buyer_ticket(db, auth.user.id, ticket_id)
+
+
+@router.post("/{ticket_id}/clarify", response_model=TicketOut, status_code=202)
+def clarify_ticket(
+    ticket_id: int,
+    payload: TicketClarifyRequest,
+    background_tasks: BackgroundTasks,
+    auth: AuthContext = Depends(buyer_only),
+    db: Session = Depends(get_db),
+) -> TicketOut:
+    ticket_out = ticket_service.clarify_ticket(
+        db,
+        auth.user.id,
+        ticket_id,
+        payload,
+    )
+    background_tasks.add_task(process_ticket, ticket_id)
+    return ticket_out
 
 
 @router.post("/{ticket_id}/feedback", response_model=TicketFeedbackResponse)

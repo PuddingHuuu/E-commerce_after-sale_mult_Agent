@@ -151,7 +151,7 @@ def test_ticket_agents_feedback_handoff_and_merchant_isolation(client, auth_head
     )
 
 
-def test_vague_ticket_auto_reject(client, auth_headers, recent_order_id):
+def test_vague_ticket_requests_clarification(client, auth_headers, recent_order_id):
     created = client.post(
         "/api/v1/buyer/tickets",
         headers=auth_headers["consumer"],
@@ -167,15 +167,16 @@ def test_vague_ticket_auto_reject(client, auth_headers, recent_order_id):
     )
     assert ticket.status_code == 200
     assert ticket.json()["conversation_id"] is None
-    assert ticket.json()["status"] == "resolved"
-    assert ticket.json()["resolution"] == "rejected"
+    assert ticket.json()["status"] == "awaiting_clarification"
+    assert ticket.json()["ticket_type"] == "clarify"
+    assert ticket.json()["resolution"] is None
 
     order = client.get(
         f"/api/v1/platform/orders/{recent_order_id}",
         headers=auth_headers["platform"],
     )
     assert order.status_code == 200
-    assert order.json()["after_sale_status"] == "rejected"
+    assert order.json()["after_sale_status"] == "processing"
 
 
 def test_single_platform_conversation_per_consumer(client, auth_headers, recent_order_id):

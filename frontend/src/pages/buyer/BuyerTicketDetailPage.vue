@@ -29,12 +29,15 @@ const router = useRouter()
 const ticket = ref<Ticket | null>(null)
 const loading = ref(true)
 const submittingFeedback = ref(false)
+const submittingClarify = ref(false)
+const clarifyMessage = ref('')
 const loadError = ref('')
 let timer: number | null = null
 
 const ticketId = computed(() => Number(route.params.id))
 
 const canFeedback = computed(() => ticket.value?.status === 'awaiting_feedback')
+const canClarify = computed(() => ticket.value?.status === 'awaiting_clarification')
 const hasConversation = computed(() => Boolean(ticket.value?.conversation_id))
 const isClosed = computed(() =>
   ['resolved', 'closed'].includes(ticket.value?.status || ''),
@@ -60,7 +63,7 @@ const progressSteps = computed(() => {
     {
       key: 'feedback',
       label: '结果确认',
-      active: status === 'awaiting_feedback',
+      active: ['awaiting_feedback', 'awaiting_clarification'].includes(status),
       done: ['waiting_human', 'human_processing', 'resolved', 'closed'].includes(status),
     },
   ]
@@ -84,6 +87,7 @@ const progressSteps = computed(() => {
 const statusTitle = computed(() => {
   const status = ticket.value?.status
   if (status === 'ai_processing') return 'AI 正在处理您的售后申请'
+  if (status === 'awaiting_clarification') return '还需要您补充一些信息'
   if (status === 'awaiting_feedback') return 'AI 已生成处理建议，请确认结果'
   if (status === 'waiting_human') return '已转人工，正在等待平台客服接入'
   if (status === 'human_processing') return '平台客服正在处理您的问题'
@@ -96,6 +100,9 @@ const statusDescription = computed(() => {
   const status = ticket.value?.status
   if (status === 'ai_processing') {
     return '系统正在依次执行分类、数据检索和回复生成，通常只需要几秒钟。'
+  }
+  if (status === 'awaiting_clarification') {
+    return 'AI 暂时无法判断具体处理方式，请补充商品问题、发生时间或期望的处理方式。'
   }
   if (status === 'awaiting_feedback') {
     return '如果 AI 的建议解决了您的问题，请点击已解决；如果仍有疑问，可以转人工继续沟通。'
@@ -166,6 +173,26 @@ async function confirmSatisfied(): Promise<void> {
     showError(error)
   } finally {
     submittingFeedback.value = false
+  }
+}
+
+async function submitClarification(): Promise<void> {
+  if (!ticket.value || submittingClarify.value) return
+  const message = clarifyMessage.value.trim()
+  if (!message) {
+    ElMessage.warning('请先补充信息')
+    return
+  }
+  submittingClarify.value = true
+  try {
+    ticket.value = await buyerApi.clarifyTicket(ticket.value.id, message)
+    clarifyMessage.value = ''
+    ElMessage.success('已提交补充信息，AI 正在重新处理')
+    setupPolling()
+  } catch (error) {
+    showError(error)
+  } finally {
+    submittingClarify.value = false
   }
 }
 
@@ -337,6 +364,39 @@ onBeforeUnmount(() => {
                   问题已解决
                 </el-button>
               </div>
+            </div>
+          </section>
+
+          <section v-if="canClarify" class="surface-card clarify-card">
+            <div class="section-heading">
+              <div>
+                <span class="section-icon"><el-icon><Warning /></el-icon></span>
+                <div>
+                  <p class="eyebrow">NEED MORE INFO</p>
+                  <h2>需要补充信息</h2>
+                </div>
+              </div>
+            </div>
+            <p class="clarify-hint">
+              AI 还需要一些信息才能继续处理，请补充商品问题、发生时间或期望的处理方式。
+            </p>
+            <el-input
+              v-model="clarifyMessage"
+              type="textarea"
+              :rows="3"
+              maxlength="1000"
+              show-word-limit
+              placeholder="例如：商品屏幕碎了，开不了机，希望换货"
+            />
+            <div class="clarify-actions">
+              <el-button
+                type="primary"
+                :loading="submittingClarify"
+                :disabled="!clarifyMessage.trim()"
+                @click="submitClarification"
+              >
+                提交补充信息
+              </el-button>
             </div>
           </section>
 
@@ -816,6 +876,21 @@ onBeforeUnmount(() => {
   color: #777078;
   background: #f7f4f1;
   font-size: 12px;
+}
+
+.clarify-hint {
+  margin: 4px 0 12px;
+  color: #6b7280;
+  line-height: 1.7;
+}
+
+.clarify-card :deep(.el-textarea) {
+  margin-bottom: 14px;
+}
+
+.clarify-actions {
+  display: flex;
+  justify-content: flex-end;
 }
 
 .feedback-actions {

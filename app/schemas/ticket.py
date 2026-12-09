@@ -103,8 +103,13 @@ class TicketResolveRequest(BaseModel):
     note: str | None = Field(default=None, max_length=500)
 
 
+class TicketClarifyRequest(BaseModel):
+    message: str = Field(min_length=1, max_length=1000)
+
+
 class TicketSummaryOut(BaseModel):
     ai_processing: int
+    awaiting_clarification: int = 0
     awaiting_feedback: int
     waiting_human: int
     human_processing: int

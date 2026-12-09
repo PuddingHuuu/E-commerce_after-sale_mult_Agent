@@ -12,7 +12,7 @@
     ]
   },
   "stats": {
-    "policy_refs": 29,
+    "policy_refs": 30,
     "script_ids": 31,
     "compensation_rules": 10,
     "products": 41
@@ -126,7 +126,8 @@
       "effective_date": "2026-12-01",
       "policy_refs": [
         "申请不合规",
-        "规则未覆盖"
+        "规则未覆盖",
+        "需补充信息"
       ]
     },
     {

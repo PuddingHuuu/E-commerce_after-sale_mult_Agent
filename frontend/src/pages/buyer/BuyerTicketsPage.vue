@@ -33,6 +33,7 @@ let timer: number | null = null
 
 const summary = computed(() => [
   { label: 'AI 处理中', value: result.value.counts?.ai_processing ?? 0, accent: 'blue' },
+  { label: '待补充信息', value: result.value.counts?.awaiting_clarification ?? 0, accent: 'orange' },
   { label: '待确认结果', value: result.value.counts?.awaiting_feedback ?? 0, accent: 'violet' },
   { label: '人工处理中', value: (result.value.counts?.waiting_human ?? 0) + (result.value.counts?.human_processing ?? 0), accent: 'green' },
   { label: '已完成', value: (result.value.counts?.resolved ?? 0) + (result.value.counts?.closed ?? 0), accent: 'gray' },

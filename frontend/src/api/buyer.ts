@@ -72,6 +72,14 @@ export const buyerApi = {
     })
   },
 
+  clarifyTicket(ticketId: number, message: string): Promise<Ticket> {
+    return apiRequest<Ticket>('consumer', {
+      method: 'POST',
+      url: `/buyer/tickets/${ticketId}/clarify`,
+      data: { message },
+    })
+  },
+
   getConversations(params: { keyword?: string; page?: number; page_size?: number } = {}): Promise<Page<ConversationSummary>> {
     return apiRequest<Page<ConversationSummary>>('consumer', {
       method: 'GET',
