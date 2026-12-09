@@ -103,7 +103,18 @@ export interface TicketOrder {
   order_status: string
   product_name: string
   product_spec: string | null
+  item_count: number
   amount: string | null
+}
+
+export interface TicketSelectedItem {
+  id: number
+  product_name: string
+  sku_spec: string | null
+  quantity: number
+  pay_amount: string
+  refund_quantity: number
+  refund_amount: string
 }
 
 export interface Ticket {
@@ -132,6 +143,19 @@ export interface Ticket {
     steps?: string[]
     problem_type?: string
     decision?: { ticket_type?: string; policy_ref?: string; reason?: string; freight_payer?: string }
+    classification?: {
+      confidence?: number
+      need_human?: boolean
+      review_required?: boolean
+      review_reason?: string | null
+    }
+    ticket_result?: {
+      need_human?: boolean
+      review_required?: boolean
+      review_reason?: string | null
+    }
+    review_required?: boolean
+    review_reason?: string | null
     emotion?: string
     reply_source?: string
     facts?: Record<string, unknown>
@@ -146,6 +170,7 @@ export interface Ticket {
   updated_at: string
   resolved_at: string | null
   order: TicketOrder | null
+  selected_order_items: TicketSelectedItem[]
   agent_runs: AgentRun[]
   customer_id?: number
   customer_name?: string

@@ -22,7 +22,11 @@ from app.agents.reply_writer import write_reply
 from app.core.constants import TicketStatus
 from app.db.session import SessionLocal
 from app.models import Order, Ticket, TicketAgentRun
-from app.order_ops import apply_after_sale_result
+from app.order_ops import (
+    apply_after_sale_result,
+    resolve_target_items,
+    ticket_selected_item_ids,
+)
 from app.services.conversation_service import transfer_ticket_to_human
 from app.services.ticket_type_decider import build_facts, decide
 
@@ -59,6 +63,7 @@ def _facts_payload(facts: Any) -> dict[str, Any]:
     return {
         "shipping_status": facts.shipping_status,
         "order_status": facts.order_status,
+        "payment_status": facts.payment_status,
         "days_since_sign": facts.days_since_sign,
         "in_warranty": facts.in_warranty,
         "category": facts.category,
@@ -105,6 +110,9 @@ def process_ticket(ticket_id: int) -> None:
             _handoff(db, ticket, "关联订单不存在")
             return
 
+        selected_ids = ticket_selected_item_ids(ticket)
+        scope_items = resolve_target_items(order, selected_ids)
+
         text = f"{ticket.description} {ticket.expected_resolution or ''}"
         emotion = detect_emotion(text)
 
@@ -128,6 +136,7 @@ def process_ticket(ticket_id: int) -> None:
         # ② 订单事实：确定性查询，不是模型
         facts = build_facts(
             order,
+            items=scope_items,
             human_damage=problem.get("human_damage"),
             damage_severity=problem.get("damage_severity"),
         )
@@ -189,7 +198,12 @@ def process_ticket(ticket_id: int) -> None:
             ticket.resolved_at = datetime.now()
             ticket.resolution = "rejected"
             try:
-                apply_after_sale_result(db, order, resolution="rejected")
+                apply_after_sale_result(
+                    db,
+                    order,
+                    resolution="rejected",
+                    order_item_ids=selected_ids or None,
+                )
             except Exception:
                 logger.exception("打回后回写订单失败 ticket=%s", ticket.id)
         else:

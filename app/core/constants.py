@@ -82,6 +82,7 @@ TICKET_TYPE_LABELS: dict[str, str] = {
     "logistics": "物流跟进",
     "urge_shipment": "催发货",
     "order_modify": "订单修改",
+    "cancel_order": "取消订单",
     "invoice": "开票",
     "reject": "不予受理",
     "clarify": "需澄清",
@@ -95,6 +96,7 @@ RESOLUTION_LABELS: dict[str, str] = {
     "exchanged": "已换货",
     "repaired": "已维修",
     "rejected": "已驳回",
+    "cancelled": "已取消",
     "closed": "已关闭",
 }
 
@@ -108,6 +110,7 @@ WORKFLOW_DEFAULT_RESOLUTION: dict[str, str] = {
     "logistics": "closed",
     "urge_shipment": "closed",
     "order_modify": "closed",
+    "cancel_order": "cancelled",
     "invoice": "closed",
     "other": "closed",
 }
@@ -122,6 +125,7 @@ WORKFLOW_STEPS: dict[str, list[str]] = {
     "logistics": ["联系承运商", "核实包裹状态", "补发或退款"],
     "urge_shipment": ["通知仓库加急", "回复预计发货时间", "跟踪是否发出"],
     "order_modify": ["拦截订单", "修改收货信息或规格", "确认修改结果"],
+    "cancel_order": ["核实未付款状态", "取消订单"],
     "invoice": ["收集开票信息", "开具发票", "发送给用户"],
     "reject": ["记录驳回原因"],
     "other": ["人工研判", "给出处理结论"],
@@ -143,6 +147,7 @@ WORKFLOW_STEP_KINDS: dict[str, list[str]] = {
     "logistics": ["external", "manual", "auto"],
     "urge_shipment": ["auto", "manual", "auto"],
     "order_modify": ["manual", "manual", "auto"],
+    "cancel_order": ["auto", "auto"],
     "invoice": ["manual", "auto", "external"],
     "reject": ["manual"],
     "other": ["manual", "manual"],

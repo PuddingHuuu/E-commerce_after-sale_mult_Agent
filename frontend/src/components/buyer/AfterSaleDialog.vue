@@ -12,6 +12,7 @@ import StatusTag from '@/components/common/StatusTag.vue'
 const props = defineProps<{
   modelValue: boolean
   initialOrderId?: number | null
+  initialOrderItemIds?: number[]
 }>()
 
 const emit = defineEmits<{
@@ -26,9 +27,11 @@ const visible = computed({
 
 const loadingOrders = ref(false)
 const submitting = ref(false)
+const hydrating = ref(false)
 const orders = ref<Order[]>([])
 const form = reactive({
   order_id: null as number | null,
+  order_item_ids: [] as number[],
   description: '',
   expected_resolution: '',
 })
@@ -36,22 +39,78 @@ const form = reactive({
 const eligibleOrders = computed(() =>
   orders.value.filter((order) => afterSaleEligibleStatuses.has(order.order_status)),
 )
-const selectedOrder = computed(() => orders.value.find((order) => order.id === form.order_id))
+const selectedOrder = computed(() => orders.value.find((order) => order.id === form.order_id) ?? null)
+const selectedOrderItems = computed(() => selectedOrder.value?.items ?? [])
+const selectableItems = computed(() =>
+  selectedOrderItems.value.filter((item) => !isRefunded(item)),
+)
+const allSelected = computed(
+  () =>
+    selectableItems.value.length > 0 &&
+    selectableItems.value.every((item) => form.order_item_ids.includes(item.id)),
+)
+const partiallySelected = computed(() => form.order_item_ids.length > 0 && !allSelected.value)
+
+function isRefunded(item: { refund_quantity: number; quantity: number }): boolean {
+  return item.refund_quantity >= item.quantity
+}
+
+function orderOptionLabel(order: Order): string {
+  return `${order.order_no} · ${order.items.length} 件商品`
+}
+
+function orderProductSummary(order: Order): string {
+  return order.items.map((item) => item.product_name).join('、') || '订单商品'
+}
+
+function initialItemIdsFor(order: Order | null): number[] {
+  if (!order) return []
+  const selectable = order.items.filter((item) => !isRefunded(item))
+  if (!selectable.length) return []
+  if (props.initialOrderId === order.id && props.initialOrderItemIds?.length) {
+    const wanted = new Set(props.initialOrderItemIds)
+    const matched = selectable
+      .filter((item) => wanted.has(item.id))
+      .map((item) => item.id)
+    if (matched.length) return matched
+  }
+  return selectable.map((item) => item.id)
+}
+
+function applyOrderItemSelection(order: Order | null): void {
+  form.order_item_ids = initialItemIdsFor(order)
+}
+
+function toggleAll(value: boolean | string | number): void {
+  form.order_item_ids = Boolean(value) ? selectableItems.value.map((item) => item.id) : []
+}
 
 async function loadOrders(): Promise<void> {
   loadingOrders.value = true
+  hydrating.value = true
   try {
     const page = await buyerApi.getOrders({ tab: 'all', page: 1, page_size: 50 })
-    orders.value = page.items
+    let loaded = page.items
+    if (props.initialOrderId && !loaded.some((order) => order.id === props.initialOrderId)) {
+      try {
+        const order = await buyerApi.getOrder(props.initialOrderId)
+        loaded = [order, ...loaded]
+      } catch {
+        // 订单不存在或无权访问时忽略，退回列表第一单
+      }
+    }
+    orders.value = loaded
     if (props.initialOrderId && eligibleOrders.value.some((order) => order.id === props.initialOrderId)) {
       form.order_id = props.initialOrderId
-    } else if (!form.order_id) {
+    } else if (!form.order_id || !eligibleOrders.value.some((order) => order.id === form.order_id)) {
       form.order_id = eligibleOrders.value[0]?.id ?? null
     }
+    applyOrderItemSelection(selectedOrder.value)
   } catch (error) {
     showError(error)
   } finally {
     loadingOrders.value = false
+    hydrating.value = false
   }
 }
 
@@ -62,13 +121,26 @@ watch(
     form.description = ''
     form.expected_resolution = ''
     form.order_id = props.initialOrderId ?? null
+    form.order_item_ids = []
     void loadOrders()
+  },
+)
+
+watch(
+  () => form.order_id,
+  (value, previous) => {
+    if (hydrating.value || value === previous) return
+    applyOrderItemSelection(selectedOrder.value)
   },
 )
 
 async function submit(): Promise<void> {
   if (!form.order_id) {
     ElMessage.warning('请选择关联订单')
+    return
+  }
+  if (!form.order_item_ids.length) {
+    ElMessage.warning('请至少选择一个需要售后的商品')
     return
   }
   if (form.description.trim().length < 10) {
@@ -79,6 +151,7 @@ async function submit(): Promise<void> {
   try {
     const ticket = await buyerApi.createTicket({
       order_id: form.order_id,
+      order_item_ids: form.order_item_ids,
       description: form.description.trim(),
       expected_resolution: form.expected_resolution.trim() || null,
     })
@@ -133,13 +206,14 @@ async function submit(): Promise<void> {
             v-for="order in eligibleOrders"
             :key="order.id"
             :value="order.id"
-            :label="`${order.order_no} · ${order.items[0]?.product_name || '订单商品'}`"
+            :label="orderOptionLabel(order)"
           >
             <div class="order-option">
               <span class="order-option__icon"><el-icon><Box /></el-icon></span>
               <span class="order-option__copy">
-                <strong>{{ order.items[0]?.product_name || '订单商品' }}</strong>
-                <small>{{ order.order_no }} · {{ formatAmount(order.payable_amount) }}</small>
+                <strong>{{ order.order_no }}</strong>
+                <small class="order-option__products">{{ orderProductSummary(order) }}</small>
+                <small>{{ order.items.length }} 件商品 · {{ formatAmount(order.payable_amount) }}</small>
               </span>
               <StatusTag kind="order" :value="order.order_status" />
             </div>
@@ -148,6 +222,39 @@ async function submit(): Promise<void> {
         <p v-if="!loadingOrders && eligibleOrders.length === 0" class="warning">
           当前没有可申请售后的订单。
         </p>
+      </el-form-item>
+
+      <el-form-item label="涉及商品" required>
+        <div class="item-picker">
+          <div class="item-picker__head">
+            <el-checkbox
+              :model-value="allSelected"
+              :indeterminate="partiallySelected"
+              :disabled="selectableItems.length === 0"
+              @change="toggleAll"
+            >
+              全选
+            </el-checkbox>
+            <span>仅可选择当前订单中的商品</span>
+          </div>
+          <el-checkbox-group v-model="form.order_item_ids" class="item-picker__list">
+            <el-checkbox
+              v-for="item in selectedOrderItems"
+              :key="item.id"
+              :value="item.id"
+              :disabled="isRefunded(item)"
+              class="item-picker__row"
+            >
+              <span class="item-picker__name">{{ item.product_name }}</span>
+              <span class="item-picker__spec">{{ item.sku_spec || '默认规格' }}</span>
+              <span class="item-picker__amount">×{{ item.quantity }} · {{ formatAmount(item.pay_amount) }}</span>
+              <span v-if="isRefunded(item)" class="item-picker__refunded">已退款</span>
+            </el-checkbox>
+          </el-checkbox-group>
+          <p v-if="!selectedOrder" class="warning">请先选择关联订单。</p>
+          <p v-else-if="selectedOrderItems.length === 0" class="warning">当前订单暂无商品。</p>
+          <p v-else-if="selectableItems.length === 0" class="warning">当前订单商品均已退款。</p>
+        </div>
       </el-form-item>
 
       <el-form-item label="问题描述" required>
@@ -171,7 +278,8 @@ async function submit(): Promise<void> {
     </el-form>
 
     <p v-if="selectedOrder" class="selected-note">
-      当前选择：{{ selectedOrder.order_no }} · {{ formatAmount(selectedOrder.payable_amount) }}
+      当前选择：{{ selectedOrder.order_no }} · 已选 {{ form.order_item_ids.length }} 件商品 ·
+      {{ formatAmount(selectedOrder.payable_amount) }}
     </p>
 
     <template #footer>
@@ -361,6 +469,85 @@ async function submit(): Promise<void> {
   margin-top: 5px;
   color: #c2861a;
   font-size: 12px;
+}
+
+.item-picker {
+  width: 100%;
+  padding: 8px 12px;
+  border: 1px solid #ececf1;
+  border-radius: 9px;
+  background: #fbfbfc;
+}
+
+.item-picker__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 6px;
+  border-bottom: 1px dashed #ececf1;
+}
+
+.item-picker__head > span {
+  color: #a4a4ac;
+  font-size: 11px;
+}
+
+.item-picker__list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 220px;
+  padding-top: 4px;
+  overflow-y: auto;
+}
+
+.item-picker__row {
+  display: flex;
+  align-items: flex-start;
+  width: 100%;
+  height: auto;
+  margin-right: 0;
+  padding: 6px 0;
+}
+
+.item-picker__row :deep(.el-checkbox__input) {
+  margin-top: 1px;
+}
+
+.item-picker__row :deep(.el-checkbox__label) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  width: 100%;
+  min-width: 0;
+}
+
+.item-picker__name {
+  color: #505058;
+  font-size: 12px;
+  font-weight: 550;
+}
+
+.item-picker__spec {
+  color: #a4a4ac;
+  font-size: 11px;
+}
+
+.item-picker__amount {
+  margin-left: auto;
+  color: #8a8a93;
+  font-size: 11px;
+}
+
+.item-picker__refunded {
+  color: #b07d62;
+  font-size: 11px;
+}
+
+:global(.after-sale-order-popper .order-option__products) {
+  color: #8b8b94;
 }
 
 .selected-note {

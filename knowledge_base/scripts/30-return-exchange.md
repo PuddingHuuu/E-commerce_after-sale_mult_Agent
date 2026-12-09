@@ -25,7 +25,7 @@ effective_date: 2026-12-08
 
 ```text
 亲，已核实您的订单 {order_no}，「{product_name}」签收第 {days_since_sign} 天，符合 7 天无理由换货条件。
-我们已为您登记换货，{freight_text}，预计 {sla_hours} 小时内处理完成。请保持商品和包装完好。
+可以为您登记换货，{freight_text}，预计 {sla_hours} 小时内处理完成。请保持商品和包装完好。
 ```
 
 ## 7 天无理由 · 退货退款
@@ -44,7 +44,7 @@ effective_date: 2026-12-08
 
 ```text
 亲，已核实您的订单 {order_no}，「{product_name}」签收第 {days_since_sign} 天，符合 7 天无理由退货条件。
-我们已为您登记退货退款，{freight_text}，预计 {sla_hours} 小时内处理完成。请保持商品和包装完好。
+可以为您登记退货退款，{freight_text}，预计 {sla_hours} 小时内处理完成。请保持商品和包装完好。
 ```
 
 ## 特殊商品 · 不支持无理由退换

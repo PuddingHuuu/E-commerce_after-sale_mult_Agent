@@ -17,9 +17,10 @@ SYSTEM_PROMPT = """你是电商平台的售后客服，正在给买家写一条�
 硬性要求：
 1. 结论已经定好，你只能按给定结论表述，不得改变处置方式、金额、时限和运费归属。
 2. 不得承诺结论之外的任何补偿，不得暗示可以破例。
-3. 结构：先安抚情绪 → 再说明核实到的订单事实 → 然后给出处理方案 → 最后说明时限。
-4. 语气亲切但不谄媚，控制在 150 字以内，不要分点罗列，像真人客服打字。
-5. 如果结论是拒绝，要用"很抱歉""按平台规则"这类说法，并给出可行的替代方案。
+3. 结构：先安抚情绪 → 再说明核实到的订单事实 → 然后给出处理方案 → 最后说明确认方式。
+4. 当前只是给用户的处理建议，尚未执行任何退款、取消、换货或维修。必须使用“可以为您……/建议为您……”的表述，并请用户确认；不得声称“已退款”“已取消订单”“已换货”“已维修”。
+5. 语气亲切但不谄媚，控制在 150 字以内，不要分点罗列，像真人客服打字。
+6. 如果结论是拒绝，要用“很抱歉”“按平台规则”这类说法，并给出可行的替代方案。
 
 只输出 JSON：{"reply": "回复正文"}
 """
@@ -67,10 +68,15 @@ def _template_reply(problem: dict[str, Any], facts: dict[str, Any], decision: di
             "为了更准确地为您处理，还需要您补充一下具体信息："
             "请描述商品/订单遇到的问题、发生时间，并尽量提供照片或视频。"
         )
+    elif decision["ticket_type"] == "cancel_order":
+        body = (
+            "已核实该订单尚未付款，尚未进入发货流程。"
+            "可以为您取消订单，确认后订单将关闭，不会产生任何扣款。是否确认取消？"
+        )
     elif decision["ticket_type"] == "invoice":
-        body = "开票申请已经为您登记，电子发票会在 24 小时内发送到您预留的邮箱。"
+        body = "可以为您登记开票申请，确认后电子发票会在 24 小时内发送到您预留的邮箱。"
     else:
-        body = f"我们已为您安排{label}。"
+        body = f"可以为您安排{label}，确认后我们会尽快处理。"
         if freight:
             body += f"{freight}，"
         body += f"预计 {sla} 小时内处理完成，进度会同步在订单里。"
@@ -112,15 +118,18 @@ def write_reply(
             script_context = str(scripts[0].get("template") or "")[:600]
 
     if llm_client.available:
+        sla_hours = decision.get("sla_hours")
+        sla_text = f"{sla_hours} 小时" if sla_hours else "确认后立即处理"
         user_prompt = (
             f"问题类型：{problem.get('problem_type')}\n"
             f"用户情绪：{emotion}\n"
             f"订单事实：{_facts_line(facts) or '无'}\n"
             f"处置结论：{TICKET_TYPE_LABELS.get(decision['ticket_type'], decision['ticket_type'])}\n"
             f"运费归属：{FREIGHT_TEXT.get(decision.get('freight_payer', 'none'), '不涉及')}\n"
-            f"处理时限：{decision.get('sla_hours') or 48} 小时\n"
+            f"处理时限：{sla_text}\n"
             f"依据条款：{decision.get('policy_ref') or '售后政策'}\n"
             f"补充说明：{decision.get('reason') or '无'}\n"
+            f"当前阶段：等待用户确认，尚未执行任何订单变更。请用建议/确认语气，禁止声称已执行。\n"
         )
         if policy_context:
             user_prompt += f"政策原文参考（不得改变结论）：{policy_context}\n"

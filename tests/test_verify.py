@@ -1,0 +1,35 @@
+from app.agents.graph.verify import verify_node
+
+
+def test_verify_rejects_premature_execution_claim():
+    state = {
+        "classification": {"problem_type": "订单履约", "need_human": False},
+        "decision": {"ticket_type": "cancel_order", "policy_ref": "未付款取消", "need_human": False},
+        "knowledge": {"citations": {"policy_ref": "未付款取消"}},
+        "ticket_result": {
+            "reply": "已为您取消订单，订单将关闭。",
+            "resolution": "cancelled",
+            "citations": {"policy_ref": "未付款取消"},
+        },
+        "retry_count": 0,
+    }
+    result = verify_node(state)
+    assert result["verify"]["passed"] is False
+    assert any("方案确认阶段" in error for error in result["verify"]["errors"])
+    assert result["verify"]["retry_allowed"] is True
+
+
+def test_verify_allows_proposal_claim():
+    state = {
+        "classification": {"problem_type": "订单履约", "need_human": False},
+        "decision": {"ticket_type": "cancel_order", "policy_ref": "未付款取消", "need_human": False},
+        "knowledge": {"citations": {"policy_ref": "未付款取消"}},
+        "ticket_result": {
+            "reply": "可以为您取消订单，确认后订单将关闭，不会产生扣款。是否确认取消？",
+            "resolution": "cancelled",
+            "citations": {"policy_ref": "未付款取消"},
+        },
+        "retry_count": 0,
+    }
+    result = verify_node(state)
+    assert result["verify"]["passed"] is True

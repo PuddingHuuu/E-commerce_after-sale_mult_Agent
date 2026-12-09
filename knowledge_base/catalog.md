@@ -34,9 +34,11 @@
 | 订单修改 | `policies/50-order-fulfillment.md` | order_modify |
 | 未发货退款 | `policies/50-order-fulfillment.md` | refund_only |
 | 履约诉求不明确 | `policies/50-order-fulfillment.md` | 转人工 |
+| 未付款取消 | `policies/50-order-fulfillment.md` | cancel_order |
 | 发票规则 | `policies/60-invoice.md` | invoice |
 | 申请不合规 | `policies/90-fallbacks.md` | reject |
 | 规则未覆盖 | `policies/90-fallbacks.md` | 转人工 |
+| 订单状态不允许 | `policies/90-fallbacks.md` | reject |
 | 需补充信息 | `policies/90-fallbacks.md` | clarify |
 
 流程步骤与 SLA 见 `policies/70-workflow-sla.md`，不单独占用 `policy_ref`。
@@ -69,6 +71,8 @@
 | SCR-FUL-URGE-001 | 催发货 | `scripts/50-order-fulfillment.md` |
 | SCR-FUL-MODIFY-001 | 订单修改 | `scripts/50-order-fulfillment.md` |
 | SCR-FUL-CANCEL-001 | 未发货退款 | `scripts/50-order-fulfillment.md` |
+| SCR-FUL-CANCEL-UNPAID-001 | 未付款取消 | `scripts/50-order-fulfillment.md` |
+| SCR-FUL-CLARIFY-UNPAID-001 | 未付款待确认 | `scripts/50-order-fulfillment.md` |
 | SCR-FUL-HUMAN-001 | 已发货/诉求不明转人工 | `scripts/50-order-fulfillment.md` |
 | SCR-INV-SUCCESS-001 | 开票受理 | `scripts/60-invoice.md` |
 | SCR-INV-REJECT-001 | 发票违规驳回 | `scripts/60-invoice.md` |

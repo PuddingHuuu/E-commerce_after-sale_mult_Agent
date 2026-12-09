@@ -8,10 +8,11 @@ from typing import Any
 
 from app.agents.graph.state import GRAPH_VERSION, AfterSaleState
 from app.agents.graph.tracing import add_run_metadata, current_run_id
+from app.core.config import settings
 from app.core.constants import TicketStatus
 from app.db.session import SessionLocal
 from app.models import Order, Ticket, TicketAgentRun
-from app.order_ops import apply_after_sale_result
+from app.order_ops import apply_after_sale_result, ticket_selected_item_ids
 from app.services.conversation_service import transfer_ticket_to_human
 
 logger = logging.getLogger(__name__)
@@ -105,6 +106,13 @@ def persist_node(state: AfterSaleState) -> dict[str, Any]:
         clarifications = list(old_data.get("clarifications") or [])
         original_description = old_data.get("original_description")
         clarify_exhausted = ticket_type == "clarify" and len(clarifications) >= 2
+        confidence = classification.get("confidence")
+        review_required = bool(
+            isinstance(confidence, (int, float))
+            and confidence < settings.ai_confidence_threshold
+            and not decision.get("need_human")
+        )
+        review_reason = classification.get("reason") if review_required else None
 
         add_run_metadata(
             {
@@ -112,6 +120,8 @@ def persist_node(state: AfterSaleState) -> dict[str, Any]:
                 "ticket_no": ticket.ticket_no,
                 "order_id": ticket.order_id,
                 "problem_type": classification.get("problem_type"),
+                "order_phase": state.get("order_phase"),
+                "gate_verdict": (state.get("gate") or {}).get("verdict"),
                 "ticket_type": ticket_type,
                 "policy_ref": decision.get("policy_ref") or classification.get("policy_ref"),
                 "need_human": bool(
@@ -163,6 +173,11 @@ def persist_node(state: AfterSaleState) -> dict[str, Any]:
             ],
             "decision": decision,
             "knowledge": _knowledge_summary(knowledge),
+            "order_phase": state.get("order_phase"),
+            "gate": state.get("gate"),
+            "allowed_ticket_types": state.get("allowed_ticket_types"),
+            "review_required": review_required,
+            "review_reason": review_reason,
             "ticket_result": ticket_result,
             "verify": verify,
             "errors": state.get("errors") or [],
@@ -178,7 +193,12 @@ def persist_node(state: AfterSaleState) -> dict[str, Any]:
             ticket.resolved_at = datetime.now()
             if order is not None:
                 try:
-                    apply_after_sale_result(db, order, resolution="rejected")
+                    apply_after_sale_result(
+                        db,
+                        order,
+                        resolution="rejected",
+                        order_item_ids=ticket_selected_item_ids(ticket) or None,
+                    )
                 except Exception:
                     logger.exception("打回后回写订单失败 ticket=%s", ticket.id)
         elif ticket_type == "clarify" and not clarify_exhausted:
@@ -188,8 +208,7 @@ def persist_node(state: AfterSaleState) -> dict[str, Any]:
                 order.after_sale_status = "processing"
         else:
             need_human = bool(
-                classification.get("need_human")
-                or decision.get("need_human")
+                decision.get("need_human")
                 or (verify and not verify.get("passed"))
                 or state.get("errors")
                 or clarify_exhausted

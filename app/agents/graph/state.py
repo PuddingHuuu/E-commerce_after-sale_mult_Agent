@@ -10,6 +10,7 @@ class AfterSaleState(TypedDict, total=False):
     ticket_id: int
     ticket_no: str
     order_id: int
+    order_item_ids: list[int]
     customer_id: int
     description: str
     expected_resolution: str | None
@@ -21,6 +22,11 @@ class AfterSaleState(TypedDict, total=False):
     facts_payload: dict[str, Any]
     products: list[dict[str, Any]]
     decision: dict[str, Any] | None
+
+    # 订单阶段与状态门禁
+    order_phase: str
+    gate: dict[str, Any]
+    allowed_ticket_types: list[str]
 
     # 知识检索
     knowledge: dict[str, Any] | None

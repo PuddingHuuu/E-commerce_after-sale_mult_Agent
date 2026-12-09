@@ -60,6 +60,7 @@ def process_ticket(ticket_id: int) -> None:
             "ticket_id": ticket.id,
             "ticket_no": ticket.ticket_no,
             "order_id": ticket.order_id,
+            "order_item_ids": [item.id for item in ticket.selected_items],
             "customer_id": ticket.customer_id,
             "description": ticket.description,
             "expected_resolution": ticket.expected_resolution,

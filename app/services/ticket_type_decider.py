@@ -22,7 +22,8 @@ from typing import Any, Literal
 
 TicketType = Literal[
     "refund_only", "return_refund", "exchange", "repair",
-    "logistics", "urge_shipment", "order_modify", "invoice", "reject", "clarify", "other",
+    "logistics", "urge_shipment", "order_modify", "cancel_order",
+    "invoice", "reject", "clarify", "other",
 ]
 
 FreightPayer = Literal["merchant", "buyer", "insurance", "none"]
@@ -70,6 +71,7 @@ class OrderFacts:
 
     shipping_status: str = "unshipped"       # unshipped / shipped / delivered
     order_status: str = ""
+    payment_status: str = "paid"             # unpaid / paid / refunding / refunded / closed
     received_at: datetime | None = None      # 签收时间
     shipped_at: datetime | None = None       # 发货时间
     updated_at: datetime | None = None       # 订单最后更新时间（物流停滞的近似依据）
@@ -184,6 +186,25 @@ def decide(
     # 信息不足时先追问，而不是直接转人工或打回
     if user_wants == "澄清":
         return Decision("clarify", "none", 0, False, "需补充信息", "需要用户补充问题细节或凭证")
+
+    # 未付款订单优先按“取消/修改”处理，不进入退款或售后实物流程
+    if facts.payment_status == "unpaid" or facts.order_status == "pending_payment":
+        if user_wants in ("取消", "退"):
+            return Decision(
+                "cancel_order", "none", 0, False,
+                "未付款取消", "订单尚未付款，取消后不会产生退款",
+            )
+        if user_wants == "改" or (
+            problem_type == "订单履约" and user_wants == "换"
+        ):
+            return Decision(
+                "order_modify", "none", 12, True,
+                "订单修改", "未付款订单修改收货信息或规格需要人工确认",
+            )
+        return Decision(
+            "clarify", "none", 0, False,
+            "需补充信息", "订单尚未付款，需要确认是取消订单还是先完成支付",
+        )
 
     days = facts.days_since_sign
     special = facts.category in SPECIAL_CATEGORIES
@@ -313,6 +334,7 @@ def decide(
 def build_facts(
     order: Any,
     *,
+    items: list[Any] | None = None,
     human_damage: bool | None = None,
     damage_severity: str | None = None,
     product_intact: bool | None = None,
@@ -321,11 +343,15 @@ def build_facts(
     warranty_months: int | None = None,
     now: datetime | None = None,
 ) -> OrderFacts:
-    """从 ORM 的 Order 对象构建事实。上游抽取出来的信号通过关键字参数传入。"""
-    items = getattr(order, "items", None) or []
+    """从 ORM 的 Order 对象构建事实。上游抽取出来的信号通过关键字参数传入。
+
+    items 用于售后按订单项收敛：传入时只使用这些订单项，缺省为整单。
+    """
+    items = items if items is not None else (getattr(order, "items", None) or [])
     return OrderFacts(
         shipping_status=getattr(order, "shipping_status", "unshipped"),
         order_status=getattr(order, "order_status", ""),
+        payment_status=getattr(order, "payment_status", "paid"),
         received_at=getattr(order, "received_at", None),
         shipped_at=getattr(order, "shipped_at", None),
         updated_at=getattr(order, "updated_at", None),
@@ -388,6 +414,7 @@ def build_facts_from_snapshot(
     return OrderFacts(
         shipping_status=snapshot.get("shipping_status", "unshipped"),
         order_status=snapshot.get("order_status", ""),
+        payment_status=snapshot.get("payment_status", "paid"),
         received_at=_parse_dt(snapshot.get("received_at")),
         shipped_at=_parse_dt(snapshot.get("shipped_at")),
         updated_at=_parse_dt(snapshot.get("updated_at") or snapshot.get("created_at")),

@@ -12,8 +12,8 @@
     ]
   },
   "stats": {
-    "policy_refs": 30,
-    "script_ids": 31,
+    "policy_refs": 32,
+    "script_ids": 33,
     "compensation_rules": 10,
     "products": 41
   },
@@ -97,7 +97,8 @@
         "催发货",
         "订单修改",
         "未发货退款",
-        "履约诉求不明确"
+        "履约诉求不明确",
+        "未付款取消"
       ]
     },
     {
@@ -127,7 +128,8 @@
       "policy_refs": [
         "申请不合规",
         "规则未覆盖",
-        "需补充信息"
+        "需补充信息",
+        "订单状态不允许"
       ]
     },
     {
@@ -225,7 +227,9 @@
         "SCR-FUL-URGE-001",
         "SCR-FUL-MODIFY-001",
         "SCR-FUL-CANCEL-001",
-        "SCR-FUL-HUMAN-001"
+        "SCR-FUL-HUMAN-001",
+        "SCR-FUL-CANCEL-UNPAID-001",
+        "SCR-FUL-CLARIFY-UNPAID-001"
       ],
       "scenes": [
         "订单履约 / urge_shipment / 建议阶段",

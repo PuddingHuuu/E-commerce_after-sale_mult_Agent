@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { Box, Location, Tickets } from '@element-plus/icons-vue'
-import type { Order } from '@/types/api'
+import type { Order, OrderItem } from '@/types/api'
 import { afterSaleEligibleStatuses, orderSourceLabels, paymentMethodLabels } from '@/utils/labels'
 import { formatAmount, formatDateTime } from '@/utils/format'
 import StatusTag from '@/components/common/StatusTag.vue'
@@ -11,7 +11,7 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
-  afterSale: [order: Order]
+  afterSale: [order: Order, orderItemId?: number]
 }>()
 
 const canApplyAfterSale = computed(() => afterSaleEligibleStatuses.has(props.order.order_status))
@@ -24,6 +24,11 @@ const paymentLabel = computed(() =>
 function applyAfterSale(): void {
   if (!canApplyAfterSale.value) return
   emit('afterSale', props.order)
+}
+
+function applyItemAfterSale(item: OrderItem): void {
+  if (!canApplyAfterSale.value || item.refund_quantity >= item.quantity) return
+  emit('afterSale', props.order, item.id)
 }
 </script>
 
@@ -57,6 +62,16 @@ function applyAfterSale(): void {
           <span>× {{ item.quantity }}</span>
           <strong>{{ formatAmount(item.pay_amount) }}</strong>
         </div>
+        <el-button
+          class="order-product__action"
+          link
+          size="small"
+          :disabled="!canApplyAfterSale || item.refund_quantity >= item.quantity"
+          :title="item.refund_quantity >= item.quantity ? '该商品已退款' : '仅针对该商品发起售后'"
+          @click.stop="applyItemAfterSale(item)"
+        >
+          {{ item.refund_quantity >= item.quantity ? '已退款' : '申请售后' }}
+        </el-button>
       </div>
     </div>
 
@@ -259,6 +274,18 @@ function applyAfterSale(): void {
   font-family: 'DIN Alternate', 'Bahnschrift', sans-serif;
   font-size: 13px;
   font-weight: 500;
+}
+
+.order-product__action {
+  flex: 0 0 auto;
+  height: 26px;
+  padding: 0 6px;
+  color: #99664f;
+  font-size: 12px;
+}
+
+.order-product__action.is-disabled {
+  color: #b9b9c1;
 }
 
 .order-card__meta {

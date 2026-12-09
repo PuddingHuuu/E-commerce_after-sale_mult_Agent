@@ -66,6 +66,7 @@ export const resolutionLabels: Record<string, string> = {
   exchanged: '已换货',
   repaired: '已维修',
   rejected: '已驳回',
+  cancelled: '已取消',
   closed: '已关闭',
 }
 
@@ -92,6 +93,7 @@ export const ticketTypeLabels: Record<string, string> = {
   logistics: '物流跟进',
   urge_shipment: '催发货',
   order_modify: '订单修改',
+  cancel_order: '取消订单',
   invoice: '开票',
   reject: '不予受理',
   clarify: '需澄清',
@@ -165,6 +167,7 @@ export const agentStatusLabels: Record<string, string> = {
 }
 
 export const afterSaleEligibleStatuses = new Set([
+  'pending_payment',
   'pending_shipment',
   'shipped',
   'received',

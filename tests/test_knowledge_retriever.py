@@ -4,8 +4,8 @@ from app.knowledge.retriever import get_retriever
 
 def test_knowledge_index_counts():
     data = load_knowledge()
-    assert len({doc.policy_ref for doc in data.policies}) == 30
-    assert len(data.scripts) == 31
+    assert len({doc.policy_ref for doc in data.policies}) == 31
+    assert len(data.scripts) == 33
     assert len(data.compensation) == 10
     assert len(data.product_docs) == 41
 

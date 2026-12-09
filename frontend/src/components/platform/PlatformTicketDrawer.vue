@@ -214,7 +214,17 @@ function runSummary(runId: number): string {
 
       <div class="drawer-scroll">
         <section class="detail-card classify-card">
-          <h3>分类结果</h3>
+          <h3>
+            分类结果
+            <el-tag
+              v-if="ticket.ai_result_json?.review_required || ticket.ai_result_json?.classification?.review_required"
+              type="warning"
+              size="small"
+              effect="plain"
+            >
+              低置信度
+            </el-tag>
+          </h3>
           <div class="classify-grid">
             <div class="classify-item">
               <span>问题类型</span>
@@ -363,6 +373,7 @@ function runSummary(runId: number): string {
               <el-option label="已换货" value="exchanged" />
               <el-option label="已维修" value="repaired" />
               <el-option label="已驳回" value="rejected" />
+              <el-option label="已取消" value="cancelled" />
               <el-option label="已关闭" value="closed" />
             </el-select>
             <el-input-number

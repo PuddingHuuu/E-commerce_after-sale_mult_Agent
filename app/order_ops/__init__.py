@@ -17,6 +17,12 @@ from app.order_ops.query import (
     get_order_snapshot,
     get_order_snapshot_by_no,
 )
+from app.order_ops.selection import (
+    is_full_item_selection,
+    resolve_target_items,
+    scope_pay_amount,
+    ticket_selected_item_ids,
+)
 from app.order_ops.repository import (
     create_order,
     delete_order,
@@ -24,6 +30,13 @@ from app.order_ops.repository import (
     get_order_or_404,
     list_orders,
     update_order,
+)
+from app.order_ops.state import (
+    OrderPhase,
+    evaluate_state_gate,
+    phase_from_snapshot,
+    validate_ticket_resolution,
+    validate_transition,
 )
 
 __all__ = [
@@ -34,6 +47,10 @@ __all__ = [
     "get_after_sale_history",
     "get_order_snapshot",
     "get_order_snapshot_by_no",
+    "is_full_item_selection",
+    "resolve_target_items",
+    "scope_pay_amount",
+    "ticket_selected_item_ids",
     "list_orders",
     "update_order",
     "apply_after_sale_result",
@@ -41,4 +58,9 @@ __all__ = [
     "mark_after_sale_completed",
     "apply_confirmed_order_update",
     "extract_order_update_plan",
+    "OrderPhase",
+    "evaluate_state_gate",
+    "phase_from_snapshot",
+    "validate_ticket_resolution",
+    "validate_transition",
 ]

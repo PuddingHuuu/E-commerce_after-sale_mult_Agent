@@ -70,6 +70,10 @@ class Ticket(Base):
     resolved_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
     order: Mapped["Order"] = relationship()  # noqa: F821
+    selected_items: Mapped[list["OrderItem"]] = relationship(  # noqa: F821
+        secondary="ticket_order_items",
+        lazy="selectin",
+    )
     customer: Mapped["User"] = relationship(foreign_keys=[customer_id])  # noqa: F821
     assignee: Mapped["User | None"] = relationship(foreign_keys=[assignee_id])  # noqa: F821
     conversation: Mapped["Conversation | None"] = relationship(  # noqa: F821
@@ -107,3 +111,22 @@ class TicketAgentRun(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.now)
 
     ticket: Mapped[Ticket] = relationship(back_populates="agent_runs")
+
+
+class TicketOrderItem(Base):
+    """售后单与订单项的关联（一张工单可针对同一订单的一个或多个商品）。"""
+
+    __tablename__ = "ticket_order_items"
+
+    ticket_id: Mapped[int] = mapped_column(
+        BigInt,
+        ForeignKey("tickets.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    order_item_id: Mapped[int] = mapped_column(
+        UnsignedBigInt,
+        ForeignKey("order_items.id", ondelete="CASCADE"),
+        primary_key=True,
+        index=True,
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.now)

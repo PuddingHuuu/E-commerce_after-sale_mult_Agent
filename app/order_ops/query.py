@@ -13,6 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import Order, Ticket
+from app.order_ops.selection import resolve_target_items, scope_pay_amount
 
 
 def _iso(value: datetime | None) -> str | None:
@@ -25,6 +26,7 @@ def _money(value: Decimal | float | None) -> str:
 
 def _item_snapshot(item: Any) -> dict[str, Any]:
     return {
+        "id": item.id,
         "product_id": item.product_id,
         "sku_id": item.sku_id,
         "product_name": item.product_name,
@@ -49,8 +51,15 @@ def _ticket_summary(ticket: Ticket) -> dict[str, Any]:
     }
 
 
-def get_order_snapshot(db: Session, order_id: int) -> dict[str, Any] | None:
-    """按订单 ID 返回 AI 可用的订单事实快照。"""
+def get_order_snapshot(
+    db: Session,
+    order_id: int,
+    order_item_ids: list[int] | None = None,
+) -> dict[str, Any] | None:
+    """按订单 ID 返回 AI 可用的订单事实快照。
+
+    order_item_ids 非空时只返回所选订单项，未指定时返回整单（兼容旧工单）。
+    """
     order = db.get(Order, order_id)
     if order is None:
         return None
@@ -60,6 +69,7 @@ def get_order_snapshot(db: Session, order_id: int) -> dict[str, Any] | None:
         .where(Ticket.order_id == order.id)
         .order_by(Ticket.created_at.desc())
     ).all()
+    scope_items = resolve_target_items(order, order_item_ids)
 
     return {
         "order_id": order.id,
@@ -86,14 +96,20 @@ def get_order_snapshot(db: Session, order_id: int) -> dict[str, Any] | None:
         "received_at": _iso(order.received_at),
         "completed_at": _iso(order.completed_at),
         "cancelled_at": _iso(order.cancelled_at),
-        "items": [_item_snapshot(item) for item in order.items],
+        "items": [_item_snapshot(item) for item in scope_items],
+        "selected_item_ids": [item.id for item in scope_items],
+        "scope_pay_amount": _money(scope_pay_amount(scope_items)),
         "after_sale_tickets": [_ticket_summary(ticket) for ticket in tickets],
     }
 
 
-def get_order_snapshot_by_no(db: Session, order_no: str) -> dict[str, Any] | None:
+def get_order_snapshot_by_no(
+    db: Session,
+    order_no: str,
+    order_item_ids: list[int] | None = None,
+) -> dict[str, Any] | None:
     order = db.scalar(select(Order).where(Order.order_no == order_no))
-    return get_order_snapshot(db, order.id) if order else None
+    return get_order_snapshot(db, order.id, order_item_ids) if order else None
 
 
 def get_after_sale_history(db: Session, order_id: int) -> list[dict[str, Any]]:

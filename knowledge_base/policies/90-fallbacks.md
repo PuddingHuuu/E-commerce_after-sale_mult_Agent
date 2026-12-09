@@ -52,9 +52,30 @@ source: 平台售后规则（课程示例）
 - 由人工接手处理
 - 不因为置信度低而自动打回
 
-## 需补充信息
+## 订单状态不允许
 
-- policy_ref: 需补充信息
+- policy_ref: 订单状态不允许
+- problem_types: 全部
+- ticket_types: reject
+- freight_payer: none
+- sla_hours: 0
+- need_human: false
+
+**适用条件**
+
+当前订单状态与用户诉求矛盾，例如：
+
+- 未付款订单要求退款
+- 未发货/未签收订单要求质量问题售后
+- 已签收订单要求直接取消
+- 已完成订单要求无理由退换
+- 退款处理中重复申请售后
+
+**处理结论**
+
+- 直接驳回，不进入人工
+- 回复说明当前订单状态不支持该诉求
+- 订单不产生任何变更
 - problem_types: 全部
 - ticket_types: clarify
 - freight_payer: none

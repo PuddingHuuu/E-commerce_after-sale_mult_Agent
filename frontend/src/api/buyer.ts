@@ -18,6 +18,7 @@ export interface BuyerOrderQuery {
 
 export interface CreateTicketPayload {
   order_id: number
+  order_item_ids?: number[]
   description: string
   expected_resolution?: string | null
 }

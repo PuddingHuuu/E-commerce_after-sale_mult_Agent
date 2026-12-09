@@ -15,6 +15,7 @@ from langgraph.graph import END, START, StateGraph
 from app.agents.classification.signals import detect_emotion, detect_wants
 from app.agents.graph.state import AfterSaleState
 from app.agents.problem_classifier import classify_problem
+from app.core.config import settings
 from app.core.taxonomy import TAXONOMY_VERSION, normalize_action, normalize_problem_type
 from app.db.session import SessionLocal
 from app.order_ops.query import get_order_snapshot
@@ -30,6 +31,7 @@ def _facts_payload(facts: Any) -> dict[str, Any]:
     return {
         "shipping_status": facts.shipping_status,
         "order_status": facts.order_status,
+        "payment_status": facts.payment_status,
         "days_since_sign": facts.days_since_sign,
         "in_warranty": facts.in_warranty,
         "category": facts.category,
@@ -73,7 +75,11 @@ def order_node(state: AfterSaleState) -> dict[str, Any]:
         }
     db = SessionLocal()
     try:
-        snapshot = get_order_snapshot(db, int(order_id))
+        snapshot = get_order_snapshot(
+            db,
+            int(order_id),
+            order_item_ids=state.get("order_item_ids"),
+        )
     finally:
         db.close()
     if snapshot is None:
@@ -127,10 +133,11 @@ def decision_node(state: AfterSaleState) -> dict[str, Any]:
     )
     action = normalize_action(classification.get("action"))
     decision = decide(classification.get("problem_type", "其他"), facts, action)
-    need_human = decision.need_human or (
-        bool(classification.get("need_human"))
-        and decision.ticket_type not in {"reject", "clarify"}
-    )
+    if decision.ticket_type in {"reject", "clarify", "cancel_order"}:
+        # 打回/澄清/未付款取消是确定性安全动作，不因分类歧义强制转人工
+        need_human = decision.need_human
+    else:
+        need_human = decision.need_human or bool(classification.get("need_human"))
     classification.update(
         {
             "ticket_type": decision.ticket_type,
@@ -151,6 +158,13 @@ def finalize_node(state: AfterSaleState) -> dict[str, Any]:
     classification.setdefault("ticket_type", "other")
     classification.setdefault("policy_ref", "规则未覆盖")
     classification.setdefault("need_human", True)
+    confidence = classification.get("confidence")
+    review_required = bool(
+        isinstance(confidence, (int, float))
+        and confidence < settings.ai_confidence_threshold
+    )
+    classification["review_required"] = review_required
+    classification["review_reason"] = classification.get("reason") if review_required else None
     classification["taxonomy_version"] = TAXONOMY_VERSION
     classification["source"] = "llm+rules"
     return {"classification": classification}

@@ -10,6 +10,7 @@ from app.schemas.order import OrderSummaryOut
 
 class TicketCreateRequest(BaseModel):
     order_id: int
+    order_item_ids: list[int] | None = None
     description: str = Field(min_length=10, max_length=2000)
     expected_resolution: str | None = Field(default=None, max_length=500)
 
@@ -46,7 +47,18 @@ class TicketOrderOut(BaseModel):
     order_status: str
     product_name: str
     product_spec: str | None = None
+    item_count: int = 0
     amount: str | None = None
+
+
+class TicketSelectedItemOut(ORMModel):
+    id: int
+    product_name: str
+    sku_spec: str | None = None
+    quantity: int
+    pay_amount: Decimal
+    refund_quantity: int = 0
+    refund_amount: Decimal = Decimal("0.00")
 
 
 class TicketOut(BaseModel):
@@ -78,6 +90,7 @@ class TicketOut(BaseModel):
     updated_at: datetime
     resolved_at: datetime | None = None
     order: TicketOrderOut | None = None
+    selected_order_items: list[TicketSelectedItemOut] = []
     agent_runs: list[AgentRunOut] = []
 
 

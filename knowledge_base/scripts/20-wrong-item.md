@@ -25,7 +25,7 @@ effective_date: 2026-12-08
 
 ```text
 亲，非常抱歉，核实到您的订单 {order_no} 确实发错了商品（订单为「{product_name} / {sku_spec}」）。
-我们已为您安排补发正确商品，{freight_text}，预计 {sla_hours} 小时内发出，请您留意物流信息。
+可以为您安排补发正确商品，{freight_text}，预计 {sla_hours} 小时内发出，请您留意物流信息。
 ```
 
 ## 发错货 · 退货退款
@@ -44,7 +44,7 @@ effective_date: 2026-12-08
 
 ```text
 亲，非常抱歉，核实到订单 {order_no} 的商品「{product_name}」发错了。
-我们已为您登记退货退款，{freight_text}，预计 {sla_hours} 小时内处理完成。给您带来不便，实在抱歉。
+可以为您登记退货退款，{freight_text}，预计 {sla_hours} 小时内处理完成。给您带来不便，实在抱歉。
 ```
 
 ## 发错货 · 未签收核实

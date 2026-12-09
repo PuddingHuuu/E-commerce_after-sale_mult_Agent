@@ -13,8 +13,15 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.constants import RESOLUTION_LABELS
+from app.core.taxonomy import TICKET_TYPE_RESOLUTION
 from app.models import Order, Ticket
 from app.order_ops.after_sale import apply_after_sale_result
+from app.order_ops.selection import (
+    is_full_item_selection,
+    resolve_target_items,
+    scope_pay_amount,
+    ticket_selected_item_ids,
+)
 
 MONEY = Decimal("0.01")
 
@@ -61,9 +68,35 @@ def apply_confirmed_order_update(
         _save_result(ticket, result)
         return result
 
+    plan_action = plan.get("action")
+    if plan_action and ticket.ticket_type and plan_action != ticket.ticket_type:
+        result = {
+            "applied": False,
+            "needs_human": True,
+            "reason": f"计划动作 {plan_action} 与工单类型 {ticket.ticket_type} 不一致",
+        }
+        _save_result(ticket, result)
+        return result
+
+    expected_resolution = TICKET_TYPE_RESOLUTION.get(ticket.ticket_type or "")
+    if expected_resolution is not None and resolution != expected_resolution:
+        result = {
+            "applied": False,
+            "needs_human": True,
+            "reason": f"工单类型 {ticket.ticket_type} 与处理结果 {resolution} 不一致",
+        }
+        _save_result(ticket, result)
+        return result
+
+    selected_ids = ticket_selected_item_ids(ticket)
     refund_amount = plan.get("refund_amount")
     if resolution == "refunded":
-        target = _money(refund_amount) if refund_amount is not None else _money(order.paid_amount)
+        if refund_amount is not None:
+            target = _money(refund_amount)
+        elif is_full_item_selection(order, selected_ids):
+            target = _money(order.paid_amount)
+        else:
+            target = _money(scope_pay_amount(resolve_target_items(order, selected_ids)))
         limit = _money(auto_max_refund if auto_max_refund is not None else settings.order_update_auto_max_refund)
         if target > limit:
             result = {
@@ -92,6 +125,7 @@ def apply_confirmed_order_update(
         order,
         resolution=resolution,
         refund_amount=refund_amount,
+        order_item_ids=selected_ids or None,
     )
     result = {
         "applied": True,

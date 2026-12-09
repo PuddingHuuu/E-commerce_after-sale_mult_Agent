@@ -25,7 +25,7 @@ effective_date: 2026-12-08
 
 ```text
 亲，让您久等了。已核实订单 {order_no} 由{logistics_company}承运（运单号 {tracking_no}），物流已停滞 {stale_days} 天。
-我们已联系承运商催件，预计 {sla_hours} 小时内给您核实结果。
+可以为您联系承运商催件，预计 {sla_hours} 小时内给您核实结果。
 ```
 
 ## 物流异常 · 丢件退款
@@ -43,7 +43,7 @@ effective_date: 2026-12-08
 **模板**
 
 ```text
-亲，非常抱歉。已核实订单 {order_no} 的「{product_name}」确认丢件，我们已为您登记全额退款（{refund_amount} 元），预计 {sla_hours} 小时内处理完成。
+亲，非常抱歉。已核实订单 {order_no} 的「{product_name}」确认丢件，可以为您登记全额退款（{refund_amount} 元），预计 {sla_hours} 小时内处理完成。
 ```
 
 ## 物流持续跟进

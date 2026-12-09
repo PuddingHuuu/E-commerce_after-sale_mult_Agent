@@ -29,6 +29,7 @@ const result = ref<Page<Order>>({
 
 const dialogVisible = ref(false)
 const initialOrderId = ref<number | null>(null)
+const initialOrderItemIds = ref<number[]>([])
 
 const tabs = computed(() =>
   buyerOrderTabs.map((tab) => ({
@@ -71,8 +72,9 @@ function changePage(nextPage: number): void {
   void loadOrders()
 }
 
-function openAfterSale(order?: Order): void {
+function openAfterSale(order?: Order, orderItemId?: number): void {
   initialOrderId.value = order?.id ?? null
+  initialOrderItemIds.value = orderItemId ? [orderItemId] : []
   dialogVisible.value = true
 }
 
@@ -157,6 +159,7 @@ onMounted(loadOrders)
     <AfterSaleDialog
       v-model="dialogVisible"
       :initial-order-id="initialOrderId"
+      :initial-order-item-ids="initialOrderItemIds"
       @created="handleCreated"
     />
   </div>

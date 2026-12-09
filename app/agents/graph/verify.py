@@ -16,6 +16,24 @@ FORBIDDEN_PHRASES = (
     "私下转账",
 )
 
+# AI 阶段只是方案确认，禁止声称已经执行订单变更
+PREMATURE_EXECUTION_PHRASES = (
+    "已退款",
+    "已为您退款",
+    "已取消订单",
+    "已为您取消",
+    "已登记取消",
+    "已换货",
+    "已为您换货",
+    "已安排换货",
+    "已维修",
+    "已为您维修",
+    "已为您安排",
+    "已为您登记",
+    "已通知仓库",
+    "已联系承运商",
+)
+
 
 def verify_node(state: AfterSaleState) -> dict[str, Any]:
     errors: list[str] = []
@@ -45,6 +63,12 @@ def verify_node(state: AfterSaleState) -> dict[str, Any]:
         if phrase in lowered_reply:
             errors.append(f"回复包含禁用承诺：{phrase}")
 
+    if decision.get("ticket_type") != "reject":
+        for phrase in PREMATURE_EXECUTION_PHRASES:
+            if phrase in reply:
+                errors.append(f"回复声称已执行，但当前仍处于方案确认阶段：{phrase}")
+                break
+
     retry_allowed = bool(errors) and int(state.get("retry_count") or 0) < 1
     return {
         "verify": {
@@ -66,4 +90,10 @@ def route_after_verify(state: AfterSaleState) -> str:
     return "retry_reply"
 
 
-__all__ = ["verify_node", "retry_node", "route_after_verify", "FORBIDDEN_PHRASES"]
+__all__ = [
+    "verify_node",
+    "retry_node",
+    "route_after_verify",
+    "FORBIDDEN_PHRASES",
+    "PREMATURE_EXECUTION_PHRASES",
+]

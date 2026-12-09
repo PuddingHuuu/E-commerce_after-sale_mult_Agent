@@ -18,7 +18,13 @@ from app.schemas.conversation import (
 )
 from app.schemas.order import OrderAdminOut, OrderOut, OrderItemOut
 from app.core.constants import workflow_step_kinds, workflow_steps
-from app.schemas.ticket import AgentRunOut, TicketAdminOut, TicketOrderOut, TicketOut
+from app.schemas.ticket import (
+    AgentRunOut,
+    TicketAdminOut,
+    TicketOrderOut,
+    TicketOut,
+    TicketSelectedItemOut,
+)
 
 
 def order_product_text(order: Order) -> tuple[str, str | None]:
@@ -26,6 +32,17 @@ def order_product_text(order: Order) -> tuple[str, str | None]:
         return "商品订单", None
     first = order.items[0]
     return first.product_name, first.sku_spec
+
+
+def order_product_summary(order: Order) -> tuple[str, str | None, int]:
+    """订单级商品摘要：多商品时用「首个商品 等N件商品」避免只显示第一个商品。"""
+    items = order.items or []
+    if not items:
+        return "商品订单", None, 0
+    if len(items) == 1:
+        first = items[0]
+        return first.product_name, first.sku_spec, 1
+    return f"{items[0].product_name} 等{len(items)}件商品", None, len(items)
 
 
 def serialize_order(order: Order) -> OrderOut:
@@ -87,13 +104,14 @@ def serialize_admin_order(db: Session, order: Order) -> OrderAdminOut:
 def _ticket_order(order: Order | None) -> TicketOrderOut | None:
     if order is None:
         return None
-    name, spec = order_product_text(order)
+    name, spec, item_count = order_product_summary(order)
     return TicketOrderOut(
         id=order.id,
         order_no=order.order_no,
         order_status=order.order_status,
         product_name=name,
         product_spec=spec,
+        item_count=item_count,
         amount=f"{Decimal(order.payable_amount):.2f}",
     )
 
@@ -129,6 +147,9 @@ def serialize_ticket(ticket: Ticket, order: Order | None = None) -> TicketOut:
         updated_at=ticket.updated_at,
         resolved_at=ticket.resolved_at,
         order=_ticket_order(target_order),
+        selected_order_items=[
+            TicketSelectedItemOut.model_validate(item) for item in ticket.selected_items
+        ],
         agent_runs=[AgentRunOut.model_validate(run) for run in ticket.agent_runs],
     )
 

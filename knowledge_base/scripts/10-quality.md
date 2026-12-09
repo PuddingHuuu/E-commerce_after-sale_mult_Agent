@@ -25,7 +25,7 @@ effective_date: 2026-12-08
 
 ```text
 亲，已核实您的订单 {order_no}，商品是「{product_name}」，签收第 {days_since_sign} 天。
-该情况属于质量问题，符合换货条件，我们已为您安排换货，{freight_text}，预计 {sla_hours} 小时内处理完成。
+该情况属于质量问题，符合换货条件，可以为您安排换货，{freight_text}，预计 {sla_hours} 小时内处理完成。
 ```
 
 ## 质量问题 · 退货退款
@@ -44,7 +44,7 @@ effective_date: 2026-12-08
 
 ```text
 亲，已核实您的订单 {order_no}，商品是「{product_name}」，签收第 {days_since_sign} 天。
-该情况属于质量问题，符合退货退款条件，我们已为您登记，{freight_text}，预计 {sla_hours} 小时内处理完成。
+该情况属于质量问题，符合退货退款条件，可以为您登记，{freight_text}，预计 {sla_hours} 小时内处理完成。
 ```
 
 ## 质量问题 · 保修维修

@@ -38,6 +38,14 @@ const ticketId = computed(() => Number(route.params.id))
 
 const canFeedback = computed(() => ticket.value?.status === 'awaiting_feedback')
 const canClarify = computed(() => ticket.value?.status === 'awaiting_clarification')
+const aiReviewRequired = computed(() => {
+  const data = ticket.value?.ai_result_json
+  return Boolean(
+    data?.review_required ||
+      data?.classification?.review_required ||
+      data?.ticket_result?.review_required,
+  )
+})
 const hasConversation = computed(() => Boolean(ticket.value?.conversation_id))
 const isClosed = computed(() =>
   ['resolved', 'closed'].includes(ticket.value?.status || ''),
@@ -342,6 +350,11 @@ onBeforeUnmount(() => {
               </ol>
             </div>
 
+            <div v-if="canFeedback && aiReviewRequired" class="confidence-warning">
+              <el-icon><Warning /></el-icon>
+              <span>AI 对问题分类的把握较低，请确认下方方案是否符合您的诉求。</span>
+            </div>
+
             <div v-if="canFeedback" class="feedback-actions">
               <div>
                 <strong>AI 的建议是否解决了您的问题？</strong>
@@ -470,7 +483,26 @@ onBeforeUnmount(() => {
               <el-icon><Box /></el-icon>
             </div>
             <p class="order-no">{{ ticket.order?.order_no }}</p>
-            <div class="order-product-block">
+            <template v-if="ticket.selected_order_items?.length">
+              <div
+                v-for="item in ticket.selected_order_items"
+                :key="item.id"
+                class="order-product-block"
+              >
+                <span class="order-product-icon"><el-icon><Box /></el-icon></span>
+                <div>
+                  <strong>{{ item.product_name }}</strong>
+                  <span>
+                    {{ item.sku_spec || '默认规格' }} · ×{{ item.quantity }} ·
+                    {{ formatAmount(item.pay_amount) }}
+                  </span>
+                  <span v-if="item.refund_quantity >= item.quantity" class="selected-item-refunded">
+                    已退款
+                  </span>
+                </div>
+              </div>
+            </template>
+            <div v-else class="order-product-block">
               <span class="order-product-icon"><el-icon><Box /></el-icon></span>
               <div>
                 <strong>{{ ticket.order?.product_name || '订单商品' }}</strong>
@@ -893,6 +925,20 @@ onBeforeUnmount(() => {
   justify-content: flex-end;
 }
 
+.confidence-warning {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 14px;
+  padding: 10px 12px;
+  border: 1px solid #f0d7a8;
+  border-radius: 9px;
+  color: #8a5a16;
+  background: #fff9ed;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
 .feedback-actions {
   display: flex;
   align-items: center;
@@ -1108,6 +1154,11 @@ onBeforeUnmount(() => {
 .order-product-block span {
   color: #a4a4ac;
   font-size: 12px;
+}
+
+.order-product-block .selected-item-refunded {
+  color: #b07d62;
+  font-size: 11px;
 }
 
 .order-side-meta {

@@ -10,6 +10,7 @@ from typing import Any
 
 from app.agents.graph.state import AfterSaleState
 from app.agents.reply_writer import write_reply
+from app.core.config import settings
 from app.core.taxonomy import TICKET_TYPE_RESOLUTION, Resolution
 
 
@@ -21,6 +22,7 @@ def _build_update_plan(
         Resolution.REFUNDED.value,
         Resolution.EXCHANGED.value,
         Resolution.REPAIRED.value,
+        Resolution.CANCELLED.value,
     }:
         return None
     return {
@@ -48,10 +50,22 @@ def reply_node(state: AfterSaleState) -> dict[str, Any]:
 
     result = write_reply(classification, facts, decision, emotion, knowledge)
     resolution = TICKET_TYPE_RESOLUTION.get(decision.get("ticket_type"))
+    confidence = classification.get("confidence")
+    review_required = bool(
+        classification.get("review_required")
+        or (
+            isinstance(confidence, (int, float))
+            and confidence < settings.ai_confidence_threshold
+        )
+    )
     ticket_result = {
         "reply": result["reply"],
         "resolution": resolution,
-        "need_human": bool(classification.get("need_human") or decision.get("need_human")),
+        # 分类不确定不再直接转人工；先让用户确认方案
+        "need_human": bool(decision.get("need_human")),
+        "review_required": review_required,
+        "review_reason": classification.get("reason") if review_required else None,
+        "classifier_confidence": confidence,
         "reason": decision.get("reason") or "",
         "citations": knowledge.get("citations") or {},
         "order_update_plan": _build_update_plan(decision, resolution),

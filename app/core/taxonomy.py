@@ -48,6 +48,7 @@ class TicketType(StrEnum):
     LOGISTICS = "logistics"
     URGE_SHIPMENT = "urge_shipment"
     ORDER_MODIFY = "order_modify"
+    CANCEL_ORDER = "cancel_order"
     INVOICE = "invoice"
     REJECT = "reject"
     CLARIFY = "clarify"
@@ -59,6 +60,7 @@ class Resolution(StrEnum):
     EXCHANGED = "exchanged"
     REPAIRED = "repaired"
     REJECTED = "rejected"
+    CANCELLED = "cancelled"
     CLOSED = "closed"
 
 
@@ -73,6 +75,7 @@ TICKET_TYPE_RESOLUTION: dict[str, str | None] = {
     TicketType.URGE_SHIPMENT.value: Resolution.CLOSED.value,
     TicketType.ORDER_MODIFY.value: Resolution.CLOSED.value,
     TicketType.INVOICE.value: Resolution.CLOSED.value,
+    TicketType.CANCEL_ORDER.value: Resolution.CANCELLED.value,
     TicketType.CLARIFY.value: None,
     TicketType.OTHER.value: Resolution.CLOSED.value,
 }
@@ -83,6 +86,7 @@ AUTO_APPLY_TICKET_TYPES = {
     TicketType.RETURN_REFUND.value,
     TicketType.EXCHANGE.value,
     TicketType.REPAIR.value,
+    TicketType.CANCEL_ORDER.value,
 }
 
 PROBLEM_TYPE_VALUES = {item.value for item in ProblemType}

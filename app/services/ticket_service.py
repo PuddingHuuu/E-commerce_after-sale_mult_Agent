@@ -18,6 +18,7 @@ from app.order_ops import (
     apply_confirmed_order_update,
     default_resolution_for_ticket_type,
     mark_after_sale_completed,
+    ticket_selected_item_ids,
 )
 from app.schemas.common import Page
 from app.schemas.ticket import (
@@ -33,6 +34,7 @@ from app.services.serializers import serialize_admin_ticket, serialize_ticket
 logger = logging.getLogger(__name__)
 
 BUYER_ELIGIBLE_ORDER_STATUSES = (
+    "pending_payment",
     "pending_shipment",
     "shipped",
     "received",
@@ -53,6 +55,23 @@ def create_ticket(db: Session, customer_id: int, payload: TicketCreateRequest) -
     if order.order_status not in BUYER_ELIGIBLE_ORDER_STATUSES:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="当前订单状态不可申请售后")
 
+    requested_items = list(dict.fromkeys(payload.order_item_ids or []))
+    items_by_id = {item.id: item for item in order.items}
+    if requested_items:
+        if any(item_id not in items_by_id for item_id in requested_items):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="所选商品不属于该订单",
+            )
+        if any(
+            items_by_id[item_id].refund_quantity >= items_by_id[item_id].quantity
+            for item_id in requested_items
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="所选商品已退款",
+            )
+
     ticket = Ticket(
         ticket_no=f"TMP-{uuid4().hex[:12]}",
         customer_id=customer_id,
@@ -66,6 +85,8 @@ def create_ticket(db: Session, customer_id: int, payload: TicketCreateRequest) -
     db.add(ticket)
     db.flush()
     ticket.ticket_no = _new_ticket_no(ticket, db)
+    if requested_items:
+        ticket.selected_items = [items_by_id[item_id] for item_id in requested_items]
     order.after_sale_status = "processing"
     db.commit()
     db.refresh(ticket)
@@ -311,7 +332,12 @@ def update_platform_ticket(
     else:
         ticket.resolution = ticket.resolution or "closed"
     if ticket.order is not None:
-        apply_after_sale_result(db, ticket.order, resolution=ticket.resolution)
+        apply_after_sale_result(
+            db,
+            ticket.order,
+            resolution=ticket.resolution,
+            order_item_ids=ticket_selected_item_ids(ticket) or None,
+        )
     db.commit()
     db.refresh(ticket)
     return serialize_admin_ticket(db, ticket)
@@ -340,6 +366,7 @@ def resolve_ticket(db: Session, ticket_id: int, payload, operator: User) -> Tick
             order,
             resolution=payload.resolution,
             refund_amount=payload.refund_amount,
+            order_item_ids=ticket_selected_item_ids(ticket) or None,
         )
 
     db.commit()
@@ -388,7 +415,12 @@ def advance_workflow(db: Session, ticket_id: int, note: str | None, operator: Us
         ticket.resolution = ticket.resolution or default_resolution_for_ticket_type(ticket.ticket_type)
         order = db.get(Order, ticket.order_id)
         if order is not None and ticket.resolution:
-            apply_after_sale_result(db, order, resolution=ticket.resolution)
+            apply_after_sale_result(
+                db,
+                order,
+                resolution=ticket.resolution,
+                order_item_ids=ticket_selected_item_ids(ticket) or None,
+            )
 
     db.commit()
     db.refresh(ticket)

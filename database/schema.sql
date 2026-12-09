@@ -252,6 +252,17 @@ CREATE TABLE IF NOT EXISTS tickets (
   UNIQUE KEY `ix_tickets_ticket_no` (`ticket_no`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
+-- ticket_order_items
+CREATE TABLE IF NOT EXISTS ticket_order_items (
+	ticket_id BIGINT NOT NULL,
+	order_item_id BIGINT UNSIGNED NOT NULL,
+	created_at DATETIME NOT NULL,
+	PRIMARY KEY (ticket_id, order_item_id),
+	FOREIGN KEY(ticket_id) REFERENCES tickets (id) ON DELETE CASCADE,
+	FOREIGN KEY(order_item_id) REFERENCES order_items (id) ON DELETE CASCADE,
+  KEY `ix_ticket_order_items_order_item_id` (`order_item_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
 -- ticket_agent_runs
 CREATE TABLE IF NOT EXISTS ticket_agent_runs (
 	id BIGINT NOT NULL AUTO_INCREMENT, 
