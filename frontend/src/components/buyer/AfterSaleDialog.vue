@@ -40,6 +40,11 @@ const eligibleOrders = computed(() =>
   orders.value.filter((order) => afterSaleEligibleStatuses.has(order.order_status)),
 )
 const selectedOrder = computed(() => orders.value.find((order) => order.id === form.order_id) ?? null)
+const orderLocked = computed(() => props.initialOrderId != null)
+const currentOrderEligible = computed(() =>
+  selectedOrder.value ? afterSaleEligibleStatuses.has(selectedOrder.value.order_status) : false,
+)
+const canSubmit = computed(() => Boolean(selectedOrder.value && currentOrderEligible.value))
 const selectedOrderItems = computed(() => selectedOrder.value?.items ?? [])
 const selectableItems = computed(() =>
   selectedOrderItems.value.filter((item) => !isRefunded(item)),
@@ -100,7 +105,10 @@ async function loadOrders(): Promise<void> {
       }
     }
     orders.value = loaded
-    if (props.initialOrderId && eligibleOrders.value.some((order) => order.id === props.initialOrderId)) {
+    if (orderLocked.value) {
+      // 从订单/订单项进入时，关联订单固定为当前订单，不可切换。
+      form.order_id = props.initialOrderId ?? null
+    } else if (props.initialOrderId && eligibleOrders.value.some((order) => order.id === props.initialOrderId)) {
       form.order_id = props.initialOrderId
     } else if (!form.order_id || !eligibleOrders.value.some((order) => order.id === form.order_id)) {
       form.order_id = eligibleOrders.value[0]?.id ?? null
@@ -137,6 +145,14 @@ watch(
 async function submit(): Promise<void> {
   if (!form.order_id) {
     ElMessage.warning('请选择关联订单')
+    return
+  }
+  if (!selectedOrder.value) {
+    ElMessage.warning('未找到关联订单')
+    return
+  }
+  if (!currentOrderEligible.value) {
+    ElMessage.warning('当前订单状态暂不支持申请售后')
     return
   }
   if (!form.order_item_ids.length) {
@@ -194,7 +210,21 @@ async function submit(): Promise<void> {
 
     <el-form label-position="top" class="after-sale-form">
       <el-form-item label="关联订单" required>
+        <div v-if="orderLocked" class="locked-order">
+          <span class="order-option__icon"><el-icon><Box /></el-icon></span>
+          <span class="order-option__copy">
+            <strong>{{ selectedOrder?.order_no || `订单 #${form.order_id ?? '—'}` }}</strong>
+            <small class="order-option__products">
+              {{ selectedOrder ? orderProductSummary(selectedOrder) : '正在加载订单信息…' }}
+            </small>
+            <small v-if="selectedOrder">
+              {{ selectedOrder.items.length }} 件商品 · {{ formatAmount(selectedOrder.payable_amount) }}
+            </small>
+          </span>
+          <StatusTag v-if="selectedOrder" kind="order" :value="selectedOrder.order_status" />
+        </div>
         <el-select
+          v-else
           v-model="form.order_id"
           class="full-width"
           popper-class="after-sale-order-popper"
@@ -219,9 +249,16 @@ async function submit(): Promise<void> {
             </div>
           </el-option>
         </el-select>
-        <p v-if="!loadingOrders && eligibleOrders.length === 0" class="warning">
+        <p v-if="orderLocked && !selectedOrder && !loadingOrders" class="warning">
+          未找到当前订单信息，请返回订单页重试。
+        </p>
+        <p v-else-if="orderLocked && selectedOrder && !currentOrderEligible" class="warning">
+          当前订单状态暂不支持申请售后。
+        </p>
+        <p v-else-if="!orderLocked && !loadingOrders && eligibleOrders.length === 0" class="warning">
           当前没有可申请售后的订单。
         </p>
+        <p v-if="orderLocked" class="locked-order__hint">从订单进入时，关联订单固定为当前订单，不可更换。</p>
       </el-form-item>
 
       <el-form-item label="涉及商品" required>
@@ -287,7 +324,7 @@ async function submit(): Promise<void> {
       <el-button
         type="primary"
         :loading="submitting"
-        :disabled="eligibleOrders.length === 0"
+        :disabled="!canSubmit"
         :icon="Plus"
         @click="submit"
       >
@@ -469,6 +506,27 @@ async function submit(): Promise<void> {
   margin-top: 5px;
   color: #c2861a;
   font-size: 12px;
+}
+
+.locked-order {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 8px 12px;
+  border: 1px solid #ececf1;
+  border-radius: 8px;
+  background: #fbfbfc;
+}
+
+.locked-order .order-option__products {
+  color: #7c7c86;
+}
+
+.locked-order__hint {
+  margin-top: 5px;
+  color: #a4a4ac;
+  font-size: 11px;
 }
 
 .item-picker {
