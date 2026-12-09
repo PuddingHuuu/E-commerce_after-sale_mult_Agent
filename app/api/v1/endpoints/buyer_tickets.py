@@ -57,6 +57,19 @@ def get_ticket(
     return ticket_service.get_buyer_ticket(db, auth.user.id, ticket_id)
 
 
+@router.post("/{ticket_id}/cancel", response_model=TicketOut)
+def cancel_ticket(
+    ticket_id: int,
+    auth: AuthContext = Depends(buyer_only),
+    db: Session = Depends(get_db),
+) -> TicketOut:
+    return ticket_service.cancel_ticket(
+        db,
+        ticket_id,
+        customer_id=auth.user.id,
+    )
+
+
 @router.post("/{ticket_id}/clarify", response_model=TicketOut, status_code=202)
 def clarify_ticket(
     ticket_id: int,

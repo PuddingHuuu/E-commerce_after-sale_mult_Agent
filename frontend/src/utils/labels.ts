@@ -46,6 +46,7 @@ export const ticketStatusMeta: Record<string, Meta> = {
   human_processing: { label: '人工处理中', tone: 'green' },
   resolved: { label: '已解决', tone: 'green' },
   closed: { label: '已关闭', tone: 'gray' },
+  cancelled: { label: '已取消', tone: 'gray' },
 }
 
 export const conversationStatusMeta: Record<string, Meta> = {

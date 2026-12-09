@@ -128,6 +128,7 @@ class TicketSummaryOut(BaseModel):
     human_processing: int
     resolved: int
     closed: int
+    cancelled: int = 0
 
 
 TicketFeedbackResponse.model_rebuild()

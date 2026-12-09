@@ -178,6 +178,84 @@ def test_clarify_flow_reruns_graph(client, auth_headers, recent_order_id):
     assert len(payload["ai_result_json"]["clarifications"]) == 1
 
 
+def test_buyer_can_cancel_unfinished_ticket(client, auth_headers, recent_order_id):
+    ticket_id = _create_ticket(
+        client,
+        auth_headers,
+        recent_order_id,
+        "商品屏幕碎了，开不了机，完全不能用，希望换货。",
+        "换货",
+    )
+    cancelled = client.post(
+        f"/api/v1/buyer/tickets/{ticket_id}/cancel",
+        headers=auth_headers["consumer"],
+    )
+    assert cancelled.status_code == 200, cancelled.text
+    assert cancelled.json()["status"] == "cancelled"
+
+    ticket = client.get(
+        f"/api/v1/buyer/tickets/{ticket_id}",
+        headers=auth_headers["consumer"],
+    )
+    assert ticket.json()["status"] == "cancelled"
+
+    order = client.get(
+        f"/api/v1/platform/orders/{recent_order_id}",
+        headers=auth_headers["platform"],
+    )
+    assert order.json()["after_sale_status"] == "none"
+
+    again = client.post(
+        f"/api/v1/buyer/tickets/{ticket_id}/cancel",
+        headers=auth_headers["consumer"],
+    )
+    assert again.status_code == 409
+
+
+def test_buyer_can_cancel_human_ticket(client, auth_headers, recent_order_id):
+    ticket_id = _create_ticket(
+        client,
+        auth_headers,
+        recent_order_id,
+        "商品屏幕碎了，开不了机，完全不能用，希望换货。",
+        "换货",
+    )
+    feedback = client.post(
+        f"/api/v1/buyer/tickets/{ticket_id}/feedback",
+        headers=auth_headers["consumer"],
+        json={"satisfied": False, "reason": "还是想再确认一下"},
+    )
+    assert feedback.status_code == 200
+    assert feedback.json()["ticket"]["status"] in {"waiting_human", "human_processing"}
+
+    cancelled = client.post(
+        f"/api/v1/buyer/tickets/{ticket_id}/cancel",
+        headers=auth_headers["consumer"],
+    )
+    assert cancelled.status_code == 200, cancelled.text
+    assert cancelled.json()["status"] == "cancelled"
+
+
+def test_buyer_cannot_cancel_resolved_ticket(client, auth_headers, recent_order_id):
+    ticket_id = _create_ticket(
+        client,
+        auth_headers,
+        recent_order_id,
+        "我不小心把商品摔坏了，想换货。",
+        "换货",
+    )
+    ticket = client.get(
+        f"/api/v1/buyer/tickets/{ticket_id}",
+        headers=auth_headers["consumer"],
+    )
+    assert ticket.json()["status"] == "resolved"
+    cancelled = client.post(
+        f"/api/v1/buyer/tickets/{ticket_id}/cancel",
+        headers=auth_headers["consumer"],
+    )
+    assert cancelled.status_code == 409
+
+
 def test_low_confidence_safe_refund_waits_for_user(client, auth_headers):
     order_id = _create_order("101.00", unshipped=True)
     ticket_id = _create_ticket(

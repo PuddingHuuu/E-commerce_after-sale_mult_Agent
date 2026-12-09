@@ -30,6 +30,7 @@ const ticket = ref<Ticket | null>(null)
 const loading = ref(true)
 const submittingFeedback = ref(false)
 const submittingClarify = ref(false)
+const cancellingTicket = ref(false)
 const clarifyMessage = ref('')
 const loadError = ref('')
 let timer: number | null = null
@@ -38,6 +39,10 @@ const ticketId = computed(() => Number(route.params.id))
 
 const canFeedback = computed(() => ticket.value?.status === 'awaiting_feedback')
 const canClarify = computed(() => ticket.value?.status === 'awaiting_clarification')
+const canCancelTicket = computed(() =>
+  ['ai_processing', 'awaiting_clarification', 'awaiting_feedback', 'waiting_human', 'human_processing']
+    .includes(ticket.value?.status || ''),
+)
 const aiReviewRequired = computed(() => {
   const data = ticket.value?.ai_result_json
   return Boolean(
@@ -48,7 +53,7 @@ const aiReviewRequired = computed(() => {
 })
 const hasConversation = computed(() => Boolean(ticket.value?.conversation_id))
 const isClosed = computed(() =>
-  ['resolved', 'closed'].includes(ticket.value?.status || ''),
+  ['resolved', 'closed', 'cancelled'].includes(ticket.value?.status || ''),
 )
 const isAiProcessing = computed(() => ticket.value?.status === 'ai_processing')
 const hasHumanStage = computed(() =>
@@ -72,7 +77,7 @@ const progressSteps = computed(() => {
       key: 'feedback',
       label: '结果确认',
       active: ['awaiting_feedback', 'awaiting_clarification'].includes(status),
-      done: ['waiting_human', 'human_processing', 'resolved', 'closed'].includes(status),
+      done: ['waiting_human', 'human_processing', 'resolved', 'closed', 'cancelled'].includes(status),
     },
   ]
   if (hasHumanStage.value) {
@@ -87,7 +92,7 @@ const progressSteps = computed(() => {
     key: 'done',
     label: '处理完成',
     active: false,
-    done: ['resolved', 'closed'].includes(status),
+    done: ['resolved', 'closed', 'cancelled'].includes(status),
   })
   return steps
 })
@@ -101,6 +106,7 @@ const statusTitle = computed(() => {
   if (status === 'human_processing') return '平台客服正在处理您的问题'
   if (status === 'resolved') return '售后问题已解决'
   if (status === 'closed') return '售后流程已结束'
+  if (status === 'cancelled') return '本次售后已取消'
   return '售后处理详情'
 })
 
@@ -120,6 +126,9 @@ const statusDescription = computed(() => {
   }
   if (status === 'human_processing') {
     return '平台客服已经接入会话，您可以在对话框中继续补充问题。'
+  }
+  if (status === 'cancelled') {
+    return '您已取消本次售后，订单不会产生变更。如需继续处理，可以重新发起售后。'
   }
   return '本次售后申请已完成，您可以返回售后服务列表查看其他记录。'
 })
@@ -248,6 +257,35 @@ async function requestHuman(): Promise<void> {
   }
 }
 
+async function cancelCurrentTicket(): Promise<void> {
+  if (!ticket.value || cancellingTicket.value) return
+  try {
+    await ElMessageBox.confirm(
+      '取消后本次售后将结束，订单不会做任何变更。如需继续处理，需要重新发起售后。',
+      '取消本次售后',
+      {
+        confirmButtonText: '确认取消',
+        cancelButtonText: '再想想',
+        type: 'warning',
+        customClass: 'buyer-message-box',
+      },
+    )
+  } catch {
+    return
+  }
+
+  cancellingTicket.value = true
+  try {
+    ticket.value = await buyerApi.cancelTicket(ticket.value.id)
+    ElMessage.success('本次售后已取消')
+    setupPolling()
+  } catch (error) {
+    showError(error)
+  } finally {
+    cancellingTicket.value = false
+  }
+}
+
 function enterConversation(): void {
   if (!ticket.value?.conversation_id) return
   router.push({
@@ -298,6 +336,16 @@ onBeforeUnmount(() => {
                 <strong>{{ statusTitle }}</strong>
                 <p>{{ statusDescription }}</p>
               </div>
+            </div>
+
+            <div v-if="canCancelTicket" class="cancel-ticket-row">
+              <el-button
+                size="small"
+                :loading="cancellingTicket"
+                @click="cancelCurrentTicket"
+              >
+                取消本次售后
+              </el-button>
             </div>
 
             <div class="progress-track">
@@ -923,6 +971,10 @@ onBeforeUnmount(() => {
 .clarify-actions {
   display: flex;
   justify-content: flex-end;
+}
+
+.cancel-ticket-row {
+  margin-top: 12px;
 }
 
 .confidence-warning {
