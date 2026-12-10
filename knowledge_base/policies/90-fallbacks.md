@@ -76,6 +76,10 @@ source: 平台售后规则（课程示例）
 - 直接驳回，不进入人工
 - 回复说明当前订单状态不支持该诉求
 - 订单不产生任何变更
+
+## 需补充信息
+
+- policy_ref: 需补充信息
 - problem_types: 全部
 - ticket_types: clarify
 - freight_payer: none

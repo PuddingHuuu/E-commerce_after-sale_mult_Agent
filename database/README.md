@@ -12,9 +12,7 @@ MySQL 里一个数据库也常叫 schema。
 | --- | --- |
 | `after_sale_agent` | 售后 Agent 系统数据库 |
 
-> 当前应用实际连接的是：`100.73.70.4:3306 / after_sale_agent`。
->
-> DataGrip 里要展开 **`@100.73.70.4`** 这个数据源，而不是旧的 `docker-mysql`（`192.168.100.132`）。两个是不同的 MySQL 实例，旧连接里看不到当前应用的数据。
+> 应用实际连接的地址以根目录 `.env` 中的 `DATABASE_URL` 为准；本文件不记录具体内网主机。
 
 ### 数据表
 
@@ -127,22 +125,22 @@ uv run uvicorn app.main:app --reload --port 8000
 `schema.sql` 和 `seed_orders_50.sql` 都包含 `CREATE DATABASE IF NOT EXISTS after_sale_agent` 和 `USE after_sale_agent;`，不需要手动选择 schema；`products_seed.sql` 也包含 `USE after_sale_agent;`。
 
 ```bash
-mysql -h 100.73.70.4 -P 3306 -u root -p \
+mysql -h <MySQL host> -P 3306 -u root -p \
   --default-character-set=utf8mb4 \
   < database/schema.sql
 
-mysql -h 100.73.70.4 -P 3306 -u root -p \
+mysql -h <MySQL host> -P 3306 -u root -p \
   --default-character-set=utf8mb4 \
   < database/products_seed.sql
 
-mysql -h 100.73.70.4 -P 3306 -u root -p \
+mysql -h <MySQL host> -P 3306 -u root -p \
   --default-character-set=utf8mb4 \
   < database/seed_orders_50.sql
 ```
 
 > 后端通过根目录 `.env` 中的 `DATABASE_URL` 连接数据库。
 >
-> `schema.sql` 由 SQLAlchemy 模型按 MySQL 方言生成，包含索引和外键；SQLite 测试会自动使用同一套 ORM 模型。
+> `schema.sql` 是 ORM 模型的 MySQL 方言镜像，包含索引和外键；修改模型后需要同步维护。SQLite 测试会自动使用同一套 ORM 模型。
 
 ## 重新生成订单数据
 

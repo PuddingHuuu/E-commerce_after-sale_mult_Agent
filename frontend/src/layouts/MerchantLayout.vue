@@ -34,7 +34,7 @@ async function logout(): Promise<void> {
             <el-icon><ChatDotRound /></el-icon> 协同会话
           </router-link>
           <router-link to="/merchant/confirmations">
-            <el-icon><Bell /></el-icon> 换货确认
+            <el-icon><Bell /></el-icon> 商家确认
           </router-link>
         </nav>
 

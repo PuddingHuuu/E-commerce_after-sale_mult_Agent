@@ -142,7 +142,7 @@ evidence:
 ### 4. 商品文档 `doc_type: product_category` / `product`
 
 - 商品主数据以 `products`、`product_skus` 表为准
-- 商品文档按类目组织，每个商品一个 H2 小节
+- 商品文档按类目组织，每个商品一个 H3 小节
 - 必须包含 `product_id`、`sku_id`、`category`、`spec`、`warranty_months`、`is_special_category`
 - 不在这里维护库存和实时价格
 
@@ -159,11 +159,11 @@ evidence:
 ## 索引
 
 - `catalog.md`：人工维护的可读目录
-- `catalog.json`：机器可读索引，包含文档路径、类型和 ID，供后续加载器使用
+- `catalog.json`：机器可读索引，包含文档路径、类型和 ID，用于文档核对与一致性校验；加载器直接扫描 Markdown
 
 ## 后续向量化计划（尚未实现）
 
-1. 加载 Markdown，按 H2 切块，保留文件级和条款级元数据。
+1. 加载 Markdown：政策/话术按 H2 切块，商品文档按 H3 切块，保留文件级和条款级元数据。
 2. 每个块生成 embedding（模型待定，优先支持中文）。
 3. 写入向量存储，保留 `doc_type`、`policy_ref`、`script_id`、`rule_id`、`product_id`、`category` 等过滤字段。
 4. 检索链路：精确查询优先（policy_ref / script_id / product_id），语义检索作为补充。

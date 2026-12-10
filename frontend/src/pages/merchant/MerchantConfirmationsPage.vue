@@ -175,7 +175,7 @@ onBeforeUnmount(() => {
     <header class="merchant-page-head">
       <div>
         <p class="eyebrow">MERCHANT CONFIRMATION</p>
-        <h1>换货确认</h1>
+        <h1>商家确认</h1>
         <p>
           未发货订单的换货/改规格申请会发送到这里。您只能看到订单商品与规格信息，
           确认后系统会自动修改订单，无需买家寄回商品。

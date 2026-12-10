@@ -167,7 +167,7 @@ def decision_node(state: AfterSaleState) -> dict[str, Any]:
                 if available_specs:
                     options = "、".join(available_specs[:6])
                     decision = Decision(
-                        "clarify", "none", 0, False, "需补充换货规格",
+                        "clarify", "none", 0, False, "需补充信息",
                         f"请补充希望更换的颜色、尺码或型号；可选规格：{options}。",
                     )
                 else:
@@ -188,7 +188,7 @@ def decision_node(state: AfterSaleState) -> dict[str, Any]:
             else:
                 classification["target_address"] = None
                 decision = Decision(
-                    "clarify", "none", 0, False, "需补充收货地址",
+                    "clarify", "none", 0, False, "需补充信息",
                     "请提供新的收货地址，包含省市区、详细地址，最好同时提供收货人和电话。",
                 )
         else:
@@ -197,7 +197,7 @@ def decision_node(state: AfterSaleState) -> dict[str, Any]:
             classification["target_spec"] = None
             classification["target_address"] = None
             decision = Decision(
-                "clarify", "none", 0, False, "需补充修改内容",
+                "clarify", "none", 0, False, "需补充信息",
                 "请说明需要修改的内容：商品规格（颜色/尺码/型号）或收货地址。",
             )
 
