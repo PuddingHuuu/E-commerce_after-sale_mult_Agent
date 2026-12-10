@@ -55,12 +55,6 @@ TICKET_GROUP_STATUSES: dict[TicketGroup, tuple[str, ...]] = {
     TicketGroup.ENDED: (TicketStatus.RESOLVED, TicketStatus.CLOSED, TicketStatus.CANCELLED),
 }
 
-TICKET_STATUS_GROUP: dict[str, TicketGroup] = {
-    status: group
-    for group, statuses in TICKET_GROUP_STATUSES.items()
-    for status in statuses
-}
-
 ORDER_TABS: dict[str, tuple[str, ...]] = {
     "pending_payment": ("pending_payment",),
     "pending_shipment": ("pending_shipment",),

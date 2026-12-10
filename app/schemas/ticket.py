@@ -5,7 +5,6 @@ from typing import Any
 from pydantic import BaseModel, Field
 
 from app.schemas.common import ORMModel
-from app.schemas.order import OrderSummaryOut
 
 
 class TicketCreateRequest(BaseModel):
@@ -212,19 +211,6 @@ class ReturnShipmentRequest(BaseModel):
 class ConfirmReceiptRequest(BaseModel):
     received: bool = True
     note: str | None = Field(default=None, max_length=500)
-
-
-class TicketSummaryOut(BaseModel):
-    ai_processing: int
-    awaiting_clarification: int = 0
-    awaiting_feedback: int
-    waiting_human: int
-    human_processing: int
-    waiting_merchant: int = 0
-    executing: int = 0
-    resolved: int
-    closed: int
-    cancelled: int = 0
 
 
 TicketFeedbackResponse.model_rebuild()

@@ -12,7 +12,7 @@
 from __future__ import annotations
 
 from datetime import datetime
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import Decimal
 from typing import Any
 from uuid import uuid4
 
@@ -20,9 +20,8 @@ from fastapi import HTTPException, status
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
+from app.core.money import money
 from app.models import Order, OrderItem, Ticket
-
-MONEY = Decimal("0.01")
 
 ORDER_STATUSES = {
     "pending_payment",
@@ -61,10 +60,6 @@ _ALLOWED_UPDATE_FIELDS = {
 }
 
 
-def _money(value: Any) -> Decimal:
-    return Decimal(str(value or 0)).quantize(MONEY, rounding=ROUND_HALF_UP)
-
-
 def _check_status(value: str, allowed: set[str], field: str) -> None:
     if value not in allowed:
         raise HTTPException(
@@ -93,10 +88,10 @@ def _build_item(raw: dict[str, Any]) -> OrderItem:
     if quantity <= 0:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="商品数量必须大于 0")
 
-    unit_price = _money(raw.get("unit_price"))
-    item_amount = _money(raw.get("item_amount") or unit_price * quantity)
-    discount_amount = _money(raw.get("discount_amount"))
-    pay_amount = _money(raw.get("pay_amount") or item_amount - discount_amount)
+    unit_price = money(raw.get("unit_price"))
+    item_amount = money(raw.get("item_amount") or unit_price * quantity)
+    discount_amount = money(raw.get("discount_amount"))
+    pay_amount = money(raw.get("pay_amount") or item_amount - discount_amount)
 
     return OrderItem(
         product_id=raw.get("product_id"),
@@ -146,11 +141,11 @@ def create_order(
     _check_status(after_sale_status, AFTER_SALE_STATUSES, "after_sale_status")
 
     order_items = [_build_item(raw) for raw in items]
-    goods_amount = _money(sum(item.item_amount for item in order_items))
-    item_discount = _money(sum(item.discount_amount for item in order_items))
-    total_discount = _money(Decimal(str(discount_amount or 0)) + item_discount)
-    freight = _money(freight_amount)
-    payable = _money(goods_amount - total_discount + freight)
+    goods_amount = money(sum(item.item_amount for item in order_items))
+    item_discount = money(sum(item.discount_amount for item in order_items))
+    total_discount = money(Decimal(str(discount_amount or 0)) + item_discount)
+    freight = money(freight_amount)
+    payable = money(goods_amount - total_discount + freight)
     if payable < 0:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="订单应付金额不能为负")
 
@@ -256,8 +251,8 @@ def update_order(db: Session, order_id: int, **fields: Any) -> Order:
         _check_status(str(fields["after_sale_status"]), AFTER_SALE_STATUSES, "after_sale_status")
 
     if "refund_amount" in fields:
-        refund_amount = _money(fields["refund_amount"])
-        paid_amount = _money(fields.get("paid_amount", order.paid_amount))
+        refund_amount = money(fields["refund_amount"])
+        paid_amount = money(fields.get("paid_amount", order.paid_amount))
         if refund_amount < 0 or refund_amount > paid_amount:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
@@ -266,7 +261,7 @@ def update_order(db: Session, order_id: int, **fields: Any) -> Order:
         fields["refund_amount"] = refund_amount
     for money_field in ("paid_amount", "freight_amount", "discount_amount"):
         if money_field in fields:
-            fields[money_field] = _money(fields[money_field])
+            fields[money_field] = money(fields[money_field])
 
     for key, value in fields.items():
         setattr(order, key, value)

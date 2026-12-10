@@ -4,7 +4,7 @@
 
 ## 一、售后政策 `policies/`
 
-`policy_ref` 与 `app/services/ticket_type_decider.py` 的判定依据一一对应。
+`policy_ref` 与 `app/order_ops/policy.py` 的判定依据一一对应。
 
 | policy_ref | 文件 | 工单类型 |
 | --- | --- | --- |

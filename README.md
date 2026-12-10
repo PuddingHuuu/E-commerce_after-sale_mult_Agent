@@ -65,7 +65,7 @@ LangGraph: 分类 Agent（子图）
    classify_problem（DeepSeek 温度 0 + 关键词兜底）
    → 订单事实（order_ops）
    → 商品信息（product_ops）
-   → 规则工具 decide_ticket_type（ticket_type_decider）
+   → 规则工具 decide_ticket_type（order_ops/policy.py）
    输出：problem_type / action / ticket_type / policy_ref / confidence
         ↓
 LangGraph: 订单状态门禁
@@ -208,10 +208,14 @@ knowledge_base/
 │  ├─ core/                          # 配置、安全、枚举与流程常量
 │  ├─ db/                            # engine / session / 演示数据种子
 │  ├─ models/                        # SQLAlchemy 模型
-│  ├─ order_ops/                     # 内部订单 CRUD 与售后结果回写
+│  ├─ order_ops/                     # 内部订单 CRUD 与售后领域逻辑
 │  │  ├─ repository.py
 │  │  ├─ query.py                    # AI 只读订单快照
 │  │  ├─ state.py                    # 订单阶段策略与状态门禁
+│  │  ├─ policy.py                   # 工单类型纯规则判定
+│  │  ├─ spec_matching.py            # 换货规格提取与匹配
+│  │  ├─ order_modify.py             # 未发货订单规格/地址修改
+│  │  ├─ ticket_status.py            # 工单状态集合与售后状态回算
 │  │  ├─ after_sale.py
 │  │  ├─ confirmation.py             # 用户确认后的订单回写
 │  │  └─ README.md
@@ -225,7 +229,7 @@ knowledge_base/
 │  ├─ knowledge/                     # 知识加载与检索（政策/话术/赔付/商品文档）
 │  ├─ schemas/                       # Pydantic 接口模型
 │  ├─ services/
-│  │  ├─ ticket_type_decider.py      # 纯规则工单类型判定
+│  │  ├─ merchant_confirmation_service.py  # 商家确认编排/过期/展示
 │  │  ├─ ticket_service.py           # 工单、结案、流程推进
 │  │  ├─ order_service.py            # 买家/平台订单查询
 │  │  └─ conversation_service.py     # 会话与转人工
@@ -391,7 +395,7 @@ npm run dev
 uv run pytest -q
 ```
 
-当前共 88 个测试，覆盖：
+当前共 89 个测试，覆盖：
 
 - 三端登录和角色隔离
 - 订单列表与平台搜索

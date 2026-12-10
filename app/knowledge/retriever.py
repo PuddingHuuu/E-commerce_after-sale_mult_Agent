@@ -222,8 +222,4 @@ def get_retriever() -> KnowledgeRetriever:
     return KnowledgeRetriever()
 
 
-def clear_retriever_cache() -> None:
-    get_retriever.cache_clear()
-
-
-__all__ = ["KnowledgeRetriever", "get_retriever", "clear_retriever_cache"]
+__all__ = ["KnowledgeRetriever", "get_retriever"]

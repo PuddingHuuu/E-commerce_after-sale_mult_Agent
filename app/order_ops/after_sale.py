@@ -7,13 +7,14 @@
 from __future__ import annotations
 
 from datetime import datetime
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import Decimal
 from typing import Any
 
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.core.constants import RESOLUTION_LABELS, WORKFLOW_DEFAULT_RESOLUTION
+from app.core.money import money
 from app.models import Order
 from app.order_ops.selection import (
     is_full_item_selection,
@@ -22,17 +23,10 @@ from app.order_ops.selection import (
 )
 from app.order_ops.state import validate_transition
 
-MONEY = Decimal("0.01")
-
-
-def _money(value: Any) -> Decimal:
-    return Decimal(str(value or 0)).quantize(MONEY, rounding=ROUND_HALF_UP)
-
-
 def _set_full_item_refunds(order: Order) -> None:
     for item in order.items:
         item.refund_quantity = item.quantity
-        item.refund_amount = _money(item.pay_amount)
+        item.refund_amount = money(item.pay_amount)
 
 
 def _set_partial_item_refunds(order: Order, refund_amount: Decimal, paid_amount: Decimal) -> None:
@@ -44,11 +38,11 @@ def _set_partial_item_refunds(order: Order, refund_amount: Decimal, paid_amount:
     ratio = refund_amount / paid_amount
     remaining = refund_amount
     for index, item in enumerate(items):
-        item_pay = _money(item.pay_amount)
+        item_pay = money(item.pay_amount)
         if index == len(items) - 1:
             allocated = min(remaining, item_pay)
         else:
-            allocated = min(_money(item_pay * ratio), remaining, item_pay)
+            allocated = min(money(item_pay * ratio), remaining, item_pay)
         item.refund_amount = allocated
         item.refund_quantity = item.quantity if allocated >= item_pay else 0
         remaining -= allocated
@@ -65,8 +59,8 @@ def _add_item_refunds(items: list, amount: Decimal) -> Decimal:
     capacities: list[Decimal] = []
     total_capacity = Decimal("0.00")
     for item in items:
-        pay = _money(item.pay_amount)
-        refunded = _money(item.refund_amount)
+        pay = money(item.pay_amount)
+        refunded = money(item.refund_amount)
         capacity = max(Decimal("0.00"), pay - refunded)
         capacities.append(capacity)
         total_capacity += capacity
@@ -86,11 +80,11 @@ def _add_item_refunds(items: list, amount: Decimal) -> Decimal:
         if index == last_index:
             allocated = min(remaining, capacity)
         else:
-            allocated = min(_money(amount * capacity / total_capacity), remaining, capacity)
+            allocated = min(money(amount * capacity / total_capacity), remaining, capacity)
         if allocated <= 0:
             continue
-        item.refund_amount = min(_money(item.pay_amount), _money(item.refund_amount) + allocated)
-        if item.refund_amount >= _money(item.pay_amount):
+        item.refund_amount = min(money(item.pay_amount), money(item.refund_amount) + allocated)
+        if item.refund_amount >= money(item.pay_amount):
             item.refund_quantity = item.quantity
         remaining -= allocated
         added += allocated
@@ -127,7 +121,7 @@ def apply_after_sale_result(
     now = datetime.now()
 
     if resolution == "cancelled":
-        if _money(order.paid_amount) > 0 or order.payment_status not in {"unpaid", "closed"}:
+        if money(order.paid_amount) > 0 or order.payment_status not in {"unpaid", "closed"}:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="订单已支付，不能直接取消，请走退款流程",
@@ -142,7 +136,7 @@ def apply_after_sale_result(
         return order
 
     if resolution == "refunded":
-        paid_amount = _money(order.paid_amount)
+        paid_amount = money(order.paid_amount)
         if paid_amount <= 0:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
@@ -151,13 +145,13 @@ def apply_after_sale_result(
 
         if is_full_item_selection(order, order_item_ids):
             # 整单退款：保持原有语义，默认退实付金额（含运费）。
-            target = paid_amount if refund_amount is None else _money(refund_amount)
+            target = paid_amount if refund_amount is None else money(refund_amount)
             if target <= 0 or target > paid_amount:
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
                     detail="退款金额必须大于 0 且不能超过实付金额",
                 )
-            target = max(target, _money(order.refund_amount))
+            target = max(target, money(order.refund_amount))
             order.refund_amount = target
             order.after_sale_status = "completed"
 
@@ -182,22 +176,22 @@ def apply_after_sale_result(
                     status_code=status.HTTP_400_BAD_REQUEST,
                     detail="所选商品不存在",
                 )
-            scope_pay = _money(scope_pay_amount(selected))
+            scope_pay = money(scope_pay_amount(selected))
             if scope_pay <= 0:
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
                     detail="所选商品无可退金额",
                 )
-            target = scope_pay if refund_amount is None else _money(refund_amount)
+            target = scope_pay if refund_amount is None else money(refund_amount)
             if target <= 0 or target > scope_pay:
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
                     detail="退款金额必须大于 0 且不能超过所选商品实付金额",
                 )
-            previous = sum((_money(item.refund_amount) for item in selected), Decimal("0.00"))
+            previous = sum((money(item.refund_amount) for item in selected), Decimal("0.00"))
             desired = max(target, previous)
             added = _add_item_refunds(selected, desired - previous)
-            order.refund_amount = min(paid_amount, _money(order.refund_amount) + added)
+            order.refund_amount = min(paid_amount, money(order.refund_amount) + added)
             order.after_sale_status = "completed"
 
             if order.refund_amount >= paid_amount:

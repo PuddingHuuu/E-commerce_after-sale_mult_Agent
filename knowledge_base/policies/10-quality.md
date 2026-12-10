@@ -95,7 +95,7 @@ source: 平台售后规则（课程示例）
 
 **适用条件**
 
-签收超过 15 天，但仍在保修期内；类目默认保修期见 `ticket_type_decider.DEFAULT_WARRANTY_MONTHS`。
+签收超过 15 天，但仍在保修期内；类目默认保修期见 `order_ops/policy.py` 的 `DEFAULT_WARRANTY_MONTHS`。
 
 **处理结论**
 

@@ -6,13 +6,13 @@ LangGraph 只生成 order_update_plan；本模块负责在用户确认后校验�
 from __future__ import annotations
 
 from datetime import datetime
-from decimal import Decimal
 from typing import Any
 
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.constants import RESOLUTION_LABELS
+from app.core.money import money
 from app.core.taxonomy import TICKET_TYPE_RESOLUTION
 from app.models import Order, Ticket
 from app.order_ops.after_sale import apply_after_sale_result
@@ -22,12 +22,6 @@ from app.order_ops.selection import (
     scope_pay_amount,
     ticket_selected_item_ids,
 )
-
-MONEY = Decimal("0.01")
-
-
-def _money(value: Any) -> Decimal:
-    return Decimal(str(value or 0)).quantize(MONEY)
 
 
 def extract_order_update_plan(ticket: Ticket) -> dict[str, Any] | None:
@@ -92,12 +86,12 @@ def apply_confirmed_order_update(
     refund_amount = plan.get("refund_amount")
     if resolution == "refunded":
         if refund_amount is not None:
-            target = _money(refund_amount)
+            target = money(refund_amount)
         elif is_full_item_selection(order, selected_ids):
-            target = _money(order.paid_amount)
+            target = money(order.paid_amount)
         else:
-            target = _money(scope_pay_amount(resolve_target_items(order, selected_ids)))
-        limit = _money(auto_max_refund if auto_max_refund is not None else settings.order_update_auto_max_refund)
+            target = money(scope_pay_amount(resolve_target_items(order, selected_ids)))
+        limit = money(auto_max_refund if auto_max_refund is not None else settings.order_update_auto_max_refund)
         if target > limit:
             result = {
                 "applied": False,
@@ -131,7 +125,7 @@ def apply_confirmed_order_update(
         "applied": True,
         "needs_human": False,
         "resolution": resolution,
-        "refund_amount": f"{_money(order.refund_amount):.2f}",
+        "refund_amount": f"{money(order.refund_amount):.2f}",
         "applied_at": datetime.now().isoformat(timespec="seconds"),
         "order_status": order.order_status,
         "payment_status": order.payment_status,

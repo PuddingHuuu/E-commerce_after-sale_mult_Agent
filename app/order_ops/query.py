@@ -6,22 +6,18 @@
 from __future__ import annotations
 
 from datetime import datetime
-from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.money import money_text as _money
 from app.models import Order, Ticket
 from app.order_ops.selection import resolve_target_items, scope_pay_amount
 
 
 def _iso(value: datetime | None) -> str | None:
     return value.isoformat() if value else None
-
-
-def _money(value: Decimal | float | None) -> str:
-    return f"{Decimal(str(value or 0)):.2f}"
 
 
 def _item_snapshot(item: Any) -> dict[str, Any]:
@@ -103,26 +99,4 @@ def get_order_snapshot(
     }
 
 
-def get_order_snapshot_by_no(
-    db: Session,
-    order_no: str,
-    order_item_ids: list[int] | None = None,
-) -> dict[str, Any] | None:
-    order = db.scalar(select(Order).where(Order.order_no == order_no))
-    return get_order_snapshot(db, order.id, order_item_ids) if order else None
-
-
-def get_after_sale_history(db: Session, order_id: int) -> list[dict[str, Any]]:
-    tickets = db.scalars(
-        select(Ticket)
-        .where(Ticket.order_id == order_id)
-        .order_by(Ticket.created_at.desc())
-    ).all()
-    return [_ticket_summary(ticket) for ticket in tickets]
-
-
-__all__ = [
-    "get_order_snapshot",
-    "get_order_snapshot_by_no",
-    "get_after_sale_history",
-]
+__all__ = ["get_order_snapshot"]

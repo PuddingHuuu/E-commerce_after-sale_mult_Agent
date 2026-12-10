@@ -16,6 +16,7 @@ from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.core.constants import TicketStatus
+from app.execution.audit import append_audit
 from app.execution.safety import scoped_refund_amount, make_plan_hash, validate_plan_for_execution
 from app.execution.state import (
     CANCELLABLE_EXECUTION_STATUSES,
@@ -35,27 +36,6 @@ def _now() -> datetime:
     return datetime.now()
 
 
-def _append_audit(
-    execution: TicketExecution,
-    action: str,
-    actor: str,
-    *,
-    result: str = "success",
-    note: str | None = None,
-) -> None:
-    history = list(execution.audit_history or [])
-    history.append(
-        {
-            "action": action,
-            "actor": actor,
-            "result": result,
-            "note": note,
-            "at": _now().isoformat(timespec="seconds"),
-        }
-    )
-    execution.audit_history = history
-
-
 def get_execution(db: Session, ticket_id: int) -> TicketExecution | None:
     return db.query(TicketExecution).filter(TicketExecution.ticket_id == ticket_id).one_or_none()
 
@@ -73,7 +53,7 @@ def _fail_execution(
     ticket.status = TicketStatus.HUMAN_PROCESSING.value
     ticket.escalation_reason = reason[:500]
     ticket.updated_at = _now()
-    _append_audit(execution, "execution_failed", "system", result="failed", note=reason)
+    append_audit(execution, "execution_failed", "system", result="failed", note=reason)
     if transfer:
         try:
             transfer_ticket_to_human(db, ticket, reason)
@@ -136,7 +116,7 @@ def create_execution_for_confirmation(
         requested_at=now,
         audit_history=[],
     )
-    _append_audit(
+    append_audit(
         execution,
         "create_return_request",
         "system",
@@ -182,7 +162,7 @@ def record_return_shipment(
     ticket.return_tracking_no = tracking_no.strip()
     ticket.status = TicketStatus.EXECUTING.value
     ticket.updated_at = now
-    _append_audit(
+    append_audit(
         execution,
         "record_return_tracking",
         "buyer",
@@ -227,7 +207,7 @@ def confirm_receipt(
     execution.status = ExecutionStatus.REFUNDING.value
     ticket.status = TicketStatus.EXECUTING.value
     ticket.updated_at = now
-    _append_audit(execution, "confirm_receipt", "platform", note=note or "验收通过")
+    append_audit(execution, "confirm_receipt", "platform", note=note or "验收通过")
 
     try:
         if ticket.ticket_type == "return_refund":
@@ -249,7 +229,7 @@ def confirm_receipt(
             ticket.status = TicketStatus.RESOLVED.value
             ticket.resolution = "refunded"
             ticket.resolved_at = now
-            _append_audit(execution, "refund_order", "system", note=f"退款 {amount}")
+            append_audit(execution, "refund_order", "system", note=f"退款 {amount}")
         elif ticket.ticket_type in {"exchange", "repair"}:
             resolution = "exchanged" if ticket.ticket_type == "exchange" else "repaired"
             apply_after_sale_result(
@@ -262,7 +242,7 @@ def confirm_receipt(
             ticket.status = TicketStatus.RESOLVED.value
             ticket.resolution = resolution
             ticket.resolved_at = now
-            _append_audit(execution, "complete_after_sale", "system", note=ticket.ticket_type)
+            append_audit(execution, "complete_after_sale", "system", note=ticket.ticket_type)
         else:
             return _fail_execution(db, ticket, execution, "不支持的执行类型")
         ticket.updated_at = now
@@ -302,7 +282,7 @@ def create_direct_execution(
         refunded_at=now,
         audit_history=[],
     )
-    _append_audit(execution, "direct_execute", "system", note=execution_type)
+    append_audit(execution, "direct_execute", "system", note=execution_type)
     db.add(execution)
     db.flush()
     return execution
@@ -320,7 +300,7 @@ def cancel_execution_for_ticket(db: Session, ticket: Ticket) -> None:
             detail="商品已寄回或执行已开始，不能直接取消售后",
         )
     execution.status = ExecutionStatus.CANCELLED.value
-    _append_audit(execution, "cancel_execution", "buyer", note="用户取消售后")
+    append_audit(execution, "cancel_execution", "buyer", note="用户取消售后")
     db.flush()
 
 

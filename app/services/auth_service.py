@@ -124,9 +124,3 @@ def get_user_out(db: Session, user: User) -> UserOut:
     return _build_user_out(db, user)
 
 
-def cleanup_expired_sessions(db: Session, older_than_days: int = 7) -> None:
-    cutoff = datetime.now() - timedelta(days=older_than_days)
-    sessions = db.scalars(select(AuthSession).where(AuthSession.expires_at < cutoff)).all()
-    for item in sessions:
-        db.delete(item)
-    db.commit()

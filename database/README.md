@@ -104,7 +104,7 @@ tickets 1 ── N ticket_agent_runs
 后端启动时如果 `products` 表为空，会自动读取 `products_seed.json` 写入商品和 SKU；已有商品表会自动补齐缺失的可选规格。也可以手动执行脚本：
 
 ```bash
-mysql -h 100.73.70.4 -P 3306 -u root -p \
+mysql -h <MySQL host> -P 3306 -u root -p \
   --default-character-set=utf8mb4 \
   < database/products_seed.sql
 ```

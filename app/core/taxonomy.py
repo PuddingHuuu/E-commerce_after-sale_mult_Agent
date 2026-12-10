@@ -83,15 +83,6 @@ TICKET_TYPE_RESOLUTION: dict[str, str | None] = {
 # 判完即执行、不需要用户确认的工单类型（平台没有即时对话窗口）。
 AUTO_EXECUTE_TICKET_TYPES = {TicketType.CANCEL_ORDER.value}
 
-# 允许用户确认后自动写订单的工单类型（后续实现反馈即落单时使用）。
-AUTO_APPLY_TICKET_TYPES = {
-    TicketType.REFUND_ONLY.value,
-    TicketType.RETURN_REFUND.value,
-    TicketType.EXCHANGE.value,
-    TicketType.REPAIR.value,
-    TicketType.CANCEL_ORDER.value,
-}
-
 PROBLEM_TYPE_VALUES = {item.value for item in ProblemType}
 USER_ACTION_VALUES = {item.value for item in UserAction}
 TICKET_TYPE_VALUES = {item.value for item in TicketType}
@@ -118,7 +109,6 @@ __all__ = [
     "TicketType",
     "Resolution",
     "TICKET_TYPE_RESOLUTION",
-    "AUTO_APPLY_TICKET_TYPES",
     "PROBLEM_TYPE_VALUES",
     "USER_ACTION_VALUES",
     "TICKET_TYPE_VALUES",

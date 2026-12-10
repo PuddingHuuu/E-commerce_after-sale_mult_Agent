@@ -170,8 +170,4 @@ def load_knowledge(root: str | None = None) -> KnowledgeData:
     )
 
 
-def clear_knowledge_cache() -> None:
-    load_knowledge.cache_clear()
-
-
-__all__ = ["KNOWLEDGE_ROOT", "KnowledgeData", "load_knowledge", "clear_knowledge_cache"]
+__all__ = ["KNOWLEDGE_ROOT", "KnowledgeData", "load_knowledge"]

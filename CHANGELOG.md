@@ -49,6 +49,9 @@
 ### 清理
 
 - 取消跟踪 `.idea`，删除过期的 `test_main.http`，补充 `pyyaml` 直接依赖
+- 移除 legacy 工单流水线和 `AGENT_ORCHESTRATOR` 开关，统一使用 LangGraph
+- 将工单类型规则与规格匹配归位到 `order_ops`，新增共享的售后状态、金额、订单修改与执行审计模块
+- 删除未使用的 schema、枚举、缓存清理和查询函数等死代码
 - 修复知识库缺少“需补充信息”条款的问题，统一 clarify 的 `policy_ref`
 - 更新 README、数据库与知识库文档中的过期描述和商家权限说明
 

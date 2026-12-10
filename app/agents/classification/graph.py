@@ -13,7 +13,7 @@ from typing import Any
 from langgraph.graph import END, START, StateGraph
 
 from app.agents.classification.signals import detect_emotion, detect_wants
-from app.agents.classification.spec import (
+from app.order_ops.spec_matching import (
     detect_address_intent,
     detect_spec_intent,
     extract_address_phrase,
@@ -26,7 +26,7 @@ from app.core.taxonomy import TAXONOMY_VERSION, normalize_action, normalize_prob
 from app.db.session import SessionLocal
 from app.order_ops.query import get_order_snapshot
 from app.product_ops import get_products_for_order_items
-from app.services.ticket_type_decider import Decision, build_facts_from_snapshot, decide
+from app.order_ops.policy import Decision, build_facts_from_snapshot, decide
 
 
 def _append_error(state: AfterSaleState, message: str) -> list[str]:

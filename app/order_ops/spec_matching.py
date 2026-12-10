@@ -51,7 +51,8 @@ GENERIC_SEGMENTS = {
 _NORMALIZED_GENERIC = {"".join(word.split()).casefold() for word in GENERIC_SEGMENTS}
 
 
-def _normalize(value: str | None) -> str:
+def normalize_spec(value: str | None) -> str:
+    """统一空格/大小写，用于规格比较和 SKU 匹配。"""
     return "".join(str(value or "").split()).casefold()
 
 
@@ -60,13 +61,13 @@ def _segments(spec: str | None) -> list[str]:
 
 
 def _is_distinctive(segment: str) -> bool:
-    normalized = _normalize(segment)
+    normalized = normalize_spec(segment)
     return bool(normalized) and normalized not in _NORMALIZED_GENERIC
 
 
 def _segment_match_score(segment: str, haystack: str) -> int:
     """精确命中优先于同义词命中，避免“白色”与“银白”同分。"""
-    normalized = _normalize(segment)
+    normalized = normalize_spec(segment)
     if not normalized:
         return 0
     if normalized in haystack:
@@ -80,7 +81,7 @@ def _segment_match_score(segment: str, haystack: str) -> int:
 
 def _score_spec(spec: str, haystack: str) -> int:
     """按规格片段命中长度打分；必须命中至少一个非通用片段（如颜色/尺码）。"""
-    normalized_spec = _normalize(spec)
+    normalized_spec = normalize_spec(spec)
     if normalized_spec and normalized_spec in haystack:
         return 1000 + len(normalized_spec)
 
@@ -165,7 +166,7 @@ def resolve_target_spec(
     返回 (匹配到的规格, 可选规格列表)。可选列表已排除当前规格，
     用于追问用户时给出明确选项。
     """
-    haystack = _normalize(f"{text} {target_spec_hint or ''}")
+    haystack = normalize_spec(f"{text} {target_spec_hint or ''}")
     available: list[str] = []
     seen: set[str] = set()
     current_specs: set[str] = set()
@@ -184,12 +185,12 @@ def resolve_target_spec(
             (sku["spec"] for sku in skus if sku.get("sku_id") == matched_sku_id),
             skus[0]["spec"],
         )
-        current_normalized = _normalize(current_spec)
+        current_normalized = normalize_spec(current_spec)
         current_specs.add(current_normalized)
 
         for sku in skus:
             spec = str(sku["spec"])
-            normalized = _normalize(spec)
+            normalized = normalize_spec(spec)
             if normalized not in seen:
                 seen.add(normalized)
                 available.append(spec)
@@ -199,13 +200,13 @@ def resolve_target_spec(
             if score > 0:
                 candidates.append((spec, score))
 
-    alternatives = [spec for spec in available if _normalize(spec) not in current_specs]
+    alternatives = [spec for spec in available if normalize_spec(spec) not in current_specs]
 
     # LLM 提取的短句优先做精确匹配，避免被其它片段干扰
-    hint_normalized = _normalize(target_spec_hint)
+    hint_normalized = normalize_spec(target_spec_hint)
     if hint_normalized:
         for spec, _score in candidates:
-            if _normalize(spec) == hint_normalized:
+            if normalize_spec(spec) == hint_normalized:
                 return spec, alternatives
 
     if not candidates:
@@ -222,5 +223,6 @@ __all__ = [
     "detect_address_intent",
     "detect_spec_intent",
     "extract_address_phrase",
+    "normalize_spec",
     "resolve_target_spec",
 ]

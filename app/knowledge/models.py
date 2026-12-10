@@ -77,6 +77,3 @@ class ProductDoc:
             "path": self.path,
             "metadata": self.metadata,
         }
-
-
-KnowledgeContext = dict[str, Any]

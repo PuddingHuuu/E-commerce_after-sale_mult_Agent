@@ -7,7 +7,15 @@
 | 文件 | 职责 |
 | --- | --- |
 | `repository.py` | 订单创建、查询、更新、删除（只 flush，不 commit） |
+| `query.py` | AI 使用的订单只读快照 |
+| `state.py` | 订单阶段策略与状态门禁 |
 | `after_sale.py` | 售后处理结果 → 订单状态 / 金额 / 明细退款 |
+| `confirmation.py` | 用户确认后的订单回写 |
+| `selection.py` | 订单项选择与金额分摊 |
+| `policy.py` | 问题类型/动作 → 工单类型的纯规则判定 |
+| `spec_matching.py` | 换货目标规格提取、别名匹配与 SKU 核实 |
+| `order_modify.py` | 未发货订单的规格/收货信息修改 |
+| `ticket_status.py` | 工单进行中状态集合与订单售后状态回算 |
 
 ## 调用约定
 

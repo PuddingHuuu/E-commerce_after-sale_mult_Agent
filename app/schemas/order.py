@@ -21,13 +21,6 @@ class OrderItemOut(ORMModel):
     refund_amount: Decimal = Decimal("0.00")
 
 
-class OrderSummaryOut(BaseModel):
-    id: int
-    order_no: str
-    product_name: str
-    product_spec: str | None = None
-
-
 class OrderOut(ORMModel):
     id: int
     order_no: str

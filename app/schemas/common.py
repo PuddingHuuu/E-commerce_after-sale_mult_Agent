@@ -15,7 +15,3 @@ class Page(BaseModel, Generic[T]):
     page: int
     page_size: int
     counts: dict[str, int] | None = None
-
-
-class MessageOut(BaseModel):
-    message: str

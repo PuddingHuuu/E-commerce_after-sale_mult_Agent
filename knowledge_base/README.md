@@ -80,7 +80,7 @@ source: 平台售后规则（课程示例）
 ### 1. 政策 `doc_type: policy`
 
 - 一个 H2 小节 = 一条政策
-- 必须包含 `policy_ref`，与 `app/services/ticket_type_decider.py` 的判定依据完全一致
+- 必须包含 `policy_ref`，与 `app/order_ops/policy.py` 的判定依据完全一致
 - 建议字段：`problem_types`、`ticket_types`、`freight_payer`、`sla_hours`、`need_human`
 - 正文结构：适用条件 / 处理结论 / 话术要点 / 例外边界
 

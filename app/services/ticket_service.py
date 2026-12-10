@@ -27,6 +27,7 @@ from app.order_ops import (
     ticket_selected_item_ids,
 )
 from app.order_ops.confirmation import extract_order_update_plan
+from app.order_ops.ticket_status import ACTIVE_TICKET_STATUSES, refresh_order_after_sale_status
 from app.schemas.common import Page
 from app.services.merchant_confirmation_service import (
     cancel_confirmation_for_ticket,
@@ -277,29 +278,7 @@ def feedback_ticket(
 
 MAX_CLARIFICATION_ROUNDS = 2
 
-CANCELLABLE_TICKET_STATUSES = {
-    TicketStatus.AI_PROCESSING.value,
-    TicketStatus.AWAITING_CLARIFICATION.value,
-    TicketStatus.AWAITING_FEEDBACK.value,
-    TicketStatus.WAITING_HUMAN.value,
-    TicketStatus.HUMAN_PROCESSING.value,
-    TicketStatus.WAITING_MERCHANT.value,
-    TicketStatus.EXECUTING.value,
-}
-
-ACTIVE_TICKET_STATUSES = set(CANCELLABLE_TICKET_STATUSES)
-
-
-def _refresh_order_after_sale_status(db: Session, order: Order) -> None:
-    tickets = db.scalars(select(Ticket).where(Ticket.order_id == order.id)).all()
-    if any(ticket.status in ACTIVE_TICKET_STATUSES for ticket in tickets):
-        order.after_sale_status = "processing"
-    elif any(ticket.status == TicketStatus.RESOLVED.value for ticket in tickets):
-        order.after_sale_status = "completed"
-    elif any(ticket.resolution == "rejected" for ticket in tickets):
-        order.after_sale_status = "rejected"
-    else:
-        order.after_sale_status = "none"
+CANCELLABLE_TICKET_STATUSES = set(ACTIVE_TICKET_STATUSES)
 
 
 def cancel_ticket(
@@ -334,7 +313,7 @@ def cancel_ticket(
 
     order = db.get(Order, ticket.order_id)
     if order is not None:
-        _refresh_order_after_sale_status(db, order)
+        refresh_order_after_sale_status(db, order)
 
     db.commit()
     db.refresh(ticket)

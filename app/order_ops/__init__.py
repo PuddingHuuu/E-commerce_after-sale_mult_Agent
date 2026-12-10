@@ -12,11 +12,7 @@ from app.order_ops.confirmation import (
     apply_confirmed_order_update,
     extract_order_update_plan,
 )
-from app.order_ops.query import (
-    get_after_sale_history,
-    get_order_snapshot,
-    get_order_snapshot_by_no,
-)
+from app.order_ops.query import get_order_snapshot
 from app.order_ops.selection import (
     is_full_item_selection,
     resolve_target_items,
@@ -44,9 +40,7 @@ __all__ = [
     "delete_order",
     "get_order",
     "get_order_or_404",
-    "get_after_sale_history",
     "get_order_snapshot",
-    "get_order_snapshot_by_no",
     "is_full_item_selection",
     "resolve_target_items",
     "scope_pay_amount",

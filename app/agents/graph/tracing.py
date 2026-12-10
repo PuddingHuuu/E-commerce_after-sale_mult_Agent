@@ -59,24 +59,8 @@ def add_run_metadata(metadata: dict[str, Any]) -> None:
         return
 
 
-def graph_metadata(state: dict[str, Any]) -> dict[str, Any]:
-    classification = state.get("classification") or {}
-    decision = state.get("decision") or {}
-    return {
-        "ticket_id": state.get("ticket_id"),
-        "ticket_no": state.get("ticket_no"),
-        "order_id": state.get("order_id"),
-        "problem_type": classification.get("problem_type"),
-        "ticket_type": decision.get("ticket_type"),
-        "need_human": classification.get("need_human"),
-        "policy_ref": decision.get("policy_ref"),
-        "graph_version": state.get("graph_version"),
-    }
-
-
 __all__ = [
     "configure_langsmith",
     "current_run_id",
     "add_run_metadata",
-    "graph_metadata",
 ]

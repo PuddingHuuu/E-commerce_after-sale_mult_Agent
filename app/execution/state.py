@@ -8,7 +8,6 @@ class ExecutionType(StrEnum):
     REFUND_ONLY = "refund_only"
     CANCEL_ORDER = "cancel_order"
     ORDER_MODIFY = "order_modify"
-    PENDING_MANUAL = "pending_manual"
 
 
 class ExecutionStatus(StrEnum):
@@ -16,8 +15,6 @@ class ExecutionStatus(StrEnum):
     RETURN_IN_TRANSIT = "return_in_transit"
     PENDING_RECEIPT = "pending_receipt"
     REFUNDING = "refunding"
-    REPAIRING = "repairing"
-    RESHIPPING = "reshipping"
     COMPLETED = "completed"
     FAILED = "failed"
     CANCELLED = "cancelled"
@@ -41,19 +38,6 @@ RECEIVABLE_EXECUTION_STATUSES = {
     ExecutionStatus.PENDING_RECEIPT.value,
 }
 
-EXECUTION_LABELS = {
-    ExecutionStatus.AWAITING_RETURN.value: "待用户寄回",
-    ExecutionStatus.RETURN_IN_TRANSIT.value: "退回运输中",
-    ExecutionStatus.PENDING_RECEIPT.value: "待平台收货",
-    ExecutionStatus.REFUNDING.value: "退款中",
-    ExecutionStatus.REPAIRING.value: "维修中",
-    ExecutionStatus.RESHIPPING.value: "换货/维修寄回中",
-    ExecutionStatus.COMPLETED.value: "执行完成",
-    ExecutionStatus.FAILED.value: "执行失败",
-    ExecutionStatus.CANCELLED.value: "执行已取消",
-}
-
-
 def execution_type_for_ticket(ticket_type: str | None) -> str | None:
     if ticket_type in RETURN_REQUIRED_TYPES:
         return ticket_type
@@ -68,6 +52,5 @@ __all__ = [
     "RETURN_REQUIRED_TYPES",
     "CANCELLABLE_EXECUTION_STATUSES",
     "RECEIVABLE_EXECUTION_STATUSES",
-    "EXECUTION_LABELS",
     "execution_type_for_ticket",
 ]
