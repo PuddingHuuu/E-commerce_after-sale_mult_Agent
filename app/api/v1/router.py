@@ -5,6 +5,7 @@ from app.api.v1.endpoints import (
     buyer_conversations,
     buyer_orders,
     buyer_tickets,
+    merchant_confirmations,
     merchant_conversations,
     platform_conversations,
     platform_merchants,
@@ -22,3 +23,4 @@ api_router.include_router(platform_orders.router)
 api_router.include_router(platform_conversations.router)
 api_router.include_router(platform_merchants.router)
 api_router.include_router(merchant_conversations.router)
+api_router.include_router(merchant_confirmations.router)

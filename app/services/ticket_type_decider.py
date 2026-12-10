@@ -186,7 +186,7 @@ def decide(
 
     # 信息不足时先追问，而不是直接转人工或打回
     if user_wants == "澄清":
-        return Decision("clarify", "none", 0, False, "需补充信息", "需要用户补充问题细节或凭证")
+        return Decision("clarify", "none", 0, False, "需补充信息", "请补充问题细节或相关凭证。")
 
     # 未付款订单优先按“取消/修改”处理，不进入退款或售后实物流程
     if facts.payment_status == "unpaid" or facts.order_status == "pending_payment":
@@ -199,12 +199,12 @@ def decide(
             problem_type == "订单履约" and user_wants == "换"
         ):
             return Decision(
-                "order_modify", "none", 12, False,
-                "订单修改", "生成修改单，更新收货信息或商品规格",
+                "order_modify", "none", 12, True,
+                "订单修改", "未付款订单修改需人工确认后再处理",
             )
         return Decision(
             "clarify", "none", 0, False,
-            "需补充信息", "订单尚未付款，需要确认是取消订单还是先完成支付",
+            "需补充信息", "订单尚未付款，请确认是取消订单还是先完成支付。",
         )
 
     days = facts.days_since_sign
@@ -255,8 +255,11 @@ def decide(
                     "refund_only", "none", 24, False,
                     "未发货退款", "订单尚未发货，可直接取消并原路退款",
                 )
-            if user_wants == "换":
-                return _human("订单尚未发货", "未发货订单改规格需要人工拦截修改")
+            if user_wants in ("换", "改"):
+                return Decision(
+                    "order_modify", "none", 12, False,
+                    "订单修改", "商品尚未发出，由商家确认后修改商品规格",
+                )
             return _human("订单尚未发货", "订单还未发货，需要确认取消还是修改")
         if special:
             return _reject("特殊商品不支持退换", f"{facts.category}类商品非质量问题不受理")
@@ -328,7 +331,7 @@ def decide(
             return _reject("合规底线", "申请原因不合规，例如索要他人信息、超额索赔或要求违规操作")
         return Decision(
             "clarify", "none", 0, False,
-            "需补充信息", "暂时无法识别具体诉求，需要用户补充问题描述或凭证",
+            "需补充信息", "暂时无法识别具体诉求，请补充问题描述或相关凭证。",
         )
 
     # ---------- 8. 兜底 ----------

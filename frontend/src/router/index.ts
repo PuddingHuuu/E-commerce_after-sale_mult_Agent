@@ -96,6 +96,12 @@ const routes: RouteRecordRaw[] = [
         component: () => import('@/pages/merchant/MerchantConversationsPage.vue'),
         meta: { title: '协同会话' },
       },
+      {
+        path: 'confirmations',
+        name: 'merchant-confirmations',
+        component: () => import('@/pages/merchant/MerchantConfirmationsPage.vue'),
+        meta: { title: '换货确认' },
+      },
     ],
   },
   {

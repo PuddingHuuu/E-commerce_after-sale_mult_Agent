@@ -1,6 +1,7 @@
 import type {
   ConversationDetail,
   ConversationSummary,
+  MerchantConfirmationListItem,
   Message,
   Page,
 } from '@/types/api'
@@ -39,6 +40,40 @@ export const merchantApi = {
       method: 'POST',
       url: `/merchant/conversations/${conversationId}/messages`,
       data: { content },
+    })
+  },
+
+  listConfirmations(params: { status?: string } = {}): Promise<MerchantConfirmationListItem[]> {
+    return apiRequest<MerchantConfirmationListItem[]>('merchant', {
+      method: 'GET',
+      url: '/merchant/confirmations',
+      params,
+    })
+  },
+
+  acceptConfirmation(
+    confirmationId: number,
+    payload: {
+      accepted_spec?: string | null
+      accepted_address?: string | null
+      note?: string | null
+    },
+  ): Promise<MerchantConfirmationListItem> {
+    return apiRequest<MerchantConfirmationListItem>('merchant', {
+      method: 'POST',
+      url: `/merchant/confirmations/${confirmationId}/accept`,
+      data: payload,
+    })
+  },
+
+  rejectConfirmation(
+    confirmationId: number,
+    payload: { note?: string | null } = {},
+  ): Promise<MerchantConfirmationListItem> {
+    return apiRequest<MerchantConfirmationListItem>('merchant', {
+      method: 'POST',
+      url: `/merchant/confirmations/${confirmationId}/reject`,
+      data: payload,
     })
   },
 }

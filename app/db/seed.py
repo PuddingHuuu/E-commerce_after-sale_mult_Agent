@@ -35,6 +35,8 @@ DEMO_MERCHANT_PASSWORD = "Merchant1234"
 SEED_ORDERS_PATH = Path(__file__).resolve().parents[2] / "database" / "orders_seed_data.json"
 SEED_PRODUCTS_PATH = Path(__file__).resolve().parents[2] / "database" / "products_seed.json"
 
+# 已存在的演示库不会重新执行商品种子，启动时从种子文件补齐缺失的可选规格。
+
 
 def _parse_dt(value: str | None) -> datetime | None:
     return datetime.fromisoformat(value) if value else None
@@ -130,6 +132,33 @@ def _seed_products_if_empty(db: Session) -> None:
                 )
             )
         db.add(product)
+    db.flush()
+
+
+def _ensure_demo_skus(db: Session) -> None:
+    """给已存在的演示商品补充种子文件中的可选规格（按 sku_id 幂等）。"""
+    if not SEED_PRODUCTS_PATH.exists():
+        return
+    payload = json.loads(SEED_PRODUCTS_PATH.read_text(encoding="utf-8"))
+    existing_skus = set(db.scalars(select(ProductSKU.sku_id)).all())
+    product_ids = set(db.scalars(select(Product.id)).all())
+    for raw_product in payload.get("products", []):
+        product_id = raw_product.get("id")
+        if product_id not in product_ids:
+            continue
+        for raw in raw_product.get("skus", []):
+            if raw["sku_id"] in existing_skus:
+                continue
+            db.add(
+                ProductSKU(
+                    product_id=product_id,
+                    sku_id=raw["sku_id"],
+                    spec=raw.get("spec"),
+                    price=Decimal(raw["price"]),
+                    status=raw.get("status", "active"),
+                )
+            )
+            existing_skus.add(raw["sku_id"])
     db.flush()
 
 
@@ -603,6 +632,7 @@ def seed_demo_data(db: Session) -> None:
     """Seed demo accounts and data once. Safe to call on every startup."""
     customer, platform, merchant = _ensure_users(db)
     _seed_products_if_empty(db)
+    _ensure_demo_skus(db)
     _seed_orders_if_empty(db)
     _seed_demo_tickets_if_empty(db, customer, platform, merchant)
     _consolidate_customer_conversations(db)

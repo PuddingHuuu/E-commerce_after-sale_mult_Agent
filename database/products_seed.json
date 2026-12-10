@@ -7,7 +7,7 @@
       "name": "无线降噪耳机",
       "category": "数码",
       "brand": "橙心优选",
-      "description": "无线降噪耳机，规格：曜石黑 / 旗舰版。数码类商品。",
+      "description": "无线降噪耳机，旗舰版，提供曜石黑、云白、晨曦蓝三种颜色。数码类商品。",
       "attributes": {
         "sku_prefix": "DIGI",
         "price_tier": "中端"
@@ -21,6 +21,18 @@
           "sku_id": "DIGI-EAR-001",
           "spec": "曜石黑 / 旗舰版",
           "price": "399.00",
+          "status": "active"
+        },
+        {
+          "sku_id": "DIGI-EAR-002",
+          "spec": "云白 / 旗舰版",
+          "price": "399.00",
+          "status": "active"
+        },
+        {
+          "sku_id": "DIGI-EAR-003",
+          "spec": "晨曦蓝 / 旗舰版",
+          "price": "429.00",
           "status": "active"
         }
       ]
@@ -43,6 +55,18 @@
         {
           "sku_id": "DIGI-PHONE-001",
           "spec": "12GB+256GB / 星空蓝",
+          "price": "3299.00",
+          "status": "active"
+        },
+        {
+          "sku_id": "DIGI-PHONE-002",
+          "spec": "12GB+256GB / 曜石黑",
+          "price": "3299.00",
+          "status": "active"
+        },
+        {
+          "sku_id": "DIGI-PHONE-003",
+          "spec": "16GB+512GB / 星空蓝",
           "price": "3299.00",
           "status": "active"
         }
@@ -68,6 +92,18 @@
           "spec": "16GB+512GB / 银灰",
           "price": "4999.00",
           "status": "active"
+        },
+        {
+          "sku_id": "DIGI-LAPTOP-002",
+          "spec": "16GB+512GB / 深空灰",
+          "price": "4999.00",
+          "status": "active"
+        },
+        {
+          "sku_id": "DIGI-LAPTOP-003",
+          "spec": "32GB+1TB / 银灰",
+          "price": "4999.00",
+          "status": "active"
         }
       ]
     },
@@ -89,6 +125,18 @@
         {
           "sku_id": "DIGI-WATCH-001",
           "spec": "46mm / 曜黑",
+          "price": "899.00",
+          "status": "active"
+        },
+        {
+          "sku_id": "DIGI-WATCH-002",
+          "spec": "46mm / 白色",
+          "price": "899.00",
+          "status": "active"
+        },
+        {
+          "sku_id": "DIGI-WATCH-003",
+          "spec": "42mm / 银白",
           "price": "899.00",
           "status": "active"
         }
@@ -114,6 +162,18 @@
           "spec": "22.5W / 云白",
           "price": "129.00",
           "status": "active"
+        },
+        {
+          "sku_id": "DIGI-POWER-002",
+          "spec": "22.5W / 曜石黑",
+          "price": "129.00",
+          "status": "active"
+        },
+        {
+          "sku_id": "DIGI-POWER-003",
+          "spec": "22.5W / 天空蓝",
+          "price": "129.00",
+          "status": "active"
         }
       ]
     },
@@ -137,6 +197,18 @@
           "spec": "87 键 / 茶轴",
           "price": "329.00",
           "status": "active"
+        },
+        {
+          "sku_id": "DIGI-KEYBOARD-002",
+          "spec": "87 键 / 红轴",
+          "price": "329.00",
+          "status": "active"
+        },
+        {
+          "sku_id": "DIGI-KEYBOARD-003",
+          "spec": "104 键 / 茶轴",
+          "price": "329.00",
+          "status": "active"
         }
       ]
     },
@@ -145,7 +217,7 @@
       "name": "人体工学无线鼠标",
       "category": "数码",
       "brand": "橙心优选",
-      "description": "人体工学无线鼠标，规格：静音版 / 灰白。数码类商品。",
+      "description": "人体工学无线鼠标，静音版，提供灰白、曜石黑两种颜色。数码类商品。",
       "attributes": {
         "sku_prefix": "DIGI",
         "price_tier": "入门"
@@ -158,6 +230,12 @@
         {
           "sku_id": "DIGI-MOUSE-001",
           "spec": "静音版 / 灰白",
+          "price": "99.00",
+          "status": "active"
+        },
+        {
+          "sku_id": "DIGI-MOUSE-002",
+          "spec": "静音版 / 曜石黑",
           "price": "99.00",
           "status": "active"
         }
@@ -183,6 +261,18 @@
           "spec": "180Hz / IPS 屏",
           "price": "1099.00",
           "status": "active"
+        },
+        {
+          "sku_id": "DIGI-MONITOR-002",
+          "spec": "180Hz / 白色",
+          "price": "1099.00",
+          "status": "active"
+        },
+        {
+          "sku_id": "DIGI-MONITOR-003",
+          "spec": "165Hz / IPS 屏",
+          "price": "1099.00",
+          "status": "active"
         }
       ]
     },
@@ -204,6 +294,18 @@
         {
           "sku_id": "DIGI-SPEAKER-001",
           "spec": "触屏版 / 浅灰",
+          "price": "259.00",
+          "status": "active"
+        },
+        {
+          "sku_id": "DIGI-SPEAKER-002",
+          "spec": "触屏版 / 曜石黑",
+          "price": "259.00",
+          "status": "active"
+        },
+        {
+          "sku_id": "DIGI-SPEAKER-003",
+          "spec": "触屏版 / 云白",
           "price": "259.00",
           "status": "active"
         }
@@ -229,6 +331,18 @@
           "spec": "防水套装 / 标准版",
           "price": "1299.00",
           "status": "active"
+        },
+        {
+          "sku_id": "DIGI-CAMERA-002",
+          "spec": "防水套装 / 曜石黑",
+          "price": "1299.00",
+          "status": "active"
+        },
+        {
+          "sku_id": "DIGI-CAMERA-003",
+          "spec": "防水套装 / 白色",
+          "price": "1299.00",
+          "status": "active"
         }
       ]
     },
@@ -252,6 +366,18 @@
           "spec": "500ml / 雾蓝",
           "price": "89.00",
           "status": "active"
+        },
+        {
+          "sku_id": "HOME-CUP-002",
+          "spec": "500ml / 曜石黑",
+          "price": "89.00",
+          "status": "active"
+        },
+        {
+          "sku_id": "HOME-CUP-003",
+          "spec": "500ml / 米白",
+          "price": "89.00",
+          "status": "active"
         }
       ]
     },
@@ -260,7 +386,7 @@
       "name": "记忆棉护颈枕",
       "category": "家居",
       "brand": "橙心优选",
-      "description": "记忆棉护颈枕，规格：标准版 / 灰色。家居类商品。",
+      "description": "记忆棉护颈枕，标准版，提供灰色、米白两种颜色。家居类商品。",
       "attributes": {
         "sku_prefix": "HOME",
         "price_tier": "中端"
@@ -273,6 +399,12 @@
         {
           "sku_id": "HOME-PILLOW-001",
           "spec": "标准版 / 灰色",
+          "price": "149.00",
+          "status": "active"
+        },
+        {
+          "sku_id": "HOME-PILLOW-002",
+          "spec": "标准版 / 米白",
           "price": "149.00",
           "status": "active"
         }
@@ -298,6 +430,18 @@
           "spec": "1.8m 床 / 雾灰",
           "price": "329.00",
           "status": "active"
+        },
+        {
+          "sku_id": "HOME-BEDDING-002",
+          "spec": "1.8m 床 / 米白",
+          "price": "329.00",
+          "status": "active"
+        },
+        {
+          "sku_id": "HOME-BEDDING-003",
+          "spec": "1.5m 床 / 雾灰",
+          "price": "329.00",
+          "status": "active"
         }
       ]
     },
@@ -319,6 +463,18 @@
         {
           "sku_id": "HOME-AROMA-001",
           "spec": "300ml / 原木色",
+          "price": "119.00",
+          "status": "active"
+        },
+        {
+          "sku_id": "HOME-AROMA-002",
+          "spec": "300ml / 米白",
+          "price": "119.00",
+          "status": "active"
+        },
+        {
+          "sku_id": "HOME-AROMA-003",
+          "spec": "300ml / 曜石黑",
           "price": "119.00",
           "status": "active"
         }
@@ -344,6 +500,18 @@
           "spec": "5L / 智能款",
           "price": "299.00",
           "status": "active"
+        },
+        {
+          "sku_id": "HOME-FRYER-002",
+          "spec": "5L / 机械款",
+          "price": "299.00",
+          "status": "active"
+        },
+        {
+          "sku_id": "HOME-FRYER-003",
+          "spec": "5L / 白色",
+          "price": "299.00",
+          "status": "active"
         }
       ]
     },
@@ -365,6 +533,18 @@
         {
           "sku_id": "HOME-RICE-001",
           "spec": "4L / 智能预约",
+          "price": "499.00",
+          "status": "active"
+        },
+        {
+          "sku_id": "HOME-RICE-002",
+          "spec": "4L / 曜石黑",
+          "price": "499.00",
+          "status": "active"
+        },
+        {
+          "sku_id": "HOME-RICE-003",
+          "spec": "4L / 米白",
           "price": "499.00",
           "status": "active"
         }
@@ -390,6 +570,18 @@
           "spec": "1600W / 樱花粉",
           "price": "269.00",
           "status": "active"
+        },
+        {
+          "sku_id": "HOME-DRYER-002",
+          "spec": "1600W / 曜石黑",
+          "price": "269.00",
+          "status": "active"
+        },
+        {
+          "sku_id": "HOME-DRYER-003",
+          "spec": "1600W / 米白",
+          "price": "269.00",
+          "status": "active"
         }
       ]
     },
@@ -411,6 +603,18 @@
         {
           "sku_id": "HOME-TOOTHBRUSH-001",
           "spec": "珍珠白 / 基础款",
+          "price": "199.00",
+          "status": "active"
+        },
+        {
+          "sku_id": "HOME-TOOTHBRUSH-002",
+          "spec": "曜石黑 / 基础款",
+          "price": "199.00",
+          "status": "active"
+        },
+        {
+          "sku_id": "HOME-TOOTHBRUSH-003",
+          "spec": "珍珠白 / 升级款",
           "price": "199.00",
           "status": "active"
         }
@@ -436,6 +640,18 @@
           "spec": "白色 / 无极调光",
           "price": "159.00",
           "status": "active"
+        },
+        {
+          "sku_id": "HOME-LAMP-002",
+          "spec": "曜石黑 / 无极调光",
+          "price": "159.00",
+          "status": "active"
+        },
+        {
+          "sku_id": "HOME-LAMP-003",
+          "spec": "白色 / 触控调光",
+          "price": "159.00",
+          "status": "active"
         }
       ]
     },
@@ -444,7 +660,7 @@
       "name": "折叠收纳箱",
       "category": "家居",
       "brand": "橙心优选",
-      "description": "折叠收纳箱，规格：66L / 米白。家居类商品。",
+      "description": "折叠收纳箱，66L，提供米白、灰色两种颜色。家居类商品。",
       "attributes": {
         "sku_prefix": "HOME",
         "price_tier": "入门"
@@ -459,6 +675,12 @@
           "spec": "66L / 米白",
           "price": "59.00",
           "status": "active"
+        },
+        {
+          "sku_id": "HOME-STORAGE-002",
+          "spec": "66L / 灰色",
+          "price": "59.00",
+          "status": "active"
         }
       ]
     },
@@ -467,7 +689,7 @@
       "name": "纯棉基础 T 恤",
       "category": "服饰",
       "brand": "橙心优选",
-      "description": "纯棉基础 T 恤，规格：黑色 / L。服饰类商品。",
+      "description": "纯棉基础 T 恤，提供黑色、白色两种颜色，L / XL 两个尺码。服饰类商品。",
       "attributes": {
         "sku_prefix": "CLOTH",
         "price_tier": "入门"
@@ -480,6 +702,18 @@
         {
           "sku_id": "CLOTH-TSHIRT-001",
           "spec": "黑色 / L",
+          "price": "69.00",
+          "status": "active"
+        },
+        {
+          "sku_id": "CLOTH-TSHIRT-002",
+          "spec": "白色 / L",
+          "price": "69.00",
+          "status": "active"
+        },
+        {
+          "sku_id": "CLOTH-TSHIRT-003",
+          "spec": "黑色 / XL",
           "price": "69.00",
           "status": "active"
         }
@@ -505,6 +739,18 @@
           "spec": "雾灰 / XL",
           "price": "199.00",
           "status": "active"
+        },
+        {
+          "sku_id": "CLOTH-HOODIE-002",
+          "spec": "雾灰 / L",
+          "price": "199.00",
+          "status": "active"
+        },
+        {
+          "sku_id": "CLOTH-HOODIE-003",
+          "spec": "黑色 / XL",
+          "price": "199.00",
+          "status": "active"
         }
       ]
     },
@@ -526,6 +772,18 @@
         {
           "sku_id": "CLOTH-DOWN-001",
           "spec": "米白 / M",
+          "price": "599.00",
+          "status": "active"
+        },
+        {
+          "sku_id": "CLOTH-DOWN-002",
+          "spec": "米白 / L",
+          "price": "599.00",
+          "status": "active"
+        },
+        {
+          "sku_id": "CLOTH-DOWN-003",
+          "spec": "黑色 / M",
           "price": "599.00",
           "status": "active"
         }
@@ -551,6 +809,18 @@
           "spec": "深蓝 / 30",
           "price": "229.00",
           "status": "active"
+        },
+        {
+          "sku_id": "CLOTH-JEANS-002",
+          "spec": "深蓝 / 32",
+          "price": "229.00",
+          "status": "active"
+        },
+        {
+          "sku_id": "CLOTH-JEANS-003",
+          "spec": "浅蓝 / 30",
+          "price": "229.00",
+          "status": "active"
         }
       ]
     },
@@ -572,6 +842,18 @@
         {
           "sku_id": "SPORT-SHOES-001",
           "spec": "黑色 / 42",
+          "price": "329.00",
+          "status": "active"
+        },
+        {
+          "sku_id": "SPORT-SHOES-002",
+          "spec": "黑色 / 40",
+          "price": "329.00",
+          "status": "active"
+        },
+        {
+          "sku_id": "SPORT-SHOES-003",
+          "spec": "白色 / 42",
           "price": "329.00",
           "status": "active"
         }
@@ -597,6 +879,18 @@
           "spec": "米白 / 39",
           "price": "159.00",
           "status": "active"
+        },
+        {
+          "sku_id": "CLOTH-CANVAS-002",
+          "spec": "米白 / 37",
+          "price": "159.00",
+          "status": "active"
+        },
+        {
+          "sku_id": "CLOTH-CANVAS-003",
+          "spec": "黑色 / 39",
+          "price": "159.00",
+          "status": "active"
         }
       ]
     },
@@ -618,6 +912,18 @@
         {
           "sku_id": "CLOTH-BAG-001",
           "spec": "20L / 黑色",
+          "price": "249.00",
+          "status": "active"
+        },
+        {
+          "sku_id": "CLOTH-BAG-002",
+          "spec": "20L / 米白",
+          "price": "249.00",
+          "status": "active"
+        },
+        {
+          "sku_id": "CLOTH-BAG-003",
+          "spec": "20L / 灰色",
           "price": "249.00",
           "status": "active"
         }
@@ -643,6 +949,18 @@
           "spec": "120g / 温和型",
           "price": "89.00",
           "status": "active"
+        },
+        {
+          "sku_id": "BEAUTY-CLEANSER-002",
+          "spec": "120g / 清爽型",
+          "price": "89.00",
+          "status": "active"
+        },
+        {
+          "sku_id": "BEAUTY-CLEANSER-003",
+          "spec": "120g / 敏感肌",
+          "price": "89.00",
+          "status": "active"
         }
       ]
     },
@@ -664,6 +982,18 @@
         {
           "sku_id": "BEAUTY-MASK-001",
           "spec": "10 片装",
+          "price": "69.00",
+          "status": "active"
+        },
+        {
+          "sku_id": "BEAUTY-MASK-002",
+          "spec": "10 片装 / 补水型",
+          "price": "69.00",
+          "status": "active"
+        },
+        {
+          "sku_id": "BEAUTY-MASK-003",
+          "spec": "10 片装 / 修护型",
           "price": "69.00",
           "status": "active"
         }
@@ -689,6 +1019,18 @@
           "spec": "50g / 滋润型",
           "price": "199.00",
           "status": "active"
+        },
+        {
+          "sku_id": "BEAUTY-CREAM-002",
+          "spec": "50g / 清爽型",
+          "price": "199.00",
+          "status": "active"
+        },
+        {
+          "sku_id": "BEAUTY-CREAM-003",
+          "spec": "30g / 滋润型",
+          "price": "199.00",
+          "status": "active"
         }
       ]
     },
@@ -710,6 +1052,18 @@
         {
           "sku_id": "BEAUTY-PERFUME-001",
           "spec": "50ml",
+          "price": "359.00",
+          "status": "active"
+        },
+        {
+          "sku_id": "BEAUTY-PERFUME-002",
+          "spec": "50ml / 花香调",
+          "price": "359.00",
+          "status": "active"
+        },
+        {
+          "sku_id": "BEAUTY-PERFUME-003",
+          "spec": "50ml / 木质调",
           "price": "359.00",
           "status": "active"
         }
@@ -735,6 +1089,18 @@
           "spec": "30 袋装",
           "price": "129.00",
           "status": "active"
+        },
+        {
+          "sku_id": "FOOD-NUTS-002",
+          "spec": "30 袋装 / 混合坚果",
+          "price": "129.00",
+          "status": "active"
+        },
+        {
+          "sku_id": "FOOD-NUTS-003",
+          "spec": "30 袋装 / 每日坚果",
+          "price": "129.00",
+          "status": "active"
         }
       ]
     },
@@ -756,6 +1122,18 @@
         {
           "sku_id": "FOOD-COFFEE-001",
           "spec": "20 包 / 中度烘焙",
+          "price": "79.00",
+          "status": "active"
+        },
+        {
+          "sku_id": "FOOD-COFFEE-002",
+          "spec": "20 包 / 浅度烘焙",
+          "price": "79.00",
+          "status": "active"
+        },
+        {
+          "sku_id": "FOOD-COFFEE-003",
+          "spec": "20 包 / 深度烘焙",
           "price": "79.00",
           "status": "active"
         }
@@ -781,6 +1159,18 @@
           "spec": "250ml × 24 盒",
           "price": "89.00",
           "status": "active"
+        },
+        {
+          "sku_id": "FOOD-MILK-002",
+          "spec": "250ml × 12 盒",
+          "price": "89.00",
+          "status": "active"
+        },
+        {
+          "sku_id": "FOOD-MILK-003",
+          "spec": "250ml × 24 盒 / 低脂",
+          "price": "89.00",
+          "status": "active"
         }
       ]
     },
@@ -802,6 +1192,18 @@
         {
           "sku_id": "FOOD-PROTEIN-001",
           "spec": "香草味 / 1kg",
+          "price": "259.00",
+          "status": "active"
+        },
+        {
+          "sku_id": "FOOD-PROTEIN-002",
+          "spec": "巧克力味 / 1kg",
+          "price": "259.00",
+          "status": "active"
+        },
+        {
+          "sku_id": "FOOD-PROTEIN-003",
+          "spec": "香草味 / 2kg",
           "price": "259.00",
           "status": "active"
         }
@@ -827,6 +1229,18 @@
           "spec": "L 码 / 48 片",
           "price": "119.00",
           "status": "active"
+        },
+        {
+          "sku_id": "BABY-DIAPER-002",
+          "spec": "M 码 / 52 片",
+          "price": "119.00",
+          "status": "active"
+        },
+        {
+          "sku_id": "BABY-DIAPER-003",
+          "spec": "XL 码 / 40 片",
+          "price": "119.00",
+          "status": "active"
         }
       ]
     },
@@ -848,6 +1262,12 @@
         {
           "sku_id": "BABY-WIPES-001",
           "spec": "80 抽 × 6 包",
+          "price": "49.00",
+          "status": "active"
+        },
+        {
+          "sku_id": "BABY-WIPES-002",
+          "spec": "80 抽 × 3 包",
           "price": "49.00",
           "status": "active"
         }
@@ -873,6 +1293,18 @@
           "spec": "183×61cm / 紫色",
           "price": "99.00",
           "status": "active"
+        },
+        {
+          "sku_id": "SPORT-YOGA-002",
+          "spec": "183×61cm / 灰色",
+          "price": "99.00",
+          "status": "active"
+        },
+        {
+          "sku_id": "SPORT-YOGA-003",
+          "spec": "183×61cm / 蓝色",
+          "price": "99.00",
+          "status": "active"
         }
       ]
     },
@@ -894,6 +1326,18 @@
         {
           "sku_id": "SPORT-MASSAGE-001",
           "spec": "便携款 / 灰色",
+          "price": "299.00",
+          "status": "active"
+        },
+        {
+          "sku_id": "SPORT-MASSAGE-002",
+          "spec": "便携款 / 曜石黑",
+          "price": "299.00",
+          "status": "active"
+        },
+        {
+          "sku_id": "SPORT-MASSAGE-003",
+          "spec": "便携款 / 米白",
           "price": "299.00",
           "status": "active"
         }
@@ -919,6 +1363,18 @@
           "spec": "4U / 单拍",
           "price": "269.00",
           "status": "active"
+        },
+        {
+          "sku_id": "SPORT-BADMINTON-002",
+          "spec": "4U / 双拍",
+          "price": "269.00",
+          "status": "active"
+        },
+        {
+          "sku_id": "SPORT-BADMINTON-003",
+          "spec": "5U / 单拍",
+          "price": "269.00",
+          "status": "active"
         }
       ]
     },
@@ -940,6 +1396,18 @@
         {
           "sku_id": "SPORT-JACKET-001",
           "spec": "男款 L / 黑色",
+          "price": "459.00",
+          "status": "active"
+        },
+        {
+          "sku_id": "SPORT-JACKET-002",
+          "spec": "女款 M / 黑色",
+          "price": "459.00",
+          "status": "active"
+        },
+        {
+          "sku_id": "SPORT-JACKET-003",
+          "spec": "男款 L / 军绿色",
           "price": "459.00",
           "status": "active"
         }

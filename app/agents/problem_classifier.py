@@ -92,6 +92,7 @@ def _classify_by_rules(text: str) -> dict[str, Any]:
             "confidence": 0.4,
             "human_damage": None,
             "damage_severity": _pick_severity(text),
+            "target_spec": None,
             "need_human": True,
             "reason": "用户主动要求转人工",
             "source": "rules",
@@ -115,6 +116,7 @@ def _classify_by_rules(text: str) -> dict[str, Any]:
             "confidence": 0.35,
             "human_damage": None,
             "damage_severity": _pick_severity(text),
+            "target_spec": None,
             "need_human": True,
             "reason": "关键词未命中任何问题类型",
             "source": "rules",
@@ -132,6 +134,7 @@ def _classify_by_rules(text: str) -> dict[str, Any]:
         "confidence": round(confidence, 2),
         "human_damage": _detect_human_damage(text),
         "damage_severity": _pick_severity(text),
+        "target_spec": None,
         "need_human": confidence < settings.ai_confidence_threshold,
         "reason": "多个问题类型同时命中" if ambiguous else "",
         "source": "rules",
@@ -202,9 +205,14 @@ def _classify_by_llm(text: str) -> dict[str, Any] | None:
         "即使包裹已经在途，拦截也属于发货环节的操作\n"
         "- 不要自己推算天数、金额或是否符合政策，那是规则层的职责；你只判类别和动作\n"
         "- 确实无法判断类别时，confidence 给 0.3~0.5，不要硬猜\n\n"
+        "## 目标规格 target_spec\n"
+        "仅当用户要换货、换颜色、换尺码或换型号时，从用户原话中提取他希望换成的具体规格短语"
+        "（如「云白色」「M 码」「标准版米白」），去掉“想换成”“麻烦”等无关词。\n"
+        "用户只说“换个颜色”“换一个”但没有说明具体颜色/尺码/型号时，target_spec 填 null，不要猜。\n"
+        "其它诉求（退货、退款、改地址、维修等）一律填 null。\n\n"
         "## 输出\n"
         '{"problem_type":"类别","action":"动作","confidence":0到1,"human_damage":true/false/null,'
-        '"severity":"严重/轻微/null","reason":"一句话理由"}'
+        '"severity":"严重/轻微/null","target_spec":"目标规格或null","reason":"一句话理由"}'
     )
 
     started = time.perf_counter()
@@ -243,6 +251,7 @@ def _classify_by_llm(text: str) -> dict[str, Any] | None:
         "confidence": round(confidence, 4),
         "human_damage": human_damage,
         "damage_severity": data.get("severity") if data.get("severity") in ("严重", "轻微") else _pick_severity(text),
+        "target_spec": str(data.get("target_spec") or "").strip() or None,
         "need_human": confidence < settings.ai_confidence_threshold,
         "reason": str(data.get("reason") or ""),
         "source": "llm",

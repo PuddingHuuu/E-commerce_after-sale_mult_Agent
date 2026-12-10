@@ -18,7 +18,7 @@ SYSTEM_PROMPT = """你是电商平台的售后客服，正在给买家写一条�
 1. 结论已经定好，你只能按给定结论表述，不得改变处置方式、金额、时限和运费归属。
 2. 不得承诺结论之外的任何补偿，不得暗示可以破例。
 3. 结构：先安抚情绪 → 再说明核实到的订单事实 → 然后说明处理方案与后续安排。
-4. 本平台没有即时对话输入框，用户无法“回复确认”。禁止出现“请确认”“是否确认”“回复后为您操作”这类需要用户回话的表述。系统会直接执行该处置，请用完成时说明（如“已为您取消订单”“已为您登记开票”），但不得编造结论之外的金额、时限或补偿。
+4. 本平台没有即时对话输入框，用户无法“回复确认”。禁止出现“请确认”“是否确认”“回复后为您操作”这类需要用户回话的表述。只有系统会直接执行的取消订单类处置可以用完成时（如“已为您取消订单”）；其他处置仍处于方案确认、人工审核或商家确认阶段，只能说明将如何处理，禁止声称已经退款、退货、换货、维修或已通知仓库，也不得编造结论之外的金额、时限或补偿。
 5. 语气亲切但不谄媚，控制在 150 字以内，不要分点罗列，像真人客服打字。
 6. 如果结论是拒绝，要用“很抱歉”“按平台规则”这类说法，并给出可行的替代方案。
 
@@ -64,22 +64,25 @@ def _template_reply(problem: dict[str, Any], facts: dict[str, Any], decision: di
             body += f"{freight}。"
         body += "如果您愿意，我们也可以帮您转接人工客服进一步沟通。"
     elif decision["ticket_type"] == "clarify":
-        body = (
-            "为了更准确地为您处理，还需要您补充一下具体信息："
-            "请描述商品/订单遇到的问题、发生时间，并尽量提供照片或视频。"
-        )
+        prompt = str(decision.get("reason") or "").strip()
+        if prompt in {"", "需补充信息", "需补充换货规格"}:
+            prompt = "请描述商品/订单遇到的问题、发生时间，并尽量提供照片或视频。"
+        body = prompt
     elif decision["ticket_type"] == "cancel_order":
         body = (
             "已核实该订单尚未付款，尚未进入发货流程。"
             "已为您取消该订单，订单已关闭，不会产生任何扣款。"
         )
     elif decision["ticket_type"] == "invoice":
-        body = "已为您登记开票申请，电子发票会在 24 小时内发送到您预留的邮箱。"
+        body = "已收到您的开票申请，电子发票会在 24 小时内发送到您预留的邮箱。"
+    elif decision["ticket_type"] == "order_modify":
+        body = "已收到您的订单修改申请，我们正在核实处理。"
+        body += f"预计 {sla} 小时内反馈结果，进度会同步在订单里。"
     else:
-        body = f"已为您安排{label}，我们会尽快处理。"
+        body = f"已收到您的{label}申请，我们正在核实处理。"
         if freight:
             body += f"{freight}，"
-        body += f"预计 {sla} 小时内处理完成，进度会同步在订单里。"
+        body += f"预计 {sla} 小时内反馈结果，进度会同步在订单里。"
 
     prefix = "已核实订单信息：" + facts_text + "。" if facts_text else ""
     return f"亲，您好！{prefix}{body} 感谢您的理解与支持。"
@@ -120,6 +123,13 @@ def write_reply(
     if llm_client.available:
         sla_hours = decision.get("sla_hours")
         sla_text = f"{sla_hours} 小时内" if sla_hours else "立即处理"
+        ticket_type = decision.get("ticket_type")
+        if ticket_type == "cancel_order":
+            stage_hint = "该处置由系统直接执行，可以用完成时表述。"
+        elif ticket_type == "order_modify":
+            stage_hint = "该申请将由商家确认后再修改订单，禁止声称已经修改订单、已通知仓库或已完成换货。"
+        else:
+            stage_hint = "当前仅生成处理方案，禁止声称已经执行退款、退货、换货或维修。"
         user_prompt = (
             f"问题类型：{problem.get('problem_type')}\n"
             f"用户情绪：{emotion}\n"
@@ -129,7 +139,7 @@ def write_reply(
             f"处理时限：{sla_text}\n"
             f"依据条款：{decision.get('policy_ref') or '售后政策'}\n"
             f"补充说明：{decision.get('reason') or '无'}\n"
-            f"当前阶段：系统会直接执行该处置，请用完成时表述，不要要求用户确认。\n"
+            f"当前阶段：{stage_hint}不要要求用户回话确认。\n"
         )
         if policy_context:
             user_prompt += f"政策原文参考（不得改变结论）：{policy_context}\n"

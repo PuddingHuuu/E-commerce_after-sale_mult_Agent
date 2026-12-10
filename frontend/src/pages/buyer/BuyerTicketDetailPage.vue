@@ -20,7 +20,12 @@ import {
   formatDateTime,
   fromNow,
 } from '@/utils/format'
-import { executionStatusLabels, problemTypeLabel, ticketTypeLabel } from '@/utils/labels'
+import {
+  executionStatusLabels,
+  merchantConfirmationStatusLabels,
+  problemTypeLabel,
+  ticketTypeLabel,
+} from '@/utils/labels'
 import StatusTag from '@/components/common/StatusTag.vue'
 
 const route = useRoute()
@@ -42,9 +47,23 @@ const ticketId = computed(() => Number(route.params.id))
 
 const canFeedback = computed(() => ticket.value?.status === 'awaiting_feedback')
 const canClarify = computed(() => ticket.value?.status === 'awaiting_clarification')
+const clarifySpecOptions = computed<string[]>(() => {
+  const options = ticket.value?.ai_result_json?.classification?.available_specs
+  return Array.isArray(options) ? options.filter((item): item is string => Boolean(item)) : []
+})
 const canCancelTicket = computed(() => {
   const status = ticket.value?.status || ''
-  if (!['ai_processing', 'awaiting_clarification', 'awaiting_feedback', 'waiting_human', 'human_processing', 'executing'].includes(status)) {
+  if (
+    ![
+      'ai_processing',
+      'awaiting_clarification',
+      'awaiting_feedback',
+      'waiting_merchant',
+      'waiting_human',
+      'human_processing',
+      'executing',
+    ].includes(status)
+  ) {
     return false
   }
   const executionStatus = ticket.value?.execution?.status
@@ -82,6 +101,10 @@ const hasHumanStage = computed(() =>
       ['waiting_human', 'human_processing'].includes(ticket.value?.status || ''),
   ),
 )
+const merchantConfirmation = computed(() => ticket.value?.merchant_confirmation ?? null)
+const hasMerchantStage = computed(
+  () => Boolean(merchantConfirmation.value || ticket.value?.status === 'waiting_merchant'),
+)
 
 const progressSteps = computed(() => {
   const status = ticket.value?.status || ''
@@ -97,9 +120,27 @@ const progressSteps = computed(() => {
       key: 'feedback',
       label: '结果确认',
       active: ['awaiting_feedback', 'awaiting_clarification'].includes(status),
-      done: ['waiting_human', 'human_processing', 'resolved', 'closed', 'cancelled'].includes(status),
+      done: [
+        'waiting_merchant',
+        'waiting_human',
+        'human_processing',
+        'resolved',
+        'closed',
+        'cancelled',
+      ].includes(status),
     },
   ]
+  if (hasMerchantStage.value) {
+    const confirmationStatus = merchantConfirmation.value?.status || ''
+    steps.push({
+      key: 'merchant',
+      label: '商家确认',
+      active: status === 'waiting_merchant',
+      done:
+        ['accepted', 'rejected', 'cancelled', 'expired'].includes(confirmationStatus) ||
+        ['resolved', 'closed', 'cancelled'].includes(status),
+    })
+  }
   if (hasHumanStage.value) {
     steps.push({
       key: 'human',
@@ -122,6 +163,7 @@ const statusTitle = computed(() => {
   if (status === 'ai_processing') return 'AI 正在处理您的售后申请'
   if (status === 'awaiting_clarification') return '还需要您补充一些信息'
   if (status === 'awaiting_feedback') return 'AI 已生成处理建议，请确认结果'
+  if (status === 'waiting_merchant') return '已发送商家确认换货规格'
   if (status === 'waiting_human') return '已转人工，正在等待平台客服接入'
   if (status === 'human_processing') return '平台客服正在处理您的问题'
   if (status === 'executing') return '售后执行中'
@@ -141,6 +183,9 @@ const statusDescription = computed(() => {
   }
   if (status === 'awaiting_feedback') {
     return '如果 AI 的建议解决了您的问题，请点击已解决；如果仍有疑问，可以转人工继续沟通。'
+  }
+  if (status === 'waiting_merchant') {
+    return '商品尚未发出，平台已将您的换货/改规格申请发送给商家确认，商家确认后系统会直接更新订单。'
   }
   if (status === 'waiting_human') {
     return 'AI 已停止处理，平台客服接入后即可在对话框内继续沟通。'
@@ -182,7 +227,9 @@ function setupPolling(): void {
     timer = null
   }
   if (!ticket.value) return
-  if (['ai_processing', 'waiting_human', 'executing'].includes(ticket.value.status)) {
+  if (
+    ['ai_processing', 'waiting_merchant', 'waiting_human', 'executing'].includes(ticket.value.status)
+  ) {
     timer = window.setInterval(() => void loadTicket(true), 1800)
   }
 }
@@ -222,9 +269,9 @@ async function confirmSatisfied(): Promise<void> {
   }
 }
 
-async function submitClarification(): Promise<void> {
+async function submitClarification(messageOverride?: string): Promise<void> {
   if (!ticket.value || submittingClarify.value) return
-  const message = clarifyMessage.value.trim()
+  const message = (messageOverride ?? clarifyMessage.value).trim()
   if (!message) {
     ElMessage.warning('请先补充信息')
     return
@@ -240,6 +287,10 @@ async function submitClarification(): Promise<void> {
   } finally {
     submittingClarify.value = false
   }
+}
+
+function chooseSpecOption(spec: string): void {
+  void submitClarification(`想换成${spec}`)
 }
 
 async function requestHuman(): Promise<void> {
@@ -487,7 +538,10 @@ onBeforeUnmount(() => {
             </div>
           </section>
 
-          <section v-if="ticket.execution" class="surface-card execution-card">
+          <section
+            v-if="ticket.execution && !(ticket.execution.execution_type === 'order_modify' && merchantConfirmation)"
+            class="surface-card execution-card"
+          >
             <div class="section-heading">
               <div>
                 <span class="section-icon"><el-icon><Box /></el-icon></span>
@@ -497,7 +551,7 @@ onBeforeUnmount(() => {
                 </div>
               </div>
             </div>
-            <p class="execution-status">
+            <p class="execution-status" :class="`is-${ticket.execution.status}`">
               当前状态：{{ executionStatusLabels[ticket.execution.status] || ticket.execution.status }}
             </p>
             <p v-if="ticket.execution.return_deadline" class="execution-hint">
@@ -525,6 +579,92 @@ onBeforeUnmount(() => {
             </p>
           </section>
 
+          <section v-if="merchantConfirmation" class="surface-card merchant-confirmation-card">
+            <div class="section-heading">
+              <div>
+                <span class="section-icon"><el-icon><Box /></el-icon></span>
+                <div>
+                  <p class="eyebrow">MERCHANT CONFIRMATION</p>
+                  <h2>商家确认</h2>
+                </div>
+              </div>
+              <span
+                class="merchant-status-chip"
+                :class="`is-${merchantConfirmation.status}`"
+              >
+                {{ merchantConfirmationStatusLabels[merchantConfirmation.status] || merchantConfirmation.status }}
+              </span>
+            </div>
+            <dl class="issue-detail">
+              <template v-if="merchantConfirmation.change_type === 'address'">
+                <div class="is-full">
+                  <dt>当前收货信息</dt>
+                  <dd>{{ merchantConfirmation.current_address || '—' }}</dd>
+                </div>
+                <div class="is-full">
+                  <dt>{{ merchantConfirmation.accepted_address ? '确认新地址' : '申请新地址' }}</dt>
+                  <dd>
+                    {{
+                      merchantConfirmation.accepted_address ||
+                      merchantConfirmation.requested_address ||
+                      ticket.ai_result_json?.classification?.target_address ||
+                      '未填写'
+                    }}
+                  </dd>
+                </div>
+              </template>
+              <template v-else>
+                <div>
+                  <dt>当前规格</dt>
+                  <dd>{{ merchantConfirmation.current_spec || '默认规格' }}</dd>
+                </div>
+                <div>
+                  <dt>{{ merchantConfirmation.accepted_spec ? '确认规格' : '申请规格' }}</dt>
+                  <dd>
+                    {{
+                      merchantConfirmation.accepted_spec ||
+                      merchantConfirmation.requested_spec ||
+                      ticket.target_spec ||
+                      '未填写'
+                    }}
+                  </dd>
+                </div>
+              </template>
+              <div v-if="merchantConfirmation.buyer_note">
+                <dt>买家备注</dt>
+                <dd>{{ merchantConfirmation.buyer_note }}</dd>
+              </div>
+              <div v-if="merchantConfirmation.merchant_note">
+                <dt>商家备注</dt>
+                <dd>{{ merchantConfirmation.merchant_note }}</dd>
+              </div>
+              <div v-if="merchantConfirmation.responded_at">
+                <dt>商家响应</dt>
+                <dd>{{ formatDateTime(merchantConfirmation.responded_at) }}</dd>
+              </div>
+            </dl>
+            <p v-if="merchantConfirmation.status === 'pending'" class="execution-hint">
+              商家确认时限：{{ merchantConfirmation.expires_at ? formatDateTime(merchantConfirmation.expires_at) : '—' }}。
+              <template v-if="merchantConfirmation.change_type === 'address'">
+                确认后系统会自动更新订单收货地址，无需您再操作。
+              </template>
+              <template v-else>
+                确认后系统会自动修改订单商品规格，无需您再操作。
+              </template>
+            </p>
+            <p v-else-if="merchantConfirmation.status === 'accepted'" class="execution-hint">
+              <template v-if="merchantConfirmation.change_type === 'address'">
+                商家已确认，订单将按新收货地址发货。
+              </template>
+              <template v-else>
+                商家已确认，订单将按新规格继续发货。
+              </template>
+            </p>
+            <p v-else-if="merchantConfirmation.status === 'expired'" class="execution-hint">
+              商家未在时限内确认，已转平台人工客服继续处理。
+            </p>
+          </section>
+
           <section v-if="canClarify" class="surface-card clarify-card">
             <div class="section-heading">
               <div>
@@ -538,6 +678,19 @@ onBeforeUnmount(() => {
             <p class="clarify-hint">
               AI 还需要一些信息才能继续处理，请补充商品问题、发生时间或期望的处理方式。
             </p>
+            <div v-if="clarifySpecOptions.length" class="clarify-options">
+              <span>可直接选择目标规格：</span>
+              <button
+                v-for="spec in clarifySpecOptions"
+                :key="spec"
+                type="button"
+                class="clarify-option"
+                :disabled="submittingClarify"
+                @click="chooseSpecOption(spec)"
+              >
+                {{ spec }}
+              </button>
+            </div>
             <el-input
               v-model="clarifyMessage"
               type="textarea"
@@ -596,6 +749,10 @@ onBeforeUnmount(() => {
               <div v-if="ticket.expected_resolution">
                 <dt>期望处理方式</dt>
                 <dd>{{ ticket.expected_resolution }}</dd>
+              </div>
+              <div v-if="ticket.target_spec">
+                <dt>期望更换规格</dt>
+                <dd>{{ ticket.target_spec }}</dd>
               </div>
               <div>
                 <dt>AI 分类</dt>
@@ -683,6 +840,15 @@ onBeforeUnmount(() => {
                 <div>
                   <strong>AI 生成处理建议</strong>
                   <p>{{ problemTypeLabel(ticket.problem_type) }}</p>
+                </div>
+              </div>
+              <div v-if="merchantConfirmation">
+                <span :class="{ done: merchantConfirmation.status !== 'pending' }" />
+                <div>
+                  <strong>商家确认</strong>
+                  <p>
+                    {{ merchantConfirmationStatusLabels[merchantConfirmation.status] || merchantConfirmation.status }}
+                  </p>
                 </div>
               </div>
               <div v-if="hasConversation">
@@ -1061,6 +1227,45 @@ onBeforeUnmount(() => {
   line-height: 1.7;
 }
 
+.clarify-card,
+.execution-card {
+  padding: 18px;
+  border-radius: 14px;
+}
+
+.clarify-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 0 12px;
+  color: #8b8b93;
+  font-size: 12px;
+}
+
+.clarify-option {
+  padding: 6px 11px;
+  border: 1px solid #ead9cf;
+  border-radius: 999px;
+  color: #99664f;
+  background: #faf6f2;
+  font-size: 12px;
+  cursor: pointer;
+  transition:
+    border-color 0.2s ease,
+    background 0.2s ease;
+}
+
+.clarify-option:hover:not(:disabled) {
+  border-color: #d8bfae;
+  background: #f7f1ec;
+}
+
+.clarify-option:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
 .clarify-card :deep(.el-textarea) {
   margin-bottom: 14px;
 }
@@ -1078,6 +1283,61 @@ onBeforeUnmount(() => {
   margin: 4px 0 10px;
   color: #2f6fe4;
   font-weight: 600;
+}
+
+.execution-card .execution-status.is-completed {
+  color: #2c7a58;
+}
+
+.execution-card .execution-status.is-failed {
+  color: #b45454;
+}
+
+.execution-card .execution-status.is-cancelled {
+  color: #8b968f;
+}
+
+.merchant-confirmation-card {
+  padding: 18px;
+  border-radius: 14px;
+}
+
+.merchant-confirmation-card .issue-detail {
+  margin-top: 14px;
+}
+
+.merchant-confirmation-card .execution-hint {
+  margin: 12px 0 0;
+}
+
+.merchant-status-chip {
+  flex: 0 0 auto;
+  padding: 4px 9px;
+  border-radius: 999px;
+  color: #7c8d80;
+  background: #f5f8f6;
+  font-size: 12px;
+}
+
+.merchant-status-chip.is-pending {
+  color: #987123;
+  background: #fffaf0;
+}
+
+.merchant-status-chip.is-accepted {
+  color: #2c7a58;
+  background: #eef8f2;
+}
+
+.merchant-status-chip.is-rejected {
+  color: #b45454;
+  background: #fdf1f1;
+}
+
+.merchant-status-chip.is-cancelled,
+.merchant-status-chip.is-expired {
+  color: #8b968f;
+  background: #f5f8f6;
 }
 
 .execution-hint {

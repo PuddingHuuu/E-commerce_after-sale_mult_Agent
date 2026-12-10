@@ -40,6 +40,7 @@ const categoryFilters = computed(() => [
   { key: 'ai_processing', label: 'AI 处理中', value: result.value.counts?.ai_processing ?? 0, accent: 'blue' },
   { key: 'awaiting_clarification', label: '待补充信息', value: result.value.counts?.awaiting_clarification ?? 0, accent: 'orange' },
   { key: 'awaiting_feedback', label: '待确认结果', value: result.value.counts?.awaiting_feedback ?? 0, accent: 'violet' },
+  { key: 'merchant', label: '商家确认', value: result.value.counts?.merchant ?? 0, accent: 'violet' },
   { key: 'human', label: '人工处理中', value: result.value.counts?.human ?? 0, accent: 'green' },
   { key: 'executing', label: '售后执行中', value: result.value.counts?.executing ?? 0, accent: 'blue' },
   { key: 'done', label: '已完成', value: result.value.counts?.done ?? 0, accent: 'gray' },

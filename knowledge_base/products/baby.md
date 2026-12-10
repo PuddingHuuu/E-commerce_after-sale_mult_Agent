@@ -26,7 +26,10 @@ effective_date: 2026-12-08
 | product_id | 商品 | SKU | 规格 | 参考价 | 保修月数 |
 | --- | --- | --- | --- | --- | --- |
 | 6001 | 婴儿纸尿裤 | BABY-DIAPER-001 | L 码 / 48 片 | 119.00 | 0 |
+| 6001 | 婴儿纸尿裤 | BABY-DIAPER-002 | M 码 / 52 片 | 119.00 | 0 |
+| 6001 | 婴儿纸尿裤 | BABY-DIAPER-003 | XL 码 / 40 片 | 119.00 | 0 |
 | 6002 | 婴儿手口湿巾 | BABY-WIPES-001 | 80 抽 × 6 包 | 49.00 | 0 |
+| 6002 | 婴儿手口湿巾 | BABY-WIPES-002 | 80 抽 × 3 包 | 49.00 | 0 |
 
 ## 商品说明
 
@@ -37,12 +40,18 @@ effective_date: 2026-12-08
 - sku_id: BABY-DIAPER-001
 - category: 母婴
 - spec: L 码 / 48 片
+- available_specs: L 码 / 48 片；M 码 / 52 片；XL 码 / 40 片
 - price: 119.00
 - warranty_months: 0
 - is_special_category: false
 - price_tier: 中端
 
 **商品描述**：婴儿纸尿裤，规格：L 码 / 48 片。母婴类商品。
+
+**可选规格**：
+- BABY-DIAPER-001 L 码 / 48 片 · 119.00
+- BABY-DIAPER-002 M 码 / 52 片 · 119.00
+- BABY-DIAPER-003 XL 码 / 40 片 · 119.00
 
 **售后提示**：未拆封可 7 天无理由；拆封后非质量问题不支持退换，质量问题需提供凭证。
 
@@ -53,11 +62,16 @@ effective_date: 2026-12-08
 - sku_id: BABY-WIPES-001
 - category: 母婴
 - spec: 80 抽 × 6 包
+- available_specs: 80 抽 × 6 包；80 抽 × 3 包
 - price: 49.00
 - warranty_months: 0
 - is_special_category: false
 - price_tier: 入门
 
 **商品描述**：婴儿手口湿巾，规格：80 抽 × 6 包。母婴类商品。
+
+**可选规格**：
+- BABY-WIPES-001 80 抽 × 6 包 · 49.00
+- BABY-WIPES-002 80 抽 × 3 包 · 49.00
 
 **售后提示**：未拆封可 7 天无理由；拆封后非质量问题不支持退换，质量问题需提供凭证。

@@ -7,6 +7,7 @@ class ExecutionType(StrEnum):
     REPAIR = "repair"
     REFUND_ONLY = "refund_only"
     CANCEL_ORDER = "cancel_order"
+    ORDER_MODIFY = "order_modify"
     PENDING_MANUAL = "pending_manual"
 
 

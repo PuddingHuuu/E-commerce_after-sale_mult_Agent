@@ -73,6 +73,27 @@ def _ensure_ticket_columns() -> None:
         "operator_note": "ALTER TABLE tickets ADD COLUMN operator_note TEXT",
         "workflow_step": "ALTER TABLE tickets ADD COLUMN workflow_step INT NOT NULL DEFAULT 0",
         "workflow_history": "ALTER TABLE tickets ADD COLUMN workflow_history JSON",
+        "target_spec": "ALTER TABLE tickets ADD COLUMN target_spec VARCHAR(200)",
+    }
+    with engine.begin() as conn:
+        for column, ddl in additions.items():
+            if column not in existing:
+                conn.execute(text(ddl))
+
+
+def _ensure_merchant_confirmation_columns() -> None:
+    """轻量迁移：给已存在的 merchant_confirmations 表补地址修改字段。"""
+    from sqlalchemy import inspect, text
+
+    inspector = inspect(engine)
+    if "merchant_confirmations" not in inspector.get_table_names():
+        return
+    existing = {col["name"] for col in inspector.get_columns("merchant_confirmations")}
+    additions = {
+        "change_type": "ALTER TABLE merchant_confirmations ADD COLUMN change_type VARCHAR(20) NOT NULL DEFAULT 'spec'",
+        "current_address": "ALTER TABLE merchant_confirmations ADD COLUMN current_address TEXT",
+        "requested_address": "ALTER TABLE merchant_confirmations ADD COLUMN requested_address TEXT",
+        "accepted_address": "ALTER TABLE merchant_confirmations ADD COLUMN accepted_address TEXT",
     }
     with engine.begin() as conn:
         for column, ddl in additions.items():
@@ -85,5 +106,6 @@ def init_db() -> None:
 
     Base.metadata.create_all(bind=engine)
     _ensure_ticket_columns()
+    _ensure_merchant_confirmation_columns()
     with SessionLocal() as db:
         seed_demo_data(db)

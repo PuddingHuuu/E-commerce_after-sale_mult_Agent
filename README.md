@@ -234,7 +234,7 @@ knowledge_base/
 ├─ database/
 │  ├─ schema.sql                     # 完整 MySQL 表结构
 │  ├─ products_seed.sql              # 商品主数据 + SKU 建表与测试数据
-│  ├─ products_seed.json             # 41 个商品和 SKU 的 JSON 测试数据
+│  ├─ products_seed.json             # 41 个商品、119 个 SKU 的 JSON 测试数据
 │  ├─ seed_orders_50.sql             # 50 条订单和 72 条明细种子
 │  ├─ orders_seed_data.json          # 后端自动种子使用的订单快照
 │  └─ generate_orders_seed.py
@@ -335,7 +335,7 @@ uv run uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 
 1. 自动建表，并给已有的 `tickets` 表补新增列
 2. 创建三个演示账号和演示商家
-3. 如果商品表为空，自动写入 41 个演示商品和 SKU
+3. 如果商品表为空，自动写入 41 个演示商品和 119 个 SKU；已有商品会补齐缺失规格
 4. 如果订单表为空，自动写入 50 条演示订单
 5. 创建 AI/人工阶段的演示工单和会话
 
@@ -382,6 +382,9 @@ npm run dev
 | POST | `/api/v1/platform/tickets/{id}/resolve` | 提交人工处理结果并结案 |
 | PATCH | `/api/v1/platform/tickets/{id}` | 标记已解决 / 关闭 |
 | GET | `/api/v1/platform/orders` | 平台订单查询 |
+| GET | `/api/v1/merchant/confirmations` | 商家换货确认请求列表（可按状态筛选） |
+| POST | `/api/v1/merchant/confirmations/{id}/accept` | 商家接受换货/改规格，系统更新订单 |
+| POST | `/api/v1/merchant/confirmations/{id}/reject` | 商家拒绝换货/改规格并填写原因 |
 
 ## 测试
 
@@ -391,7 +394,7 @@ npm run dev
 uv run pytest -q
 ```
 
-当前共 73 个测试，覆盖：
+当前共 88 个测试，覆盖：
 
 - 三端登录和角色隔离
 - 订单列表与平台搜索
@@ -424,6 +427,10 @@ uv run pytest -q
 - 退货退款：用户确认后创建执行单，平台确认收货后才自动退款
 - 已付款未发货：确认后直接退款；金额超过 100 元转人工审核
 - 执行单状态机、计划哈希校验、金额校验与审计记录
+- 已付款未发货换货/改规格：AI 从表单描述提取目标规格并校验商品 SKU，商家确认后更新订单
+- 换货描述不清晰时追问可选规格，买家可在详情页一键选择；确实无其他规格时直接给出结论
+- 未发货订单的收货地址修改：AI 提取新地址，商家确认后更新订单收货信息
+- 商家确认仅支持商品目录中的同价规格，执行结果写入 `order_modify` 审计记录
 
 前端构建：
 

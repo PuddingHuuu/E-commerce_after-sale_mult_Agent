@@ -34,6 +34,8 @@ def fallback_handoff(ticket_id: int, reason: str) -> None:
         if ticket is None or ticket.status in {
             TicketStatus.RESOLVED.value,
             TicketStatus.CLOSED.value,
+            TicketStatus.CANCELLED.value,
+            TicketStatus.WAITING_MERCHANT.value,
         }:
             return
         ticket.status = TicketStatus.WAITING_HUMAN.value

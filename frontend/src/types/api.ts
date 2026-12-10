@@ -100,6 +100,56 @@ export interface AgentRun {
   created_at: string
 }
 
+export interface MerchantConfirmation {
+  id: number
+  ticket_id: number
+  merchant_id: number
+  order_item_id: number | null
+  change_type: string
+  current_spec: string | null
+  requested_spec: string | null
+  accepted_spec: string | null
+  current_address: string | null
+  requested_address: string | null
+  accepted_address: string | null
+  status: string
+  buyer_note: string | null
+  merchant_note: string | null
+  expires_at: string | null
+  responded_at: string | null
+  created_at: string
+  updated_at: string
+}
+
+export interface MerchantConfirmationSpecOption {
+  sku_id: string
+  spec: string | null
+  price: string | null
+}
+
+export interface MerchantConfirmationListItem {
+  id: number
+  ticket_id: number
+  order_no: string | null
+  product_name: string | null
+  quantity: number | null
+  change_type: string
+  current_spec: string | null
+  current_price: string | null
+  requested_spec: string | null
+  accepted_spec: string | null
+  current_address: string | null
+  requested_address: string | null
+  accepted_address: string | null
+  status: string
+  buyer_note: string | null
+  merchant_note: string | null
+  expires_at: string | null
+  responded_at: string | null
+  created_at: string
+  available_specs: MerchantConfirmationSpecOption[]
+}
+
 export interface TicketExecution {
   id: number
   ticket_id: number
@@ -147,6 +197,7 @@ export interface Ticket {
   subject: string
   description: string
   expected_resolution: string | null
+  target_spec: string | null
   category: string | null
   problem_type: string | null
   ticket_type: string | null
@@ -172,6 +223,10 @@ export interface Ticket {
       need_human?: boolean
       review_required?: boolean
       review_reason?: string | null
+      target_spec?: string | null
+      target_address?: string | null
+      available_specs?: string[]
+      change_type?: string | null
     }
     ticket_result?: {
       need_human?: boolean
@@ -203,6 +258,7 @@ export interface Ticket {
   order: TicketOrder | null
   selected_order_items: TicketSelectedItem[]
   execution: TicketExecution | null
+  merchant_confirmation: MerchantConfirmation | null
   agent_runs: AgentRun[]
   customer_id?: number
   customer_name?: string

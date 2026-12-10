@@ -86,7 +86,7 @@ STATE_POLICY: dict[OrderPhase, StateRule] = {
     OrderPhase.UNPAID: StateRule(
         allowed_problem_types=_s("订单履约", "其他"),
         allowed_actions=_s("取消", "退", "改", "换", "澄清", "无", "拒绝", "咨询"),
-        allowed_ticket_types=_s("cancel_order", "order_modify", "clarify", "other"),
+        allowed_ticket_types=_s("cancel_order", "order_modify", "clarify", "reject", "other"),
         allowed_resolutions=_s("cancelled", "rejected", "closed"),
         hard_rejects=(
             HardReject(_s("质量问题", "发错货", "物流未收到", "发票与凭证"), _s("*"), "订单未付款，当前诉求不适用"),
@@ -100,7 +100,7 @@ STATE_POLICY: dict[OrderPhase, StateRule] = {
         allowed_problem_types=_s("订单履约", "退换货申请", "发票与凭证", "其他"),
         allowed_actions=_s("催", "改", "取消", "退", "换", "开票", "澄清", "无", "拒绝", "咨询"),
         allowed_ticket_types=_s(
-            "urge_shipment", "order_modify", "refund_only", "invoice", "clarify", "other",
+            "urge_shipment", "order_modify", "refund_only", "invoice", "clarify", "reject", "other",
         ),
         allowed_resolutions=_s("refunded", "rejected", "closed"),
         hard_rejects=(
@@ -113,7 +113,7 @@ STATE_POLICY: dict[OrderPhase, StateRule] = {
         allowed_problem_types=_s("物流未收到", "订单履约", "发票与凭证", "其他"),
         allowed_actions=_s("退", "改", "换", "开票", "澄清", "无", "拒绝", "咨询"),
         allowed_ticket_types=_s(
-            "logistics", "return_refund", "order_modify", "invoice", "clarify", "other",
+            "logistics", "return_refund", "order_modify", "invoice", "clarify", "reject", "other",
         ),
         allowed_resolutions=_s("refunded", "rejected", "closed"),
         hard_rejects=(

@@ -13,6 +13,12 @@ from typing import Any
 from langgraph.graph import END, START, StateGraph
 
 from app.agents.classification.signals import detect_emotion, detect_wants
+from app.agents.classification.spec import (
+    detect_address_intent,
+    detect_spec_intent,
+    extract_address_phrase,
+    resolve_target_spec,
+)
 from app.agents.graph.state import AfterSaleState
 from app.agents.problem_classifier import classify_problem
 from app.core.config import settings
@@ -20,7 +26,7 @@ from app.core.taxonomy import TAXONOMY_VERSION, normalize_action, normalize_prob
 from app.db.session import SessionLocal
 from app.order_ops.query import get_order_snapshot
 from app.product_ops import get_products_for_order_items
-from app.services.ticket_type_decider import build_facts_from_snapshot, decide
+from app.services.ticket_type_decider import Decision, build_facts_from_snapshot, decide
 
 
 def _append_error(state: AfterSaleState, message: str) -> list[str]:
@@ -133,6 +139,68 @@ def decision_node(state: AfterSaleState) -> dict[str, Any]:
     )
     action = normalize_action(classification.get("action"))
     decision = decide(classification.get("problem_type", "其他"), facts, action)
+
+    # 已付款未发货的订单修改：AI 从表单提取目标规格/地址，并用商品或订单数据核实。
+    # 信息不清晰时追问；规格确实不存在时直接给出结论，不占用平台人工。
+    if (
+        decision.ticket_type == "order_modify"
+        and facts.payment_status == "paid"
+        and facts.shipping_status == "unshipped"
+    ):
+        text = f"{state.get('description', '')} {state.get('expected_resolution') or ''}".strip()
+        spec_intent = detect_spec_intent(text, classification.get("target_spec"), action)
+        address_intent = detect_address_intent(text, classification.get("target_address"))
+        classification["spec_intent"] = spec_intent
+        if spec_intent:
+            classification["change_type"] = "spec"
+            classification["target_address"] = None
+            resolved_spec, available_specs = resolve_target_spec(
+                text,
+                classification.get("target_spec"),
+                products,
+            )
+            classification["available_specs"] = available_specs
+            if resolved_spec:
+                classification["target_spec"] = resolved_spec
+            else:
+                classification["target_spec"] = None
+                if available_specs:
+                    options = "、".join(available_specs[:6])
+                    decision = Decision(
+                        "clarify", "none", 0, False, "需补充换货规格",
+                        f"请补充希望更换的颜色、尺码或型号；可选规格：{options}。",
+                    )
+                else:
+                    decision = Decision(
+                        "reject", "none", 0, False, "订单修改",
+                        "该商品暂无可更换的其他规格，本次换货申请无法受理。",
+                    )
+        elif address_intent:
+            classification["change_type"] = "address"
+            classification["target_spec"] = None
+            target_address = (
+                str(classification.get("target_address") or "").strip()
+                or extract_address_phrase(text)
+                or ""
+            )
+            if target_address:
+                classification["target_address"] = target_address[:500]
+            else:
+                classification["target_address"] = None
+                decision = Decision(
+                    "clarify", "none", 0, False, "需补充收货地址",
+                    "请提供新的收货地址，包含省市区、详细地址，最好同时提供收货人和电话。",
+                )
+        else:
+            # 未说明要改规格还是地址，先追问而不是直接转人工
+            classification["change_type"] = None
+            classification["target_spec"] = None
+            classification["target_address"] = None
+            decision = Decision(
+                "clarify", "none", 0, False, "需补充修改内容",
+                "请说明需要修改的内容：商品规格（颜色/尺码/型号）或收货地址。",
+            )
+
     if decision.ticket_type in {"reject", "clarify", "cancel_order"}:
         # 打回/澄清/未付款取消是确定性安全动作，不因分类歧义强制转人工
         need_human = decision.need_human

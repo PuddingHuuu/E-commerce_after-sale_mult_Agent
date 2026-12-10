@@ -82,12 +82,34 @@ class ExecutionOut(ORMModel):
     updated_at: datetime
 
 
+class MerchantConfirmationOut(ORMModel):
+    id: int
+    ticket_id: int
+    merchant_id: int
+    order_item_id: int | None = None
+    change_type: str = "spec"
+    current_spec: str | None = None
+    requested_spec: str | None = None
+    accepted_spec: str | None = None
+    current_address: str | None = None
+    requested_address: str | None = None
+    accepted_address: str | None = None
+    status: str
+    buyer_note: str | None = None
+    merchant_note: str | None = None
+    expires_at: datetime | None = None
+    responded_at: datetime | None = None
+    created_at: datetime
+    updated_at: datetime
+
+
 class TicketOut(BaseModel):
     id: int
     ticket_no: str
     subject: str
     description: str
     expected_resolution: str | None = None
+    target_spec: str | None = None
     category: str | None = None
     problem_type: str | None = None
     ticket_type: str | None = None
@@ -113,6 +135,7 @@ class TicketOut(BaseModel):
     order: TicketOrderOut | None = None
     selected_order_items: list[TicketSelectedItemOut] = []
     execution: ExecutionOut | None = None
+    merchant_confirmation: MerchantConfirmationOut | None = None
     agent_runs: list[AgentRunOut] = []
 
 
@@ -142,6 +165,45 @@ class TicketClarifyRequest(BaseModel):
     message: str = Field(min_length=1, max_length=1000)
 
 
+class MerchantConfirmationSpecOption(BaseModel):
+    sku_id: str
+    spec: str | None = None
+    price: Decimal | None = None
+
+
+class MerchantConfirmationListItem(BaseModel):
+    id: int
+    ticket_id: int
+    order_no: str | None = None
+    product_name: str | None = None
+    quantity: int | None = None
+    change_type: str = "spec"
+    current_spec: str | None = None
+    current_price: Decimal | None = None
+    requested_spec: str | None = None
+    accepted_spec: str | None = None
+    current_address: str | None = None
+    requested_address: str | None = None
+    accepted_address: str | None = None
+    status: str
+    buyer_note: str | None = None
+    merchant_note: str | None = None
+    expires_at: datetime | None = None
+    responded_at: datetime | None = None
+    created_at: datetime
+    available_specs: list[MerchantConfirmationSpecOption] = []
+
+
+class MerchantConfirmationAcceptRequest(BaseModel):
+    accepted_spec: str | None = Field(default=None, max_length=200)
+    accepted_address: str | None = Field(default=None, max_length=500)
+    note: str | None = Field(default=None, max_length=500)
+
+
+class MerchantConfirmationRejectRequest(BaseModel):
+    note: str | None = Field(default=None, max_length=500)
+
+
 class ReturnShipmentRequest(BaseModel):
     carrier: str = Field(min_length=1, max_length=64)
     tracking_no: str = Field(min_length=1, max_length=64)
@@ -158,6 +220,7 @@ class TicketSummaryOut(BaseModel):
     awaiting_feedback: int
     waiting_human: int
     human_processing: int
+    waiting_merchant: int = 0
     executing: int = 0
     resolved: int
     closed: int

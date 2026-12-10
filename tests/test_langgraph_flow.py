@@ -371,23 +371,14 @@ def test_unpaid_order_can_cancel_without_refund(client, auth_headers):
         headers=auth_headers["platform"],
     )
     payload = ticket.json()
-    assert payload["status"] == "awaiting_feedback"
+    # 未付款取消属于系统直接执行的处置，创建后即结案
+    assert payload["status"] == "resolved"
     assert payload["ticket_type"] == "cancel_order"
+    assert payload["resolution"] == "cancelled"
     assert payload["ai_result_json"]["ticket_result"]["resolution"] == "cancelled"
-    assert payload["ai_result_json"]["ticket_result"]["order_update_plan"]["resolution"] == "cancelled"
     assert payload["ai_result_json"]["verify"]["passed"] is True
-    assert "确认" in payload["ai_reply"]
+    assert "已为您取消" in payload["ai_reply"]
     assert "已为您登记取消" not in payload["ai_reply"]
-
-    feedback = client.post(
-        f"/api/v1/buyer/tickets/{ticket_id}/feedback",
-        headers=auth_headers["consumer"],
-        json={"satisfied": True},
-    )
-    assert feedback.status_code == 200, feedback.text
-    assert feedback.json()["conversation_id"] is None
-    assert feedback.json()["ticket"]["status"] == "resolved"
-    assert feedback.json()["ticket"]["ai_result_json"]["order_update"]["applied"] is True
 
     order = client.get(
         f"/api/v1/platform/orders/{order_id}",
@@ -475,7 +466,7 @@ def test_clarify_round_limit_hands_off(client, auth_headers, recent_order_id):
     assert payload["ai_result_json"]["clarification_round"] == 2
 
 
-def test_langgraph_missing_sign_time_hands_off(client, auth_headers):
+def test_langgraph_missing_sign_time_estimated_from_order(client, auth_headers):
     order_id = _create_order("68.00", missing_received_at=True)
 
     ticket_id = _create_ticket(
@@ -490,9 +481,11 @@ def test_langgraph_missing_sign_time_hands_off(client, auth_headers):
         headers=auth_headers["consumer"],
     )
     payload = ticket.json()
-    assert payload["status"] in {"waiting_human", "human_processing"}
-    assert payload["conversation_id"] is not None
-    assert "转接人工客服" in payload["ai_reply"]
+    # 缺少签收时间时按订单更新时间估算，15 天质量问题换货仍可自动出方案
+    assert payload["status"] == "awaiting_feedback"
+    assert payload["ticket_type"] == "exchange"
+    assert payload["ai_result_json"]["verify"]["passed"] is True
+    assert "换货" in payload["ai_reply"]
 
 
 def test_return_refund_waits_for_receipt_before_refund(client, auth_headers, recent_order_id):

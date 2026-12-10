@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { ChatDotRound, ShoppingBag } from '@element-plus/icons-vue'
+import { Bell, ChatDotRound, ShoppingBag } from '@element-plus/icons-vue'
 import RoleRail from '@/components/layout/RoleRail.vue'
 import { useAuthStore } from '@/stores/auth'
 
@@ -29,9 +29,14 @@ async function logout(): Promise<void> {
           </span>
         </router-link>
 
-        <div class="merchant-nav">
-          <span><el-icon><ChatDotRound /></el-icon> 协同会话</span>
-        </div>
+        <nav class="merchant-nav">
+          <router-link to="/merchant/conversations">
+            <el-icon><ChatDotRound /></el-icon> 协同会话
+          </router-link>
+          <router-link to="/merchant/confirmations">
+            <el-icon><Bell /></el-icon> 换货确认
+          </router-link>
+        </nav>
 
         <div class="merchant-user">
           <span class="merchant-store">{{ user?.store_name || user?.display_name || '商家' }}</span>
@@ -122,7 +127,7 @@ async function logout(): Promise<void> {
   gap: 5px;
 }
 
-.merchant-nav span {
+.merchant-nav a {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -130,8 +135,18 @@ async function logout(): Promise<void> {
   padding: 0 13px;
   border-radius: 9px;
   color: #55705c;
-  background: #eef5ef;
   font-size: 13px;
+  transition: background 0.2s ease;
+}
+
+.merchant-nav a:hover {
+  background: #f3f8f4;
+}
+
+.merchant-nav a.router-link-active {
+  color: #3f5a47;
+  background: #eef5ef;
+  font-weight: 600;
 }
 
 .merchant-user {

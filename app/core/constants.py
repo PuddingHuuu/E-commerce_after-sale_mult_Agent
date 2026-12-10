@@ -13,6 +13,7 @@ class TicketStatus(StrEnum):
     AWAITING_FEEDBACK = "awaiting_feedback"
     WAITING_HUMAN = "waiting_human"
     HUMAN_PROCESSING = "human_processing"
+    WAITING_MERCHANT = "waiting_merchant"
     EXECUTING = "executing"
     RESOLVED = "resolved"
     CLOSED = "closed"
@@ -34,6 +35,7 @@ class MessageSender(StrEnum):
 
 class TicketGroup(StrEnum):
     AI = "ai"
+    MERCHANT = "merchant"
     HUMAN = "human"
     ENDED = "ended"
 
@@ -44,6 +46,7 @@ TICKET_GROUP_STATUSES: dict[TicketGroup, tuple[str, ...]] = {
         TicketStatus.AWAITING_CLARIFICATION,
         TicketStatus.AWAITING_FEEDBACK,
     ),
+    TicketGroup.MERCHANT: (TicketStatus.WAITING_MERCHANT,),
     TicketGroup.HUMAN: (
         TicketStatus.WAITING_HUMAN,
         TicketStatus.HUMAN_PROCESSING,

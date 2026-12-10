@@ -51,7 +51,7 @@ MySQL 里一个数据库也常叫 schema。
 | --- | --- |
 | `schema.sql` | 后端完整表结构，包含商品、用户、商家、登录会话、订单、工单、Agent 日志、会话和消息 |
 | `products_seed.sql` | 商品主数据和 SKU 的建表 + 测试数据，可重复执行 |
-| `products_seed.json` | 41 个商品和 SKU 的 JSON 测试数据 |
+| `products_seed.json` | 41 个商品、119 个 SKU 的 JSON 测试数据 |
 | `seed_orders_50.sql` | 50 条订单 + 72 条订单明细的 MySQL 种子数据 |
 | `orders_seed_data.json` | 后端启动时自动写入 50 条订单所使用的 JSON 快照 |
 | `generate_orders_seed.py` | 同时生成 SQL 和 JSON 的订单种子生成器 |
@@ -103,7 +103,7 @@ tickets 1 ── N ticket_agent_runs
 3. 订单表为空时读取 `orders_seed_data.json` 写入 50 条订单
 4. 创建 AI 处理中、转人工、人工处理中、已完成等演示工单和会话
 
-后端启动时如果 `products` 表为空，会自动读取 `products_seed.json` 写入 41 个商品和 SKU。也可以手动执行脚本：
+后端启动时如果 `products` 表为空，会自动读取 `products_seed.json` 写入商品和 SKU；已有商品表会自动补齐缺失的可选规格。也可以手动执行脚本：
 
 ```bash
 mysql -h 100.73.70.4 -P 3306 -u root -p \

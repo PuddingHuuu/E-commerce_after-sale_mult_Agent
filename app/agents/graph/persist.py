@@ -20,6 +20,10 @@ from app.order_ops import (
     ticket_selected_item_ids,
 )
 from app.services.conversation_service import transfer_ticket_to_human
+from app.services.merchant_confirmation_service import (
+    create_address_confirmation_for_ticket,
+    create_confirmation_for_ticket,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -194,6 +198,58 @@ def persist_node(state: AfterSaleState) -> dict[str, Any]:
             "original_description": original_description,
         }
 
+        # 目标规格/地址由分类 Agent 从表单描述中提取，并经商品或订单数据核实
+        extracted_target_spec = str(classification.get("target_spec") or "").strip()
+        extracted_target_address = str(classification.get("target_address") or "").strip()
+        if extracted_target_spec:
+            ticket.target_spec = extracted_target_spec[:200]
+        change_type = str(classification.get("change_type") or "spec")
+
+        verify_passed = bool(verify.get("passed"))
+        paid_unshipped = (
+            order is not None
+            and order.order_status == "pending_shipment"
+            and order.payment_status == "paid"
+            and order.shipping_status == "unshipped"
+        )
+        # 买家未勾选商品时，仅单商品订单可以无歧义地定位要修改的商品项
+        selected_items = list(ticket.selected_items or [])
+        if not selected_items and order is not None and len(order.items) == 1:
+            selected_items = list(order.items)
+        merchant_spec_eligible = (
+            ticket_type == "order_modify"
+            and change_type == "spec"
+            and paid_unshipped
+            and bool((ticket.target_spec or "").strip())
+            and len(selected_items) == 1
+            and verify_passed
+            and not state.get("errors")
+            and not decision.get("need_human")
+            and (state.get("gate") or {}).get("verdict") == "allow"
+        )
+        merchant_address_eligible = (
+            ticket_type == "order_modify"
+            and change_type == "address"
+            and paid_unshipped
+            and bool(extracted_target_address)
+            and verify_passed
+            and not state.get("errors")
+            and not decision.get("need_human")
+            and (state.get("gate") or {}).get("verdict") == "allow"
+        )
+        merchant_modify_eligible = merchant_spec_eligible or merchant_address_eligible
+        # 已付款未发货的修改申请若信息不完整，交给人工而不是静默进入待反馈
+        manual_modify_reason: str | None = None
+        if (
+            ticket_type == "order_modify"
+            and paid_unshipped
+            and not merchant_modify_eligible
+            and verify_passed
+            and not state.get("errors")
+            and not decision.get("need_human")
+        ):
+            manual_modify_reason = "未发货订单修改缺少明确目标规格/地址或仅支持单件商品修改，需人工确认"
+
         if decision.get("ticket_type") == "reject":
             ticket.status = TicketStatus.RESOLVED.value
             ticket.resolution = "rejected"
@@ -213,18 +269,50 @@ def persist_node(state: AfterSaleState) -> dict[str, Any]:
             ticket.resolution = None
             if order is not None:
                 order.after_sale_status = "processing"
+        elif merchant_modify_eligible and order is not None:
+            # 已付款未发货换货/改地址：发给商家确认，商家确认后再改订单
+            if merchant_address_eligible:
+                confirmation = create_address_confirmation_for_ticket(
+                    db, ticket, order, extracted_target_address
+                )
+                ticket.ai_reply = (
+                    "已收到您的收货地址修改请求，已发送商家确认。"
+                    "商家确认后，系统会更新订单收货地址，请留意处理结果。"
+                )
+            else:
+                confirmation = create_confirmation_for_ticket(db, ticket, order)
+                ticket.ai_reply = (
+                    "已收到您的换货/改规格请求，已发送商家确认。"
+                    "商家确认可换规格后，系统会更新订单，请留意处理结果。"
+                )
+            ticket_result["reply"] = ticket.ai_reply
+            ticket_result["need_human"] = False
+            ticket.ai_result_json["ticket_result"] = ticket_result
+            ticket.ai_result_json["merchant_confirmation"] = {
+                "id": confirmation.id,
+                "status": confirmation.status,
+                "change_type": confirmation.change_type,
+                "requested_spec": confirmation.requested_spec,
+                "current_spec": confirmation.current_spec,
+                "requested_address": confirmation.requested_address,
+                "current_address": confirmation.current_address,
+            }
+            ticket.status = TicketStatus.WAITING_MERCHANT.value
+            ticket.escalation_reason = None
+            order.after_sale_status = "processing"
         else:
             need_human = bool(
                 decision.get("need_human")
                 or (verify and not verify.get("passed"))
                 or state.get("errors")
                 or clarify_exhausted
+                or manual_modify_reason
             )
             if need_human:
                 reason = (
                     "澄清轮次已用完，仍需人工核实"
                     if clarify_exhausted
-                    else _handoff_reason(state)
+                    else manual_modify_reason or _handoff_reason(state)
                 )
                 ticket.status = TicketStatus.WAITING_HUMAN.value
                 ticket.escalation_reason = reason[:500]

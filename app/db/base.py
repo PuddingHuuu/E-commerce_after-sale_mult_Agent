@@ -27,6 +27,7 @@ def load_models() -> None:
         Conversation,
         ConversationMessage,
         Merchant,
+        MerchantConfirmation,
         Order,
         OrderItem,
         Product,

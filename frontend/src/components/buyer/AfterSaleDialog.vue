@@ -301,7 +301,7 @@ async function submit(): Promise<void> {
           :rows="5"
           maxlength="1200"
           show-word-limit
-          placeholder="请描述商品问题、发生时间、当前状态和期望的处理方式，至少 10 个字"
+          placeholder="请描述商品问题、发生时间、当前状态和期望的处理方式，至少 10 个字；换货请写明希望更换的颜色/尺码/型号"
         />
       </el-form-item>
 
@@ -313,6 +313,10 @@ async function submit(): Promise<void> {
         />
       </el-form-item>
     </el-form>
+
+    <p v-if="selectedOrder" class="spec-hint">
+      换货或改规格请在问题描述中写明希望更换的颜色、尺码或型号，便于系统核实商品规格。
+    </p>
 
     <p v-if="selectedOrder" class="selected-note">
       当前选择：{{ selectedOrder.order_no }} · 已选 {{ form.order_item_ids.length }} 件商品 ·
@@ -506,6 +510,13 @@ async function submit(): Promise<void> {
   margin-top: 5px;
   color: #c2861a;
   font-size: 12px;
+}
+
+.spec-hint {
+  margin-top: 5px;
+  color: #a4a4ac;
+  font-size: 11px;
+  line-height: 1.5;
 }
 
 .locked-order {

@@ -21,6 +21,7 @@ from app.core.constants import workflow_step_kinds, workflow_steps
 from app.schemas.ticket import (
     AgentRunOut,
     ExecutionOut,
+    MerchantConfirmationOut,
     TicketAdminOut,
     TicketOrderOut,
     TicketOut,
@@ -142,6 +143,7 @@ def serialize_ticket(ticket: Ticket, order: Order | None = None) -> TicketOut:
         subject=ticket.subject,
         description=ticket.description,
         expected_resolution=ticket.expected_resolution,
+        target_spec=ticket.target_spec,
         category=ticket.category,
         problem_type=ticket.problem_type,
         ticket_type=ticket.ticket_type,
@@ -169,6 +171,11 @@ def serialize_ticket(ticket: Ticket, order: Order | None = None) -> TicketOut:
             TicketSelectedItemOut.model_validate(item) for item in ticket.selected_items
         ],
         execution=ExecutionOut.model_validate(ticket.execution) if ticket.execution else None,
+        merchant_confirmation=(
+            MerchantConfirmationOut.model_validate(ticket.merchant_confirmation)
+            if ticket.merchant_confirmation
+            else None
+        ),
         agent_runs=[AgentRunOut.model_validate(run) for run in ticket.agent_runs],
     )
 

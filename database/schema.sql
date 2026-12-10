@@ -215,6 +215,7 @@ CREATE TABLE IF NOT EXISTS tickets (
 	subject VARCHAR(200) NOT NULL, 
 	description TEXT NOT NULL, 
 	expected_resolution VARCHAR(500),
+	target_spec VARCHAR(200),
 	category VARCHAR(32),
 	problem_type VARCHAR(32),
 	ticket_type VARCHAR(32),
@@ -289,6 +290,36 @@ CREATE TABLE IF NOT EXISTS ticket_executions (
 	KEY `ix_ticket_executions_execution_type` (`execution_type`),
 	KEY `ix_ticket_executions_status` (`status`),
 	FOREIGN KEY(ticket_id) REFERENCES tickets (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+-- merchant_confirmations
+CREATE TABLE IF NOT EXISTS merchant_confirmations (
+	id BIGINT NOT NULL AUTO_INCREMENT,
+	ticket_id BIGINT NOT NULL,
+	merchant_id BIGINT NOT NULL,
+	order_item_id BIGINT UNSIGNED,
+	change_type VARCHAR(20) NOT NULL DEFAULT 'spec',
+	current_spec VARCHAR(200),
+	requested_spec VARCHAR(200),
+	accepted_spec VARCHAR(200),
+	current_address VARCHAR(500),
+	requested_address TEXT,
+	accepted_address TEXT,
+	status VARCHAR(20) NOT NULL,
+	buyer_note TEXT,
+	merchant_note TEXT,
+	expires_at DATETIME,
+	responded_at DATETIME,
+	created_at DATETIME NOT NULL,
+	updated_at DATETIME NOT NULL,
+	PRIMARY KEY (id),
+	UNIQUE KEY `uq_merchant_confirmations_ticket_id` (`ticket_id`),
+	KEY `ix_merchant_confirmations_merchant_id` (`merchant_id`),
+	KEY `ix_merchant_confirmations_order_item_id` (`order_item_id`),
+	KEY `ix_merchant_confirmations_change_type` (`change_type`),
+	KEY `ix_merchant_confirmations_status` (`status`),
+	FOREIGN KEY(ticket_id) REFERENCES tickets (id) ON DELETE CASCADE,
+	FOREIGN KEY(order_item_id) REFERENCES order_items (id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- ticket_agent_runs

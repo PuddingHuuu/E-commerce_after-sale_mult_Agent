@@ -42,6 +42,7 @@ export const ticketStatusMeta: Record<string, Meta> = {
   ai_processing: { label: 'AI 处理中', tone: 'blue' },
   awaiting_clarification: { label: '待补充信息', tone: 'amber' },
   awaiting_feedback: { label: '待用户反馈', tone: 'violet' },
+  waiting_merchant: { label: '等待商家确认', tone: 'violet' },
   waiting_human: { label: '等待人工接入', tone: 'amber' },
   human_processing: { label: '人工处理中', tone: 'green' },
   executing: { label: '售后执行中', tone: 'blue' },
@@ -148,9 +149,18 @@ export const buyerOrderTabs = [
 
 export const platformTicketGroups = [
   { key: 'ai', label: 'AI 处理中' },
+  { key: 'merchant', label: '商家确认' },
   { key: 'human', label: '转人工' },
   { key: 'ended', label: '已结束' },
 ]
+
+export const merchantConfirmationStatusLabels: Record<string, string> = {
+  pending: '待商家确认',
+  accepted: '商家已确认',
+  rejected: '商家已拒绝',
+  cancelled: '确认已取消',
+  expired: '确认已过期',
+}
 
 export const platformConversationFilters = [
   { key: '', label: '全部' },

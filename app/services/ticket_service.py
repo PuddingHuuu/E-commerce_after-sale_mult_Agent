@@ -28,6 +28,10 @@ from app.order_ops import (
 )
 from app.order_ops.confirmation import extract_order_update_plan
 from app.schemas.common import Page
+from app.services.merchant_confirmation_service import (
+    cancel_confirmation_for_ticket,
+    expire_due_confirmations,
+)
 from app.schemas.ticket import (
     TicketAdminOut,
     TicketClarifyRequest,
@@ -54,6 +58,7 @@ BUYER_TICKET_GROUPS: dict[str, tuple[str, ...]] = {
     "ai_processing": (TicketStatus.AI_PROCESSING.value,),
     "awaiting_clarification": (TicketStatus.AWAITING_CLARIFICATION.value,),
     "awaiting_feedback": (TicketStatus.AWAITING_FEEDBACK.value,),
+    "merchant": (TicketStatus.WAITING_MERCHANT.value,),
     "human": (TicketStatus.WAITING_HUMAN.value, TicketStatus.HUMAN_PROCESSING.value),
     "executing": (TicketStatus.EXECUTING.value,),
     "done": (TicketStatus.RESOLVED.value, TicketStatus.CLOSED.value),
@@ -116,6 +121,7 @@ def _buyer_hide_internal_runs(ticket_out: TicketOut) -> TicketOut:
 
 
 def get_buyer_ticket(db: Session, customer_id: int, ticket_id: int) -> TicketOut:
+    expire_due_confirmations(db, customer_id=customer_id, ticket_id=ticket_id)
     ticket = db.get(Ticket, ticket_id)
     if ticket is None or ticket.customer_id != customer_id:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="售后单不存在")
@@ -131,6 +137,8 @@ def list_buyer_tickets(
     group: str | None = None,
     keyword: str | None = None,
 ) -> Page[TicketOut]:
+    expire_due_confirmations(db, customer_id=customer_id)
+
     term = (keyword or "").strip()
     conditions = [Ticket.customer_id == customer_id]
     joins_order = bool(term)
@@ -275,6 +283,7 @@ CANCELLABLE_TICKET_STATUSES = {
     TicketStatus.AWAITING_FEEDBACK.value,
     TicketStatus.WAITING_HUMAN.value,
     TicketStatus.HUMAN_PROCESSING.value,
+    TicketStatus.WAITING_MERCHANT.value,
     TicketStatus.EXECUTING.value,
 }
 
@@ -309,6 +318,7 @@ def cancel_ticket(
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="当前售后单不能取消")
 
     cancel_execution_for_ticket(db, ticket)
+    cancel_confirmation_for_ticket(db, ticket)
 
     now = datetime.now()
     data = dict(ticket.ai_result_json or {})
@@ -469,6 +479,8 @@ def update_platform_ticket(
     }:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="工单已结束")
 
+    cancel_confirmation_for_ticket(db, ticket)
+
     ticket.status = new_status
     ticket.assignee_id = ticket.assignee_id or platform_user.id
     ticket.updated_at = datetime.now()
@@ -498,6 +510,8 @@ def resolve_ticket(db: Session, ticket_id: int, payload, operator: User) -> Tick
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="工单已取消")
     if payload.resolution not in RESOLUTION_LABELS:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="处理结果不合法")
+
+    cancel_confirmation_for_ticket(db, ticket)
 
     ticket.resolution = payload.resolution
     ticket.return_tracking_no = payload.return_tracking_no
@@ -538,9 +552,15 @@ def advance_workflow(db: Session, ticket_id: int, note: str | None, operator: Us
     ):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="工单已结束")
 
-    # 客服点「完成本步」即视为接手：待反馈 / 待接入的工单转入人工处理
-    if ticket.status in (TicketStatus.AWAITING_FEEDBACK.value, TicketStatus.WAITING_HUMAN.value):
+    # 客服点「完成本步」即视为接手：待反馈 / 待接入 / 待商家确认的工单转入人工处理
+    if ticket.status in (
+        TicketStatus.AWAITING_FEEDBACK.value,
+        TicketStatus.WAITING_HUMAN.value,
+        TicketStatus.WAITING_MERCHANT.value,
+    ):
         ticket.status = TicketStatus.HUMAN_PROCESSING.value
+
+    cancel_confirmation_for_ticket(db, ticket)
 
     steps = workflow_steps(ticket.ticket_type)
     current = ticket.workflow_step or 0

@@ -33,6 +33,7 @@ class Ticket(Base):
     subject: Mapped[str] = mapped_column(String(200), nullable=False)
     description: Mapped[str] = mapped_column(Text, nullable=False)
     expected_resolution: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    target_spec: Mapped[str | None] = mapped_column(String(200), nullable=True)
     category: Mapped[str | None] = mapped_column(String(32), nullable=True, index=True)
     problem_type: Mapped[str | None] = mapped_column(String(32), nullable=True, index=True)
     ticket_type: Mapped[str | None] = mapped_column(String(32), nullable=True, index=True)
@@ -86,6 +87,12 @@ class Ticket(Base):
         lazy="selectin",
     )
     execution: Mapped["TicketExecution | None"] = relationship(  # noqa: F821
+        back_populates="ticket",
+        uselist=False,
+        cascade="all, delete-orphan",
+        lazy="selectin",
+    )
+    merchant_confirmation: Mapped["MerchantConfirmation | None"] = relationship(  # noqa: F821
         back_populates="ticket",
         uselist=False,
         cascade="all, delete-orphan",
