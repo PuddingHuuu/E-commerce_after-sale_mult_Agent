@@ -21,7 +21,9 @@ from app.agents.problem_classifier import classify_problem
 from app.agents.reply_writer import write_reply
 from app.core.constants import TicketStatus
 from app.db.session import SessionLocal
-from app.models import Order, Ticket, TicketAgentRun
+from sqlalchemy import select
+
+from app.models import Order, ProductSKU, Ticket, TicketAgentRun
 from app.order_ops import (
     apply_after_sale_result,
     resolve_target_items,
@@ -32,6 +34,22 @@ from app.core.taxonomy import AUTO_EXECUTE_TICKET_TYPES, TICKET_TYPE_RESOLUTION
 from app.services.ticket_type_decider import build_facts, decide
 
 logger = logging.getLogger(__name__)
+
+
+def _available_specs(db: Any, items: list[Any]) -> list[str]:
+    """查商品主数据，拿到该商品所有可换规格。"""
+    product_ids = {getattr(item, 'product_id', None) for item in items}
+    product_ids.discard(None)
+    if not product_ids:
+        return []
+    try:
+        rows = db.scalars(
+            select(ProductSKU.spec).where(ProductSKU.product_id.in_(product_ids))
+        ).all()
+        return sorted({str(row) for row in rows if row})
+    except Exception:
+        logger.exception("查询商品规格失败，按无规格数据处理")
+        return []
 
 
 def _add_run(
@@ -135,9 +153,11 @@ def process_ticket(ticket_id: int) -> None:
         )
 
         # ② 订单事实：确定性查询，不是模型
+        specs = _available_specs(db, scope_items)
         facts = build_facts(
             order,
             items=scope_items,
+            available_specs=specs,
             human_damage=problem.get("human_damage"),
             damage_severity=problem.get("damage_severity"),
         )

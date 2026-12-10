@@ -82,6 +82,7 @@ class OrderFacts:
     damage_severity: str | None = None       # 轻微 / 严重
     product_intact: bool | None = None       # 是否完好、可二次销售
     has_shipping_insurance: bool = False     # 是否买了运费险
+    available_specs: list[str] = field(default_factory=list)  # 该商品可换的规格
     warranty_months: int | None = None       # 保修月数，None 则按类目默认
     compliance_flags: list[str] = field(default_factory=list)  # excess_claim / pii_request ...
     sign_time_estimated: bool = False        # 签收时间是否为估算值
@@ -256,8 +257,15 @@ def decide(
                     "未发货退款", "订单尚未发货，可直接取消并原路退款",
                 )
             if user_wants == "换":
-                return _human("订单尚未发货", "未发货订单改规格需要人工拦截修改")
-            return _human("订单尚未发货", "订单还未发货，需要确认取消还是修改")
+                # 未发货的换颜色/换尺码本质是改规格，生成修改单即可
+                return Decision(
+                    "order_modify", "none", 12, False,
+                    "未发货改规格", _spec_reason(facts),
+                )
+            return Decision(
+                "clarify", "none", 0, False,
+                "需补充信息", "订单尚未发货，请确认是取消订单还是修改收货信息/规格",
+            )
         if special:
             return _reject("特殊商品不支持退换", f"{facts.category}类商品非质量问题不受理")
         if days is None:
@@ -274,7 +282,8 @@ def decide(
 
         freight: FreightPayer = "insurance" if facts.has_shipping_insurance else "buyer"
         t = "exchange" if user_wants == "换" else "return_refund"
-        return Decision(t, freight, 48, False, "7天无理由", "运费由买家承担（有运费险走保险）")
+        reason = _spec_reason(facts) if t == "exchange" else "运费由买家承担（有运费险走保险）"
+        return Decision(t, freight, 48, False, "7天无理由", reason)
 
     # ---------- 4. 订单履约（未发货阶段） ----------
     if problem_type == "订单履约":
@@ -335,6 +344,16 @@ def decide(
     return _human("规则未覆盖", f"问题类型 {problem_type} 未命中任何规则")
 
 
+def _spec_reason(facts: "OrderFacts") -> str:
+    """换货结论里说明该商品有哪些规格可换，不再凭空判断"无规格"。"""
+    specs = [s for s in facts.available_specs if s]
+    if not specs:
+        return "按用户要求换货，运费由买家承担"
+    if len(specs) == 1:
+        return f"该商品仅有「{specs[0]}」一个规格，如需更换款式可申请退货退款"
+    return "可选规格：" + "、".join(specs[:5])
+
+
 def _fallback_received_at(received_at, shipping_status, fallback):
     """签收时间缺失时用订单更新时间近似，避免为一个空字段把工单甩给人工。"""
     if received_at is not None:
@@ -354,6 +373,7 @@ def build_facts(
     compliance_flags: list[str] | None = None,
     category_hint: str | None = None,
     warranty_months: int | None = None,
+    available_specs: list[str] | None = None,
     now: datetime | None = None,
 ) -> OrderFacts:
     """从 ORM 的 Order 对象构建事实。上游抽取出来的信号通过关键字参数传入。
@@ -385,6 +405,7 @@ def build_facts(
         damage_severity=damage_severity,
         product_intact=product_intact,
         has_shipping_insurance=False,   # TODO: 订单表补字段后改为读取
+        available_specs=list(available_specs or []),
         warranty_months=warranty_months,
         compliance_flags=compliance_flags or [],
         sign_time_estimated=bool(_estimated),
