@@ -188,6 +188,64 @@ def feedback_ticket(
 
 MAX_CLARIFICATION_ROUNDS = 2
 
+CANCELLABLE_TICKET_STATUSES = {
+    TicketStatus.AI_PROCESSING.value,
+    TicketStatus.AWAITING_CLARIFICATION.value,
+    TicketStatus.AWAITING_FEEDBACK.value,
+    TicketStatus.WAITING_HUMAN.value,
+    TicketStatus.HUMAN_PROCESSING.value,
+}
+
+ACTIVE_TICKET_STATUSES = set(CANCELLABLE_TICKET_STATUSES)
+
+
+def _refresh_order_after_sale_status(db: Session, order: Order) -> None:
+    tickets = db.scalars(select(Ticket).where(Ticket.order_id == order.id)).all()
+    if any(ticket.status in ACTIVE_TICKET_STATUSES for ticket in tickets):
+        order.after_sale_status = "processing"
+    elif any(ticket.status == TicketStatus.RESOLVED.value for ticket in tickets):
+        order.after_sale_status = "completed"
+    elif any(ticket.resolution == "rejected" for ticket in tickets):
+        order.after_sale_status = "rejected"
+    else:
+        order.after_sale_status = "none"
+
+
+def cancel_ticket(
+    db: Session,
+    ticket_id: int,
+    *,
+    customer_id: int | None = None,
+) -> TicketOut:
+    """取消未完成售后工单。消费者取消时校验归属。"""
+    ticket = db.get(Ticket, ticket_id)
+    if ticket is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="售后单不存在")
+    if customer_id is not None and ticket.customer_id != customer_id:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="售后单不存在")
+    if ticket.status not in CANCELLABLE_TICKET_STATUSES:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="当前售后单不能取消")
+
+    now = datetime.now()
+    data = dict(ticket.ai_result_json or {})
+    data["cancelled_by"] = "buyer" if customer_id is not None else "system"
+    data["cancelled_at"] = now.isoformat(timespec="seconds")
+    ticket.ai_result_json = data
+    ticket.status = TicketStatus.CANCELLED.value
+    ticket.resolution = None
+    ticket.feedback_result = None
+    ticket.escalation_reason = None
+    ticket.resolved_at = now
+    ticket.updated_at = now
+
+    order = db.get(Order, ticket.order_id)
+    if order is not None:
+        _refresh_order_after_sale_status(db, order)
+
+    db.commit()
+    db.refresh(ticket)
+    return _buyer_hide_internal_runs(serialize_ticket(ticket))
+
 
 def clarify_ticket(
     db: Session,
@@ -320,7 +378,11 @@ def update_platform_ticket(
     ticket = db.get(Ticket, ticket_id)
     if ticket is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="工单不存在")
-    if ticket.status in {TicketStatus.RESOLVED.value, TicketStatus.CLOSED.value}:
+    if ticket.status in {
+        TicketStatus.RESOLVED.value,
+        TicketStatus.CLOSED.value,
+        TicketStatus.CANCELLED.value,
+    }:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="工单已结束")
 
     ticket.status = new_status
@@ -348,6 +410,8 @@ def resolve_ticket(db: Session, ticket_id: int, payload, operator: User) -> Tick
     ticket = db.get(Ticket, ticket_id)
     if ticket is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="售后单不存在")
+    if ticket.status == TicketStatus.CANCELLED.value:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="工单已取消")
     if payload.resolution not in RESOLUTION_LABELS:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="处理结果不合法")
 
@@ -383,7 +447,11 @@ def advance_workflow(db: Session, ticket_id: int, note: str | None, operator: Us
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="售后单不存在")
     if ticket.status == TicketStatus.AI_PROCESSING.value:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="AI 处理中，暂不可推进流程")
-    if ticket.status in (TicketStatus.RESOLVED.value, TicketStatus.CLOSED.value):
+    if ticket.status in (
+        TicketStatus.RESOLVED.value,
+        TicketStatus.CLOSED.value,
+        TicketStatus.CANCELLED.value,
+    ):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="工单已结束")
 
     # 客服点「完成本步」即视为接手：待反馈 / 待接入的工单转入人工处理

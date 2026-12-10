@@ -37,6 +37,7 @@ const summary = computed(() => [
   { label: '待确认结果', value: result.value.counts?.awaiting_feedback ?? 0, accent: 'violet' },
   { label: '人工处理中', value: (result.value.counts?.waiting_human ?? 0) + (result.value.counts?.human_processing ?? 0), accent: 'green' },
   { label: '已完成', value: (result.value.counts?.resolved ?? 0) + (result.value.counts?.closed ?? 0), accent: 'gray' },
+  { label: '已取消', value: result.value.counts?.cancelled ?? 0, accent: 'gray' },
 ])
 
 async function loadTickets(silent = false): Promise<void> {

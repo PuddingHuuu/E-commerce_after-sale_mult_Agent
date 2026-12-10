@@ -81,6 +81,13 @@ export const buyerApi = {
     })
   },
 
+  cancelTicket(ticketId: number): Promise<Ticket> {
+    return apiRequest<Ticket>('consumer', {
+      method: 'POST',
+      url: `/buyer/tickets/${ticketId}/cancel`,
+    })
+  },
+
   getConversations(params: { keyword?: string; page?: number; page_size?: number } = {}): Promise<Page<ConversationSummary>> {
     return apiRequest<Page<ConversationSummary>>('consumer', {
       method: 'GET',

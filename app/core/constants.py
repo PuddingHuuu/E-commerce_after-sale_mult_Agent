@@ -15,6 +15,7 @@ class TicketStatus(StrEnum):
     HUMAN_PROCESSING = "human_processing"
     RESOLVED = "resolved"
     CLOSED = "closed"
+    CANCELLED = "cancelled"
 
 
 class ConversationStatus(StrEnum):
@@ -43,7 +44,7 @@ TICKET_GROUP_STATUSES: dict[TicketGroup, tuple[str, ...]] = {
         TicketStatus.AWAITING_FEEDBACK,
     ),
     TicketGroup.HUMAN: (TicketStatus.WAITING_HUMAN, TicketStatus.HUMAN_PROCESSING),
-    TicketGroup.ENDED: (TicketStatus.RESOLVED, TicketStatus.CLOSED),
+    TicketGroup.ENDED: (TicketStatus.RESOLVED, TicketStatus.CLOSED, TicketStatus.CANCELLED),
 }
 
 TICKET_STATUS_GROUP: dict[str, TicketGroup] = {
