@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from app.agents.graph.state import AfterSaleState
-from app.core.taxonomy import TICKET_TYPE_RESOLUTION
+from app.core.taxonomy import AUTO_EXECUTE_TICKET_TYPES, TICKET_TYPE_RESOLUTION
 
 FORBIDDEN_PHRASES = (
     "保证",
@@ -63,7 +63,7 @@ def verify_node(state: AfterSaleState) -> dict[str, Any]:
         if phrase in lowered_reply:
             errors.append(f"回复包含禁用承诺：{phrase}")
 
-    if decision.get("ticket_type") != "reject":
+    if decision.get("ticket_type") not in ({"reject"} | AUTO_EXECUTE_TICKET_TYPES):
         for phrase in PREMATURE_EXECUTION_PHRASES:
             if phrase in reply:
                 errors.append(f"回复声称已执行，但当前仍处于方案确认阶段：{phrase}")

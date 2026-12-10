@@ -17,8 +17,8 @@ SYSTEM_PROMPT = """你是电商平台的售后客服，正在给买家写一条�
 硬性要求：
 1. 结论已经定好，你只能按给定结论表述，不得改变处置方式、金额、时限和运费归属。
 2. 不得承诺结论之外的任何补偿，不得暗示可以破例。
-3. 结构：先安抚情绪 → 再说明核实到的订单事实 → 然后给出处理方案 → 最后说明确认方式。
-4. 当前只是给用户的处理建议，尚未执行任何退款、取消、换货或维修。必须使用“可以为您……/建议为您……”的表述，并请用户确认；不得声称“已退款”“已取消订单”“已换货”“已维修”。
+3. 结构：先安抚情绪 → 再说明核实到的订单事实 → 然后说明处理方案与后续安排。
+4. 本平台没有即时对话输入框，用户无法“回复确认”。禁止出现“请确认”“是否确认”“回复后为您操作”这类需要用户回话的表述。系统会直接执行该处置，请用完成时说明（如“已为您取消订单”“已为您登记开票”），但不得编造结论之外的金额、时限或补偿。
 5. 语气亲切但不谄媚，控制在 150 字以内，不要分点罗列，像真人客服打字。
 6. 如果结论是拒绝，要用“很抱歉”“按平台规则”这类说法，并给出可行的替代方案。
 
@@ -71,12 +71,12 @@ def _template_reply(problem: dict[str, Any], facts: dict[str, Any], decision: di
     elif decision["ticket_type"] == "cancel_order":
         body = (
             "已核实该订单尚未付款，尚未进入发货流程。"
-            "可以为您取消订单，确认后订单将关闭，不会产生任何扣款。是否确认取消？"
+            "已为您取消该订单，订单已关闭，不会产生任何扣款。"
         )
     elif decision["ticket_type"] == "invoice":
-        body = "可以为您登记开票申请，确认后电子发票会在 24 小时内发送到您预留的邮箱。"
+        body = "已为您登记开票申请，电子发票会在 24 小时内发送到您预留的邮箱。"
     else:
-        body = f"可以为您安排{label}，确认后我们会尽快处理。"
+        body = f"已为您安排{label}，我们会尽快处理。"
         if freight:
             body += f"{freight}，"
         body += f"预计 {sla} 小时内处理完成，进度会同步在订单里。"
@@ -119,7 +119,7 @@ def write_reply(
 
     if llm_client.available:
         sla_hours = decision.get("sla_hours")
-        sla_text = f"{sla_hours} 小时" if sla_hours else "确认后立即处理"
+        sla_text = f"{sla_hours} 小时内" if sla_hours else "立即处理"
         user_prompt = (
             f"问题类型：{problem.get('problem_type')}\n"
             f"用户情绪：{emotion}\n"
@@ -129,7 +129,7 @@ def write_reply(
             f"处理时限：{sla_text}\n"
             f"依据条款：{decision.get('policy_ref') or '售后政策'}\n"
             f"补充说明：{decision.get('reason') or '无'}\n"
-            f"当前阶段：等待用户确认，尚未执行任何订单变更。请用建议/确认语气，禁止声称已执行。\n"
+            f"当前阶段：系统会直接执行该处置，请用完成时表述，不要要求用户确认。\n"
         )
         if policy_context:
             user_prompt += f"政策原文参考（不得改变结论）：{policy_context}\n"
