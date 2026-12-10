@@ -37,6 +37,8 @@ def create_ticket(
 def list_tickets(
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=10, ge=1, le=50),
+    group: str | None = Query(default=None),
+    keyword: str | None = Query(default=None, max_length=100),
     auth: AuthContext = Depends(buyer_only),
     db: Session = Depends(get_db),
 ) -> Page[TicketOut]:
@@ -45,6 +47,8 @@ def list_tickets(
         auth.user.id,
         page=page,
         page_size=page_size,
+        group=group,
+        keyword=keyword,
     )
 
 

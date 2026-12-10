@@ -42,6 +42,16 @@ BUYER_ELIGIBLE_ORDER_STATUSES = (
     "refunding",
 )
 
+# 消费者售后页的分类筛选（一个分类可包含多个工单状态）
+BUYER_TICKET_GROUPS: dict[str, tuple[str, ...]] = {
+    "ai_processing": (TicketStatus.AI_PROCESSING.value,),
+    "awaiting_clarification": (TicketStatus.AWAITING_CLARIFICATION.value,),
+    "awaiting_feedback": (TicketStatus.AWAITING_FEEDBACK.value,),
+    "human": (TicketStatus.WAITING_HUMAN.value, TicketStatus.HUMAN_PROCESSING.value),
+    "done": (TicketStatus.RESOLVED.value, TicketStatus.CLOSED.value),
+    "cancelled": (TicketStatus.CANCELLED.value,),
+}
+
 
 def _new_ticket_no(ticket: Ticket, db: Session) -> str:
     db.flush()
@@ -110,21 +120,56 @@ def list_buyer_tickets(
     *,
     page: int,
     page_size: int,
+    group: str | None = None,
+    keyword: str | None = None,
 ) -> Page[TicketOut]:
-    base = select(Ticket).where(Ticket.customer_id == customer_id)
+    term = (keyword or "").strip()
+    conditions = [Ticket.customer_id == customer_id]
+    joins_order = bool(term)
+
+    if term:
+        pattern = f"%{term}%"
+        conditions.append(
+            or_(
+                Ticket.ticket_no.ilike(pattern),
+                Ticket.subject.ilike(pattern),
+                Ticket.description.ilike(pattern),
+                Order.order_no.ilike(pattern),
+            )
+        )
+
+    # 分类计数不受当前分类筛选影响，但跟随搜索关键词，便于在筛选后仍看到各分类数量。
+    count_query = select(Ticket.status, func.count()).select_from(Ticket)
+    if joins_order:
+        count_query = count_query.join(Order, Order.id == Ticket.order_id)
+    count_query = count_query.where(*conditions).group_by(Ticket.status)
+    status_counts: dict[str, int] = {item.value: 0 for item in TicketStatus}
+    for status_value, count in db.execute(count_query).all():
+        status_counts[str(status_value)] = int(count)
+
+    counts: dict[str, int] = dict(status_counts)
+    for key, statuses in BUYER_TICKET_GROUPS.items():
+        counts[key] = sum(status_counts.get(status, 0) for status in statuses)
+    counts["all"] = sum(status_counts.values())
+
+    base = select(Ticket)
+    if joins_order:
+        base = base.join(Order, Order.id == Ticket.order_id)
+    base = base.where(*conditions)
+
+    if group and group != "all":
+        statuses = BUYER_TICKET_GROUPS.get(group)
+        if statuses is None:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="非法工单分类")
+        base = base.where(Ticket.status.in_(statuses))
+
     total = db.scalar(select(func.count()).select_from(base.subquery())) or 0
     tickets = db.scalars(
-        base.order_by(Ticket.created_at.desc())
+        base.options(selectinload(Ticket.order).selectinload(Order.items))
+        .order_by(Ticket.created_at.desc())
         .offset((page - 1) * page_size)
         .limit(page_size)
     ).all()
-    counts: dict[str, int] = {}
-    for item in TicketStatus:
-        counts[item.value] = db.scalar(
-            select(func.count())
-            .select_from(Ticket)
-            .where(Ticket.customer_id == customer_id, Ticket.status == item.value)
-        ) or 0
     return Page[TicketOut](
         items=[_buyer_hide_internal_runs(serialize_ticket(ticket)) for ticket in tickets],
         total=total,

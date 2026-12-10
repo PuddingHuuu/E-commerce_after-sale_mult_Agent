@@ -5,6 +5,7 @@ import {
   ArrowRight,
   MagicStick,
   Plus,
+  Search,
   Tickets,
 } from '@element-plus/icons-vue'
 import type { Page, Ticket } from '@/types/api'
@@ -29,26 +30,58 @@ const loading = ref(false)
 const page = ref(1)
 const pageSize = 10
 const dialogVisible = ref(false)
+const activeCategory = ref('all')
+const keyword = ref('')
+const appliedKeyword = ref('')
 let timer: number | null = null
 
-const summary = computed(() => [
-  { label: 'AI 处理中', value: result.value.counts?.ai_processing ?? 0, accent: 'blue' },
-  { label: '待补充信息', value: result.value.counts?.awaiting_clarification ?? 0, accent: 'orange' },
-  { label: '待确认结果', value: result.value.counts?.awaiting_feedback ?? 0, accent: 'violet' },
-  { label: '人工处理中', value: (result.value.counts?.waiting_human ?? 0) + (result.value.counts?.human_processing ?? 0), accent: 'green' },
-  { label: '已完成', value: (result.value.counts?.resolved ?? 0) + (result.value.counts?.closed ?? 0), accent: 'gray' },
-  { label: '已取消', value: result.value.counts?.cancelled ?? 0, accent: 'gray' },
+const categoryFilters = computed(() => [
+  { key: 'all', label: '全部', value: result.value.counts?.all ?? result.value.total, accent: 'gray' },
+  { key: 'ai_processing', label: 'AI 处理中', value: result.value.counts?.ai_processing ?? 0, accent: 'blue' },
+  { key: 'awaiting_clarification', label: '待补充信息', value: result.value.counts?.awaiting_clarification ?? 0, accent: 'orange' },
+  { key: 'awaiting_feedback', label: '待确认结果', value: result.value.counts?.awaiting_feedback ?? 0, accent: 'violet' },
+  { key: 'human', label: '人工处理中', value: result.value.counts?.human ?? 0, accent: 'green' },
+  { key: 'done', label: '已完成', value: result.value.counts?.done ?? 0, accent: 'gray' },
+  { key: 'cancelled', label: '已取消', value: result.value.counts?.cancelled ?? 0, accent: 'gray' },
 ])
+
+const isFiltering = computed(() => activeCategory.value !== 'all' || Boolean(appliedKeyword.value))
 
 async function loadTickets(silent = false): Promise<void> {
   if (!silent) loading.value = true
   try {
-    result.value = await buyerApi.listTickets({ page: page.value, page_size: pageSize })
+    result.value = await buyerApi.listTickets({
+      page: page.value,
+      page_size: pageSize,
+      group: activeCategory.value === 'all' ? undefined : activeCategory.value,
+      keyword: appliedKeyword.value || undefined,
+    })
   } catch (error) {
     if (!silent) showError(error)
   } finally {
     loading.value = false
   }
+}
+
+function changeCategory(key: string): void {
+  if (activeCategory.value === key) return
+  activeCategory.value = key
+  page.value = 1
+  void loadTickets()
+}
+
+function searchTickets(): void {
+  appliedKeyword.value = keyword.value.trim()
+  page.value = 1
+  void loadTickets()
+}
+
+function resetFilters(): void {
+  activeCategory.value = 'all'
+  keyword.value = ''
+  appliedKeyword.value = ''
+  page.value = 1
+  void loadTickets()
 }
 
 function changePage(nextPage: number): void {
@@ -87,13 +120,34 @@ onBeforeUnmount(() => {
       </el-button>
     </header>
 
-    <section class="after-sale-summary">
-      <div v-for="item in summary" :key="item.label" class="summary-item">
-        <span :class="`is-${item.accent}`" />
-        <div>
-          <strong>{{ item.value }}</strong>
-          <small>{{ item.label }}</small>
-        </div>
+    <section class="ticket-filter-card">
+      <div class="ticket-search">
+        <el-input
+          v-model="keyword"
+          :prefix-icon="Search"
+          placeholder="搜索售后单号、订单号或问题描述"
+          clearable
+          @keyup.enter="searchTickets"
+          @clear="searchTickets"
+        />
+        <el-button @click="searchTickets">搜索</el-button>
+      </div>
+
+      <div class="after-sale-summary">
+        <button
+          v-for="item in categoryFilters"
+          :key="item.key"
+          type="button"
+          class="summary-item"
+          :class="{ 'is-active': activeCategory === item.key }"
+          @click="changeCategory(item.key)"
+        >
+          <span :class="`is-${item.accent}`" />
+          <div>
+            <strong>{{ item.value }}</strong>
+            <small>{{ item.label }}</small>
+          </div>
+        </button>
       </div>
     </section>
 
@@ -146,10 +200,15 @@ onBeforeUnmount(() => {
 
       <EmptyState
         v-else-if="!loading"
-        title="还没有售后记录"
-        description="当收到的商品需要退款、退货、换货或维修时，可以提交售后申请。"
+        :title="isFiltering ? '没有匹配的售后记录' : '还没有售后记录'"
+        :description="
+          isFiltering
+            ? '尝试切换工单分类，或更换搜索关键词。'
+            : '当收到的商品需要退款、退货、换货或维修时，可以提交售后申请。'
+        "
       >
-        <el-button type="primary" :icon="Plus" @click="dialogVisible = true">
+        <el-button v-if="isFiltering" @click="resetFilters">清空筛选</el-button>
+        <el-button v-else type="primary" :icon="Plus" @click="dialogVisible = true">
           申请售后
         </el-button>
       </EmptyState>
@@ -203,11 +262,39 @@ onBeforeUnmount(() => {
   box-shadow: 0 8px 18px rgba(168, 117, 95, 0.18);
 }
 
+.ticket-filter-card {
+  margin-bottom: 13px;
+}
+
+.ticket-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 460px;
+  margin-bottom: 10px;
+}
+
+.ticket-search :deep(.el-input__wrapper) {
+  height: 38px;
+  border-radius: 8px;
+  background: #fafafb;
+  box-shadow: 0 0 0 1px #ececf1 inset;
+}
+
+.ticket-search :deep(.el-input__inner) {
+  font-size: 13px;
+}
+
+.ticket-search :deep(.el-button) {
+  height: 38px;
+  border-radius: 8px;
+  font-size: 13px;
+}
+
 .after-sale-summary {
   display: flex;
   align-items: center;
   gap: 10px;
-  margin-bottom: 13px;
   padding: 11px;
   border: 1px solid #ececf1;
   border-radius: 12px;
@@ -220,7 +307,32 @@ onBeforeUnmount(() => {
   gap: 8px;
   flex: 1;
   padding: 5px 9px;
+  border: 0;
   border-right: 1px solid #f1f1f4;
+  border-radius: 9px;
+  text-align: left;
+  background: transparent;
+  cursor: pointer;
+  transition:
+    background 0.18s ease,
+    box-shadow 0.18s ease;
+}
+
+.summary-item:hover {
+  background: #faf7f4;
+}
+
+.summary-item.is-active {
+  background: #f7f1ec;
+  box-shadow: inset 0 0 0 1px #ead9cf;
+}
+
+.summary-item.is-active strong {
+  color: #99664f;
+}
+
+.summary-item.is-active small {
+  color: #9a7866;
 }
 
 .summary-item:last-child {
@@ -235,6 +347,10 @@ onBeforeUnmount(() => {
 
 .summary-item .is-blue {
   background: #2f6fe4;
+}
+
+.summary-item .is-orange {
+  background: #e8913a;
 }
 
 .summary-item .is-violet {
@@ -455,6 +571,10 @@ onBeforeUnmount(() => {
 
   .buyer-page-head :deep(.el-button) {
     width: 100%;
+  }
+
+  .ticket-search {
+    max-width: none;
   }
 
   .after-sale-summary {

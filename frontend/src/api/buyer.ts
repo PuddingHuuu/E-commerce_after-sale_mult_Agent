@@ -47,7 +47,9 @@ export const buyerApi = {
     })
   },
 
-  listTickets(params: { page?: number; page_size?: number } = {}): Promise<Page<Ticket>> {
+  listTickets(
+    params: { page?: number; page_size?: number; group?: string; keyword?: string } = {},
+  ): Promise<Page<Ticket>> {
     return apiRequest<Page<Ticket>>('consumer', {
       method: 'GET',
       url: '/buyer/tickets',
