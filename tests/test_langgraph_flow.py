@@ -31,6 +31,7 @@ def _create_order(
     unshipped: bool = False,
     unpaid: bool = False,
     received: bool = False,
+    in_transit: bool = False,
     missing_received_at: bool = False,
 ) -> int:
     db = SessionLocal()
@@ -41,6 +42,8 @@ def _create_order(
             order_status = "pending_payment"
         elif unshipped:
             order_status = "pending_shipment"
+        elif in_transit:
+            order_status = "shipped"
         elif received:
             order_status = "received"
         order = create_order(
@@ -60,7 +63,13 @@ def _create_order(
             receiver_address="演示收货地址",
             order_status=order_status,
             payment_status="unpaid" if unpaid else "paid",
-            shipping_status="unshipped" if (unpaid or unshipped) else "delivered",
+            shipping_status=(
+                "unshipped"
+                if (unpaid or unshipped)
+                else "shipped"
+                if in_transit
+                else "delivered"
+            ),
             received_at=(
                 None
                 if (unpaid or unshipped or missing_received_at)
@@ -306,11 +315,12 @@ def test_unpaid_refund_is_directly_rejected(client, auth_headers):
         headers=auth_headers["platform"],
     )
     payload = ticket.json()
-    assert payload["status"] == "resolved"
-    assert payload["ticket_type"] == "reject"
-    assert payload["resolution"] == "rejected"
-    assert payload["ai_result_json"]["gate"]["verdict"] == "reject"
-    assert payload["ai_result_json"]["gate"]["policy_ref"] == "订单状态不允许"
+    assert payload["status"] == "awaiting_feedback"
+    assert payload["ticket_type"] == "cancel_order"
+    assert payload["ai_result_json"]["gate"]["verdict"] == "alternative"
+    options = payload["ai_result_json"]["proposed_actions"]["options"]
+    assert any(option["key"] == "cancel_unpaid_order" for option in options)
+    assert payload["ai_result_json"]["verify"]["passed"] is True
 
     order = client.get(
         f"/api/v1/platform/orders/{order_id}",
@@ -320,7 +330,7 @@ def test_unpaid_refund_is_directly_rejected(client, auth_headers):
     assert order.json()["refund_amount"] == "0.00"
 
 
-def test_unshipped_quality_is_directly_rejected(client, auth_headers):
+def test_unshipped_quality_offers_alternatives(client, auth_headers):
     order_id = _create_order("68.00", unshipped=True)
     ticket_id = _create_ticket(
         client,
@@ -334,9 +344,35 @@ def test_unshipped_quality_is_directly_rejected(client, auth_headers):
         headers=auth_headers["platform"],
     )
     payload = ticket.json()
-    assert payload["status"] == "resolved"
-    assert payload["ticket_type"] == "reject"
-    assert payload["ai_result_json"]["gate"]["verdict"] == "reject"
+    assert payload["status"] == "awaiting_feedback"
+    assert payload["ai_result_json"]["gate"]["verdict"] == "alternative"
+    options = payload["ai_result_json"]["proposed_actions"]["options"]
+    assert any(option["key"] == "cancel_unshipped_refund" for option in options)
+
+
+def test_in_transit_return_offers_alternatives(client, auth_headers):
+    order_id = _create_order("68.00", in_transit=True)
+    ticket_id = _create_ticket(
+        client,
+        auth_headers,
+        order_id,
+        "不要了，退货退货的。",
+        "退货",
+    )
+    ticket = client.get(
+        f"/api/v1/platform/tickets/{ticket_id}",
+        headers=auth_headers["platform"],
+    )
+    payload = ticket.json()
+    assert payload["status"] == "awaiting_feedback"
+    assert payload["ticket_type"] == "return_refund"
+    assert payload["ai_result_json"]["gate"]["verdict"] == "alternative"
+    options = payload["ai_result_json"]["proposed_actions"]["options"]
+    keys = {option["key"] for option in options}
+    assert "intercept_return_refund" in keys
+    assert "wait_until_signed" in keys
+    assert "transfer_human" in keys
+    assert payload["ai_result_json"]["verify"]["passed"] is True
 
 
 def test_received_cancel_is_directly_rejected(client, auth_headers, recent_order_id):

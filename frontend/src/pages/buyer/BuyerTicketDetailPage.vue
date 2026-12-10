@@ -12,7 +12,7 @@ import {
   MagicStick,
   Warning,
 } from '@element-plus/icons-vue'
-import type { Ticket } from '@/types/api'
+import type { ProposedActions, SelectedAction, Ticket } from '@/types/api'
 import { buyerApi } from '@/api/buyer'
 import { getErrorMessage, showError } from '@/api/http'
 import { usePolling } from '@/composables/usePolling'
@@ -25,6 +25,8 @@ import { merchantConfirmationStatusLabels, problemTypeLabel, ticketTypeLabel } f
 import StatusTag from '@/components/common/StatusTag.vue'
 import MerchantConfirmationCard from '@/components/buyer/MerchantConfirmationCard.vue'
 import TicketExecutionCard from '@/components/buyer/TicketExecutionCard.vue'
+import AlternativeOptionsCard from '@/components/buyer/AlternativeOptionsCard.vue'
+import ActionPreviewCard from '@/components/buyer/ActionPreviewCard.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -34,17 +36,33 @@ const loading = ref(true)
 const submittingFeedback = ref(false)
 const submittingClarify = ref(false)
 const submittingReturn = ref(false)
+const submittingActionKey = ref<string | null>(null)
+const submittingConfirm = ref(false)
+const reselecting = ref(false)
 const cancellingTicket = ref(false)
 const clarifyMessage = ref('')
 const returnCarrier = ref('')
 const returnTracking = ref('')
 const loadError = ref('')
 const polling = usePolling(() => loadTicket(true), 1800)
+const proposalPolling = usePolling(() => loadTicket(true), 30000)
 
 const ticketId = computed(() => Number(route.params.id))
 
 const canFeedback = computed(() => ticket.value?.status === 'awaiting_feedback')
 const canClarify = computed(() => ticket.value?.status === 'awaiting_clarification')
+const proposedActions = computed<ProposedActions | null>(
+  () => ticket.value?.ai_result_json?.proposed_actions ?? null,
+)
+const hasProposedActions = computed(() => Boolean(proposedActions.value?.options?.length))
+const selectedAction = computed<SelectedAction | null>(
+  () => ticket.value?.ai_result_json?.selected_action ?? null,
+)
+const hasPendingSelection = computed(
+  () =>
+    selectedAction.value?.status === 'pending_confirmation' &&
+    Boolean(selectedAction.value?.preview),
+)
 const clarifySpecOptions = computed<string[]>(() => {
   const options = ticket.value?.ai_result_json?.classification?.available_specs
   return Array.isArray(options) ? options.filter((item): item is string => Boolean(item)) : []
@@ -65,7 +83,16 @@ const canCancelTicket = computed(() => {
     return false
   }
   const executionStatus = ticket.value?.execution?.status
-  return !['return_in_transit', 'pending_receipt', 'refunding', 'repairing', 'reshipping', 'completed'].includes(executionStatus || '')
+  return ![
+    'awaiting_intercept',
+    'intercept_failed',
+    'return_in_transit',
+    'pending_receipt',
+    'refunding',
+    'repairing',
+    'reshipping',
+    'completed',
+  ].includes(executionStatus || '')
 })
 const aiReviewRequired = computed(() => {
   const data = ticket.value?.ai_result_json
@@ -160,7 +187,10 @@ const statusTitle = computed(() => {
   const status = ticket.value?.status
   if (status === 'ai_processing') return 'AI 正在处理您的售后申请'
   if (status === 'awaiting_clarification') return '还需要您补充一些信息'
-  if (status === 'awaiting_feedback') return 'AI 已生成处理建议，请确认结果'
+  if (status === 'awaiting_feedback') {
+    if (hasPendingSelection.value) return '请确认执行方案'
+    return hasProposedActions.value ? '请选择处理方式' : 'AI 已生成处理建议，请确认结果'
+  }
   if (status === 'waiting_merchant') return '已发送商家确认换货规格'
   if (status === 'waiting_human') return '已转人工，正在等待平台客服接入'
   if (status === 'human_processing') return '平台客服正在处理您的问题'
@@ -180,6 +210,12 @@ const statusDescription = computed(() => {
     return 'AI 暂时无法判断具体处理方式，请补充商品问题、发生时间或期望的处理方式。'
   }
   if (status === 'awaiting_feedback') {
+    if (hasPendingSelection.value) {
+      return '请核对订单、商品、预计退款和处理步骤，确认后系统才会执行。'
+    }
+    if (hasProposedActions.value) {
+      return '当前操作暂时无法直接办理，请从下方方案中选择；选择后可查看方案详情并确认执行。'
+    }
     return '如果 AI 的建议解决了您的问题，请点击已解决；如果仍有疑问，可以转人工继续沟通。'
   }
   if (status === 'waiting_merchant') {
@@ -220,13 +256,15 @@ async function loadTicket(silent = false): Promise<void> {
 }
 
 function setupPolling(): void {
+  polling.stop()
+  proposalPolling.stop()
   if (!ticket.value) return
   if (
     ['ai_processing', 'waiting_merchant', 'waiting_human', 'executing'].includes(ticket.value.status)
   ) {
     polling.start()
-  } else {
-    polling.stop()
+  } else if (ticket.value.status === 'awaiting_feedback' && hasProposedActions.value) {
+    proposalPolling.start()
   }
 }
 
@@ -263,6 +301,48 @@ async function confirmSatisfied(): Promise<void> {
   } finally {
     submittingFeedback.value = false
   }
+}
+
+async function chooseProposedAction(optionKey: string): Promise<void> {
+  if (!ticket.value || submittingActionKey.value) return
+  submittingActionKey.value = optionKey
+  try {
+    const result = await buyerApi.chooseAction(ticket.value.id, optionKey)
+    ticket.value = result.ticket
+    reselecting.value = false
+    ElMessage.success('已选择方案，请核对信息后确认执行')
+    setupPolling()
+  } catch (error) {
+    showError(error)
+  } finally {
+    submittingActionKey.value = null
+  }
+}
+
+async function confirmSelectedAction(): Promise<void> {
+  if (!ticket.value || submittingConfirm.value) return
+  submittingConfirm.value = true
+  try {
+    const result = await buyerApi.confirmAction(ticket.value.id)
+    ticket.value = result.ticket
+    ElMessage.success('已确认执行')
+    if (result.conversation_id) {
+      await router.push({
+        path: '/consumer/chat',
+        query: { conversation: String(result.conversation_id) },
+      })
+    } else {
+      setupPolling()
+    }
+  } catch (error) {
+    showError(error)
+  } finally {
+    submittingConfirm.value = false
+  }
+}
+
+function backToOptions(): void {
+  reselecting.value = true
 }
 
 async function submitClarification(messageOverride?: string): Promise<void> {
@@ -502,12 +582,31 @@ onMounted(() => void loadTicket())
               <span>AI 对问题分类的把握较低，请确认下方方案是否符合您的诉求。</span>
             </div>
 
-            <div v-if="canFeedback && hasExecutionPlan" class="execution-choice-hint">
+            <div
+              v-if="canFeedback && hasExecutionPlan && !hasProposedActions"
+              class="execution-choice-hint"
+            >
               <strong>确认执行后将：{{ executionPlanText }}</strong>
               <span>点击“执行方案”后系统才会执行订单变更；暂不执行可以转人工处理。</span>
             </div>
 
-            <div v-if="canFeedback" class="feedback-actions">
+            <ActionPreviewCard
+              v-if="canFeedback && hasPendingSelection && selectedAction?.preview && !reselecting"
+              :preview="selectedAction.preview"
+              :loading="submittingConfirm"
+              @confirm="confirmSelectedAction"
+              @back="backToOptions"
+            />
+
+            <AlternativeOptionsCard
+              v-else-if="canFeedback && proposedActions && (!hasPendingSelection || reselecting)"
+              :options="proposedActions.options"
+              :loading-key="submittingActionKey"
+              :expires-at="proposedActions.expires_at ?? null"
+              @choose="chooseProposedAction"
+            />
+
+            <div v-else-if="canFeedback && !hasProposedActions" class="feedback-actions">
               <div>
                 <strong>
                   {{ hasExecutionPlan ? '是否执行 AI 给出的处理方案？' : 'AI 的建议是否解决了您的问题？' }}

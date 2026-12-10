@@ -27,6 +27,7 @@ class AfterSaleState(TypedDict, total=False):
     order_phase: str
     gate: dict[str, Any]
     allowed_ticket_types: list[str]
+    proposed_actions: dict[str, Any] | None
 
     # 知识检索
     knowledge: dict[str, Any] | None

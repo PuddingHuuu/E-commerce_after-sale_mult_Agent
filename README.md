@@ -50,6 +50,7 @@
 
 - 展示平台邀请加入的会话
 - 展示自己店铺未发货订单的换货/改规格/改地址确认请求
+- 处理在途退货的快递拦截、拦截失败提示和确认收货退款
 - 可以和消费者、平台客服共同沟通
 - 无工单正文、AI 分析、平台订单模块入口
 - 后端接口同样禁止访问工单正文和平台数据
@@ -285,6 +286,9 @@ LLM_MODEL=deepseek-flash
 # 用户确认满意后，退款金额超过该值转人工审核
 ORDER_UPDATE_AUTO_MAX_REFUND=100
 
+# 替代方案出现后，买家未选择的自动关闭时限（分钟）
+ACTION_PROPOSAL_TIMEOUT_MINUTES=60
+
 # LangSmith 观测；Key 为空时自动跳过，不产生外部请求
 LANGSMITH_TRACING=true
 LANGSMITH_API_KEY=
@@ -377,6 +381,7 @@ npm run dev
 | POST | `/api/v1/buyer/tickets` | 提交售后，后台触发处理流水线 |
 | GET | `/api/v1/buyer/tickets/{id}` | 查看售后详情（不返回内部 Agent 轨迹） |
 | POST | `/api/v1/buyer/tickets/{id}/feedback` | 用户满意 / 不满意转人工 |
+| POST | `/api/v1/buyer/tickets/{id}/choose-action` | 选择 AI 给出的替代处理方案 |
 | GET | `/api/v1/platform/tickets` | 工单中心，按分组/状态/关键词筛选 |
 | POST | `/api/v1/platform/tickets/{id}/advance` | 完成当前流程步骤 |
 | POST | `/api/v1/platform/tickets/{id}/resolve` | 提交人工处理结果并结案 |
@@ -386,6 +391,9 @@ npm run dev
 | GET | `/api/v1/merchant/confirmations` | 商家确认请求列表（可按状态筛选） |
 | POST | `/api/v1/merchant/confirmations/{id}/accept` | 商家接受改规格/改地址，系统更新订单 |
 | POST | `/api/v1/merchant/confirmations/{id}/reject` | 商家拒绝请求并填写原因 |
+| GET | `/api/v1/merchant/return-executions` | 商家在途退货处理列表 |
+| POST | `/api/v1/merchant/return-executions/{id}/intercept` | 商家确认快递拦截成功/失败 |
+| POST | `/api/v1/merchant/return-executions/{id}/confirm-receipt` | 商家确认收到退货并自动退款 |
 
 ## 测试
 
@@ -395,7 +403,7 @@ npm run dev
 uv run pytest -q
 ```
 
-当前共 92 个测试，覆盖：
+当前共 108 个测试，覆盖：
 
 - 三端登录和角色隔离
 - 订单列表与平台搜索
@@ -432,6 +440,10 @@ uv run pytest -q
 - 换货描述不清晰时追问可选规格，买家可在详情页一键选择；确实无其他规格时直接给出结论
 - 未发货订单的收货地址修改：AI 提取新地址，商家确认后更新订单收货信息
 - 商家确认仅支持商品目录中的同价规格，执行结果写入 `order_modify` 审计记录
+- 不合理/当前不可执行的诉求优先给出替代方案：在途退货拦截退款、未付款取消、未发货取消退款、已签收 7 天退货
+- 在途退货退款由商家拦截快递、确认收货后自动退款；拦截失败提示买家拒收
+- 替代方案先选择、查看整合后的处理详情，再确认执行；确认前可返回重选
+- 方案出现后 1 小时内未选择，或选中后 1 小时内未确认，工单自动关闭
 
 前端构建：
 

@@ -8,10 +8,13 @@ class ExecutionType(StrEnum):
     REFUND_ONLY = "refund_only"
     CANCEL_ORDER = "cancel_order"
     ORDER_MODIFY = "order_modify"
+    IN_TRANSIT_REFUND = "in_transit_refund"
 
 
 class ExecutionStatus(StrEnum):
     AWAITING_RETURN = "awaiting_return"
+    AWAITING_INTERCEPT = "awaiting_intercept"
+    INTERCEPT_FAILED = "intercept_failed"
     RETURN_IN_TRANSIT = "return_in_transit"
     PENDING_RECEIPT = "pending_receipt"
     REFUNDING = "refunding"
@@ -32,10 +35,11 @@ CANCELLABLE_EXECUTION_STATUSES = {
     ExecutionStatus.AWAITING_RETURN.value,
 }
 
-# 平台可以确认收货的状态
+# 平台/商家可以确认收货的状态
 RECEIVABLE_EXECUTION_STATUSES = {
     ExecutionStatus.RETURN_IN_TRANSIT.value,
     ExecutionStatus.PENDING_RECEIPT.value,
+    ExecutionStatus.INTERCEPT_FAILED.value,
 }
 
 def execution_type_for_ticket(ticket_type: str | None) -> str | None:

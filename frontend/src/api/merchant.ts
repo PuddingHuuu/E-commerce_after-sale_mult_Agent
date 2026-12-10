@@ -2,6 +2,7 @@ import type {
   ConversationDetail,
   ConversationSummary,
   MerchantConfirmationListItem,
+  MerchantReturnExecution,
   Message,
   Page,
 } from '@/types/api'
@@ -65,6 +66,36 @@ export const merchantApi = {
     return apiRequest<MerchantConfirmationListItem>('merchant', {
       method: 'POST',
       url: `/merchant/confirmations/${confirmationId}/reject`,
+      data: payload,
+    })
+  },
+
+  listReturnExecutions(params: { status?: string } = {}): Promise<MerchantReturnExecution[]> {
+    return apiRequest<MerchantReturnExecution[]>('merchant', {
+      method: 'GET',
+      url: '/merchant/return-executions',
+      params,
+    })
+  },
+
+  interceptReturnExecution(
+    executionId: number,
+    payload: { success: boolean; note?: string | null },
+  ): Promise<MerchantReturnExecution> {
+    return apiRequest<MerchantReturnExecution>('merchant', {
+      method: 'POST',
+      url: `/merchant/return-executions/${executionId}/intercept`,
+      data: payload,
+    })
+  },
+
+  confirmReturnExecutionReceipt(
+    executionId: number,
+    payload: { received: boolean; note?: string | null },
+  ): Promise<MerchantReturnExecution> {
+    return apiRequest<MerchantReturnExecution>('merchant', {
+      method: 'POST',
+      url: `/merchant/return-executions/${executionId}/confirm-receipt`,
       data: payload,
     })
   },

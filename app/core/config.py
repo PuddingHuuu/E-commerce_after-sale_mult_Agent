@@ -40,6 +40,9 @@ class Settings(BaseSettings):
     # 用户确认满意后，退款金额超过该值转人工审核
     order_update_auto_max_refund: float = 100.0
 
+    # 替代方案出现后，买家未选择的自动关闭时限（分钟）
+    action_proposal_timeout_minutes: int = 60
+
     # LangSmith 观测；没有 Key 或关闭时不产生外部请求
     langsmith_tracing: bool = False
     langsmith_api_key: str = ""

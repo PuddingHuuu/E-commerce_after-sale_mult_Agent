@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { Box } from '@element-plus/icons-vue'
 import type { TicketExecution } from '@/types/api'
 import { executionStatusLabels } from '@/utils/labels'
 import { formatDateTime } from '@/utils/format'
 
-withDefaults(
+const props = withDefaults(
   defineProps<{
     execution: TicketExecution
     submittingReturn?: boolean
@@ -14,6 +14,8 @@ withDefaults(
     submittingReturn: false,
   },
 )
+
+const isInTransit = computed(() => props.execution.execution_type === 'in_transit_refund')
 
 const emit = defineEmits<{
   'submit-return': [carrier: string, tracking: string]
@@ -41,29 +43,48 @@ function submitReturn(): void {
     <p class="execution-status" :class="`is-${execution.status}`">
       当前状态：{{ executionStatusLabels[execution.status] || execution.status }}
     </p>
-    <p v-if="execution.return_deadline" class="execution-hint">
+    <p v-if="execution.return_deadline && !isInTransit" class="execution-hint">
       请在 {{ formatDateTime(execution.return_deadline) }} 前寄回商品。
     </p>
-    <p v-if="execution.return_tracking_no" class="execution-hint">
+    <p v-if="execution.return_tracking_no && !isInTransit" class="execution-hint">
       退回物流：{{ execution.return_carrier }} {{ execution.return_tracking_no }}
     </p>
     <p v-if="execution.failed_reason" class="execution-error">
       {{ execution.failed_reason }}
     </p>
 
-    <div v-if="execution.status === 'awaiting_return'" class="return-form">
-      <el-input v-model="returnCarrier" placeholder="物流公司，如顺丰" />
-      <el-input v-model="returnTracking" placeholder="退回物流单号" />
-      <el-button type="primary" :loading="submittingReturn" @click="submitReturn">
-        提交退回物流
-      </el-button>
-    </div>
-    <p v-else-if="execution.status === 'return_in_transit'" class="execution-hint">
-      已提交退回物流，等待平台确认收货。
-    </p>
-    <p v-else-if="execution.status === 'completed'" class="execution-hint">
-      执行已完成，订单结果已更新。
-    </p>
+    <template v-if="isInTransit">
+      <p v-if="execution.status === 'awaiting_intercept'" class="execution-hint">
+        已提交拦截申请，等待商家确认拦截结果。
+      </p>
+      <p v-else-if="execution.status === 'return_in_transit'" class="execution-hint">
+        商家已拦截成功，货物退回中；商家确认收到退货后会自动退款。
+      </p>
+      <p v-else-if="execution.status === 'intercept_failed'" class="execution-hint">
+        拦截未成功，请拒收包裹；包裹退回商家后将自动为您退款。
+      </p>
+      <p v-else-if="execution.status === 'pending_receipt'" class="execution-hint">
+        等待商家确认收到退回商品。
+      </p>
+      <p v-else-if="execution.status === 'completed'" class="execution-hint">
+        已收到退货，退款已完成。
+      </p>
+    </template>
+    <template v-else>
+      <div v-if="execution.status === 'awaiting_return'" class="return-form">
+        <el-input v-model="returnCarrier" placeholder="物流公司，如顺丰" />
+        <el-input v-model="returnTracking" placeholder="退回物流单号" />
+        <el-button type="primary" :loading="submittingReturn" @click="submitReturn">
+          提交退回物流
+        </el-button>
+      </div>
+      <p v-else-if="execution.status === 'return_in_transit'" class="execution-hint">
+        已提交退回物流，等待平台确认收货。
+      </p>
+      <p v-else-if="execution.status === 'completed'" class="execution-hint">
+        执行已完成，订单结果已更新。
+      </p>
+    </template>
   </section>
 </template>
 

@@ -9,13 +9,15 @@ from app.schemas.common import Page
 from app.execution.service import record_return_shipment
 from app.schemas.ticket import (
     ReturnShipmentRequest,
+    TicketActionResponse,
+    TicketChooseActionRequest,
     TicketClarifyRequest,
     TicketCreateRequest,
     TicketFeedbackRequest,
     TicketFeedbackResponse,
     TicketOut,
 )
-from app.services import ticket_service
+from app.services import ticket_action_service, ticket_service
 from app.services.serializers import serialize_ticket
 
 router = APIRouter(prefix="/buyer/tickets", tags=["消费者-售后"])
@@ -126,3 +128,33 @@ def submit_feedback(
         payload,
     )
     return TicketFeedbackResponse(ticket=ticket, conversation_id=conversation_id)
+
+
+@router.post("/{ticket_id}/choose-action", response_model=TicketActionResponse)
+def choose_action(
+    ticket_id: int,
+    payload: TicketChooseActionRequest,
+    auth: AuthContext = Depends(buyer_only),
+    db: Session = Depends(get_db),
+) -> TicketActionResponse:
+    ticket = ticket_action_service.select_ticket_action(
+        db,
+        auth.user.id,
+        ticket_id,
+        payload.option_key,
+    )
+    return TicketActionResponse(ticket=ticket, conversation_id=None)
+
+
+@router.post("/{ticket_id}/confirm-action", response_model=TicketActionResponse)
+def confirm_action(
+    ticket_id: int,
+    auth: AuthContext = Depends(buyer_only),
+    db: Session = Depends(get_db),
+) -> TicketActionResponse:
+    ticket, conversation_id = ticket_action_service.confirm_ticket_action(
+        db,
+        auth.user.id,
+        ticket_id,
+    )
+    return TicketActionResponse(ticket=ticket, conversation_id=conversation_id)

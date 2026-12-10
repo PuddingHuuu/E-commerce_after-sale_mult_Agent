@@ -1,11 +1,12 @@
 import logging
-from datetime import datetime
+from datetime import datetime, timedelta
 from uuid import uuid4
 
 from fastapi import HTTPException, status
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
+from app.core.config import settings
 from app.core.constants import (
     RESOLUTION_LABELS,
     TICKET_GROUP_STATUSES,
@@ -121,7 +122,98 @@ def _buyer_hide_internal_runs(ticket_out: TicketOut) -> TicketOut:
     return ticket_out.model_copy(update={"agent_runs": []})
 
 
+def _parse_proposal_time(value: object) -> datetime | None:
+    if not value:
+        return None
+    try:
+        parsed = datetime.fromisoformat(str(value))
+    except ValueError:
+        return None
+    return parsed.replace(tzinfo=None) if parsed.tzinfo else parsed
+
+
+def expire_due_action_proposals(
+    db: Session,
+    *,
+    customer_id: int | None = None,
+    ticket_id: int | None = None,
+) -> int:
+    """买家超过选择时限仍未选择时，自动关闭工单。"""
+    now = datetime.now()
+    stmt = select(Ticket).where(Ticket.status == TicketStatus.AWAITING_FEEDBACK.value)
+    if customer_id is not None:
+        stmt = stmt.where(Ticket.customer_id == customer_id)
+    if ticket_id is not None:
+        stmt = stmt.where(Ticket.id == ticket_id)
+
+    changed = 0
+    for ticket in db.scalars(stmt).all():
+        data = dict(ticket.ai_result_json or {})
+        proposal = dict(data.get("proposed_actions") or {})
+        if not proposal.get("options"):
+            continue
+
+        selected = dict(data.get("selected_action") or {})
+        if selected.get("status") == "confirmed":
+            continue
+        if selected and selected.get("status") not in {None, "pending_confirmation"}:
+            continue
+
+        if selected:
+            # 已选中方案但尚未确认：确认时限从选择时重新计算
+            expires_at = _parse_proposal_time(selected.get("expires_at"))
+            if expires_at is None:
+                base = ticket.updated_at or ticket.created_at or now
+                expires_at = base + timedelta(minutes=settings.action_proposal_timeout_minutes)
+                selected["expires_at"] = expires_at.isoformat(timespec="seconds")
+                data["selected_action"] = selected
+                ticket.ai_result_json = data
+                changed += 1
+            if now <= expires_at:
+                continue
+            message = (
+                "您未在约定时间内确认执行所选方案，本次售后申请已自动关闭。"
+                "如需继续处理，请重新提交售后申请。"
+            )
+            selected["status"] = "expired"
+            data["selected_action"] = selected
+        else:
+            expires_at = _parse_proposal_time(proposal.get("expires_at"))
+            if expires_at is None:
+                base = ticket.updated_at or ticket.created_at or now
+                expires_at = base + timedelta(minutes=settings.action_proposal_timeout_minutes)
+                proposal["expires_at"] = expires_at.isoformat(timespec="seconds")
+                data["proposed_actions"] = proposal
+                ticket.ai_result_json = data
+                changed += 1
+            if now <= expires_at:
+                continue
+            message = (
+                "您未在约定时间内选择处理方式，本次售后申请已自动关闭。"
+                "如需继续处理，请重新提交售后申请。"
+            )
+
+        proposal["status"] = "expired"
+        data["proposed_actions"] = proposal
+        data["proposal_expired_at"] = now.isoformat(timespec="seconds")
+        ticket.ai_result_json = data
+        ticket.status = TicketStatus.CLOSED.value
+        ticket.resolution = "closed"
+        ticket.resolved_at = now
+        ticket.updated_at = now
+        ticket.escalation_reason = None
+        ticket.ai_reply = message
+        if ticket.order is not None:
+            refresh_order_after_sale_status(db, ticket.order)
+        changed += 1
+
+    if changed:
+        db.commit()
+    return changed
+
+
 def get_buyer_ticket(db: Session, customer_id: int, ticket_id: int) -> TicketOut:
+    expire_due_action_proposals(db, customer_id=customer_id, ticket_id=ticket_id)
     expire_due_confirmations(db, customer_id=customer_id, ticket_id=ticket_id)
     ticket = db.get(Ticket, ticket_id)
     if ticket is None or ticket.customer_id != customer_id:
@@ -138,6 +230,7 @@ def list_buyer_tickets(
     group: str | None = None,
     keyword: str | None = None,
 ) -> Page[TicketOut]:
+    expire_due_action_proposals(db, customer_id=customer_id)
     expire_due_confirmations(db, customer_id=customer_id)
 
     term = (keyword or "").strip()
@@ -196,6 +289,64 @@ def list_buyer_tickets(
     )
 
 
+def apply_confirmed_satisfied_plan(db: Session, ticket: Ticket) -> int | None:
+    """买家确认后执行当前工单方案；返回需要跳转的会话 id。"""
+    ticket.feedback_result = "satisfied"
+    ticket.updated_at = datetime.now()
+    conversation_id: int | None = None
+
+    # 退货/换货/维修：用户确认后只创建执行单，不立即退款
+    if ticket.ticket_type in {"return_refund", "exchange", "repair"}:
+        plan = extract_order_update_plan(ticket)
+        try:
+            create_execution_for_confirmation(db, ticket, plan)
+        except Exception as exc:  # noqa: BLE001
+            logger.exception("创建售后执行单失败 ticket=%s", ticket.id)
+            reason = f"售后执行单创建失败：{exc}"
+            ticket.escalation_reason = reason[:500]
+            conversation = transfer_ticket_to_human(db, ticket, reason)
+            conversation_id = conversation.id
+    else:
+        update_result: dict = {"applied": False, "needs_human": True, "reason": "缺少关联订单"}
+        if ticket.order is not None:
+            try:
+                update_result = apply_confirmed_order_update(db, ticket, ticket.order)
+            except Exception as exc:  # noqa: BLE001
+                logger.exception("用户确认后回写订单失败 ticket=%s", ticket.id)
+                update_result = {
+                    "applied": False,
+                    "needs_human": True,
+                    "reason": f"订单回写失败：{exc}",
+                }
+
+        if update_result.get("applied"):
+            try:
+                create_direct_execution(
+                    db,
+                    ticket,
+                    extract_order_update_plan(ticket),
+                    update_result,
+                )
+            except Exception:
+                logger.exception("记录直接执行失败 ticket=%s", ticket.id)
+            ticket.status = TicketStatus.RESOLVED.value
+            ticket.resolved_at = datetime.now()
+            ticket.resolution = TICKET_TYPE_RESOLUTION.get(ticket.ticket_type or "")
+            if ticket.order is not None:
+                mark_after_sale_completed(db, ticket.order)
+        elif update_result.get("reason") == "no_plan":
+            ticket.status = TicketStatus.RESOLVED.value
+            ticket.resolved_at = datetime.now()
+            if ticket.order is not None:
+                mark_after_sale_completed(db, ticket.order)
+        else:
+            reason = str(update_result.get("reason") or "用户已确认，订单变更需要人工审核")
+            ticket.escalation_reason = reason[:500]
+            conversation = transfer_ticket_to_human(db, ticket, reason)
+            conversation_id = conversation.id
+    return conversation_id
+
+
 def feedback_ticket(
     db: Session,
     customer_id: int,
@@ -207,62 +358,17 @@ def feedback_ticket(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="售后单不存在")
     if ticket.status != TicketStatus.AWAITING_FEEDBACK.value:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="当前售后单不处于待反馈状态")
+    proposed_actions = (ticket.ai_result_json or {}).get("proposed_actions") or {}
+    if proposed_actions.get("options"):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="请先选择具体处理方案",
+        )
 
     ticket.feedback_reason = payload.reason.strip() if payload.reason else None
     conversation_id: int | None = None
     if payload.satisfied:
-        ticket.feedback_result = "satisfied"
-        ticket.updated_at = datetime.now()
-
-        # 退货/换货/维修：用户确认后只创建执行单，不立即退款
-        if ticket.ticket_type in {"return_refund", "exchange", "repair"}:
-            plan = extract_order_update_plan(ticket)
-            try:
-                create_execution_for_confirmation(db, ticket, plan)
-            except Exception as exc:  # noqa: BLE001
-                logger.exception("创建售后执行单失败 ticket=%s", ticket.id)
-                reason = f"售后执行单创建失败：{exc}"
-                ticket.escalation_reason = reason[:500]
-                conversation = transfer_ticket_to_human(db, ticket, reason)
-                conversation_id = conversation.id
-        else:
-            update_result: dict = {"applied": False, "needs_human": True, "reason": "缺少关联订单"}
-            if ticket.order is not None:
-                try:
-                    update_result = apply_confirmed_order_update(db, ticket, ticket.order)
-                except Exception as exc:  # noqa: BLE001
-                    logger.exception("用户确认后回写订单失败 ticket=%s", ticket.id)
-                    update_result = {
-                        "applied": False,
-                        "needs_human": True,
-                        "reason": f"订单回写失败：{exc}",
-                    }
-
-            if update_result.get("applied"):
-                try:
-                    create_direct_execution(
-                        db,
-                        ticket,
-                        extract_order_update_plan(ticket),
-                        update_result,
-                    )
-                except Exception:
-                    logger.exception("记录直接执行失败 ticket=%s", ticket.id)
-                ticket.status = TicketStatus.RESOLVED.value
-                ticket.resolved_at = datetime.now()
-                ticket.resolution = TICKET_TYPE_RESOLUTION.get(ticket.ticket_type or "")
-                if ticket.order is not None:
-                    mark_after_sale_completed(db, ticket.order)
-            elif update_result.get("reason") == "no_plan":
-                ticket.status = TicketStatus.RESOLVED.value
-                ticket.resolved_at = datetime.now()
-                if ticket.order is not None:
-                    mark_after_sale_completed(db, ticket.order)
-            else:
-                reason = str(update_result.get("reason") or "用户已确认，订单变更需要人工审核")
-                ticket.escalation_reason = reason[:500]
-                conversation = transfer_ticket_to_human(db, ticket, reason)
-                conversation_id = conversation.id
+        conversation_id = apply_confirmed_satisfied_plan(db, ticket)
     else:
         ticket.feedback_result = "dissatisfied"
         conversation = transfer_ticket_to_human(
@@ -380,6 +486,7 @@ def platform_tickets_page(
     page: int,
     page_size: int,
 ) -> Page[TicketAdminOut]:
+    expire_due_action_proposals(db)
     base = (
         select(Ticket)
         .options(
@@ -431,6 +538,7 @@ def platform_tickets_page(
 
 
 def get_platform_ticket(db: Session, ticket_id: int) -> TicketAdminOut:
+    expire_due_action_proposals(db, ticket_id=ticket_id)
     ticket = db.get(Ticket, ticket_id)
     if ticket is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="工单不存在")

@@ -15,4 +15,4 @@ PRODUCT_COUNT = len(_PRODUCTS["products"])
 SKU_COUNT = sum(len(product["skus"]) for product in _PRODUCTS["products"])
 
 # 知识库 policy_ref 数量由知识库内容决定，单独固定断言，提醒同步 catalog
-POLICY_REF_COUNT = 32
+POLICY_REF_COUNT = 33

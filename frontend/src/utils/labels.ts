@@ -48,16 +48,26 @@ export const ticketStatusMeta: Record<string, Meta> = {
   cancelled: { label: '售后已取消', tone: 'gray' },
 }
 
-export const executionStatusLabels: Record<string, string> = {
-  awaiting_return: '待寄回商品',
-  return_in_transit: '退回运输中',
-  pending_receipt: '待平台收货',
-  refunding: '退款中',
-  repairing: '维修中',
-  reshipping: '寄回中',
-  completed: '执行完成',
-  failed: '执行失败',
-  cancelled: '执行已取消',
+export const executionStatusMeta: Record<string, Meta> = {
+  awaiting_return: { label: '待寄回商品', tone: 'amber' },
+  awaiting_intercept: { label: '待商家拦截', tone: 'amber' },
+  intercept_failed: { label: '拦截失败，请拒收', tone: 'red' },
+  return_in_transit: { label: '退货运输中', tone: 'blue' },
+  pending_receipt: { label: '待商家收货', tone: 'amber' },
+  refunding: { label: '退款中', tone: 'blue' },
+  repairing: { label: '维修中', tone: 'blue' },
+  reshipping: { label: '寄回中', tone: 'blue' },
+  completed: { label: '执行完成', tone: 'green' },
+  failed: { label: '执行失败', tone: 'red' },
+  cancelled: { label: '执行已取消', tone: 'gray' },
+}
+
+export const executionStatusLabels: Record<string, string> = Object.fromEntries(
+  Object.entries(executionStatusMeta).map(([key, value]) => [key, value.label]),
+)
+
+export function getExecutionStatus(status: string): Meta {
+  return executionStatusMeta[status] ?? { label: status, tone: 'gray' }
 }
 
 export const conversationStatusMeta: Record<string, Meta> = {

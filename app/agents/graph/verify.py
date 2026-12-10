@@ -63,7 +63,9 @@ def verify_node(state: AfterSaleState) -> dict[str, Any]:
         if phrase in lowered_reply:
             errors.append(f"回复包含禁用承诺：{phrase}")
 
-    if decision.get("ticket_type") not in ({"reject"} | AUTO_EXECUTE_TICKET_TYPES):
+    if state.get("proposed_actions") or decision.get("ticket_type") not in (
+        {"reject"} | AUTO_EXECUTE_TICKET_TYPES
+    ):
         for phrase in PREMATURE_EXECUTION_PHRASES:
             if phrase in reply:
                 errors.append(f"回复声称已执行，但当前仍处于方案确认阶段：{phrase}")

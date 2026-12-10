@@ -24,6 +24,7 @@
 | 超过7天无理由 | `policies/30-return-exchange.md` | reject |
 | 不满足完好标准 | `policies/30-return-exchange.md` | reject |
 | 7天无理由 | `policies/30-return-exchange.md` | return_refund / exchange |
+| 在途退货退款 | `policies/30-return-exchange.md` | return_refund |
 | 订单尚未发货 | `policies/40-logistics.md` | 转人工 |
 | 签收状态存疑 | `policies/40-logistics.md` | 转人工 |
 | 物流停滞 | `policies/40-logistics.md` | logistics |

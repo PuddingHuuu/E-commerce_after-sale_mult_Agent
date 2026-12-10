@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 
 from app.agents.graph.state import GRAPH_VERSION, AfterSaleState
@@ -111,6 +111,15 @@ def persist_node(state: AfterSaleState) -> dict[str, Any]:
         knowledge = state.get("knowledge") or {}
         ticket_result = state.get("ticket_result") or {}
         verify = state.get("verify") or {}
+        proposed_actions = state.get("proposed_actions")
+        if proposed_actions:
+            proposed_actions = dict(proposed_actions)
+            proposed_actions.setdefault("status", "pending")
+            if not proposed_actions.get("expires_at"):
+                proposed_actions["expires_at"] = (
+                    datetime.now()
+                    + timedelta(minutes=settings.action_proposal_timeout_minutes)
+                ).isoformat(timespec="seconds")
         ticket_type = decision.get("ticket_type") or classification.get("ticket_type") or "other"
 
         old_data = ticket.ai_result_json or {}
@@ -187,6 +196,7 @@ def persist_node(state: AfterSaleState) -> dict[str, Any]:
             "order_phase": state.get("order_phase"),
             "gate": state.get("gate"),
             "allowed_ticket_types": state.get("allowed_ticket_types"),
+            "proposed_actions": proposed_actions,
             "review_required": review_required,
             "review_reason": review_reason,
             "ticket_result": ticket_result,
@@ -300,6 +310,13 @@ def persist_node(state: AfterSaleState) -> dict[str, Any]:
             ticket.status = TicketStatus.WAITING_MERCHANT.value
             ticket.escalation_reason = None
             order.after_sale_status = "processing"
+        elif proposed_actions and verify_passed and not state.get("errors"):
+            # 不可直接执行的诉求：等待买家选择替代方案，不自动执行
+            ticket.status = TicketStatus.AWAITING_FEEDBACK.value
+            ticket.resolution = None
+            ticket.escalation_reason = None
+            if order is not None:
+                order.after_sale_status = "processing"
         else:
             need_human = bool(
                 decision.get("need_human")

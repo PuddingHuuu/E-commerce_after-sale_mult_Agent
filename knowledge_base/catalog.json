@@ -12,7 +12,7 @@
     ]
   },
   "stats": {
-    "policy_refs": 32,
+    "policy_refs": 33,
     "script_ids": 33,
     "compensation_rules": 10,
     "products": 41
@@ -68,6 +68,7 @@
         "特殊商品不支持退换",
         "超过7天无理由",
         "不满足完好标准",
+        "在途退货退款",
         "订单尚未签收",
         "缺少签收时间"
       ]

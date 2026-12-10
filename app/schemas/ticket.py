@@ -24,6 +24,15 @@ class TicketFeedbackResponse(BaseModel):
     conversation_id: int | None = None
 
 
+class TicketChooseActionRequest(BaseModel):
+    option_key: str = Field(min_length=1, max_length=64)
+
+
+class TicketActionResponse(BaseModel):
+    ticket: "TicketOut"
+    conversation_id: int | None = None
+
+
 class AgentRunOut(ORMModel):
     id: int
     agent_name: str
@@ -201,6 +210,37 @@ class MerchantConfirmationAcceptRequest(BaseModel):
 
 class MerchantConfirmationRejectRequest(BaseModel):
     note: str | None = Field(default=None, max_length=500)
+
+
+class MerchantInterceptRequest(BaseModel):
+    success: bool
+    note: str | None = Field(default=None, max_length=500)
+
+
+class MerchantReturnItemOut(BaseModel):
+    product_name: str
+    sku_spec: str | None = None
+    quantity: int
+
+
+class MerchantReturnExecutionOut(BaseModel):
+    id: int
+    ticket_id: int
+    ticket_no: str
+    order_no: str
+    order_status: str
+    status: str
+    items: list[MerchantReturnItemOut] = []
+    planned_refund_amount: Decimal | None = None
+    logistics_company: str | None = None
+    tracking_no: str | None = None
+    return_tracking_no: str | None = None
+    buyer_note: str | None = None
+    failed_reason: str | None = None
+    requested_at: datetime
+    received_at: datetime | None = None
+    refunded_at: datetime | None = None
+    audit_history: list[dict[str, Any]] = []
 
 
 class ReturnShipmentRequest(BaseModel):

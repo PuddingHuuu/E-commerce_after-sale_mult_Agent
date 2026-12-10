@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { Bell, ChatDotRound, ShoppingBag } from '@element-plus/icons-vue'
+import { Bell, ChatDotRound, Refresh, ShoppingBag } from '@element-plus/icons-vue'
 import RoleRail from '@/components/layout/RoleRail.vue'
 import { useAuthStore } from '@/stores/auth'
 
@@ -35,6 +35,9 @@ async function logout(): Promise<void> {
           </router-link>
           <router-link to="/merchant/confirmations">
             <el-icon><Bell /></el-icon> 商家确认
+          </router-link>
+          <router-link to="/merchant/returns">
+            <el-icon><Refresh /></el-icon> 退货处理
           </router-link>
         </nav>
 

@@ -13,6 +13,7 @@
 | `confirmation.py` | 用户确认后的订单回写 |
 | `selection.py` | 订单项选择与金额分摊 |
 | `policy.py` | 问题类型/动作 → 工单类型的纯规则判定 |
+| `alternatives.py` | 不可执行诉求的替代方案（拦截退款、取消、7 天退货等） |
 | `spec_matching.py` | 换货目标规格提取、别名匹配与 SKU 核实 |
 | `order_modify.py` | 未发货订单的规格/收货信息修改 |
 | `ticket_status.py` | 工单进行中状态集合与订单售后状态回算 |

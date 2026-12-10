@@ -6,6 +6,8 @@ from typing import Any
 
 from app.agents.graph.state import AfterSaleState
 from app.core.taxonomy import TICKET_TYPE_RESOLUTION
+from app.order_ops.alternatives import build_alternative_proposal
+from app.order_ops.policy import build_facts_from_snapshot
 from app.order_ops.state import GateResult, evaluate_state_gate
 
 
@@ -30,16 +32,55 @@ def state_gate_node(state: AfterSaleState) -> dict[str, Any]:
                 allowed_resolutions=gate.allowed_resolutions,
             )
 
+    proposed_actions = None
+    snapshot = state.get("order_facts")
+    if gate.verdict != "allow" and snapshot:
+        facts = build_facts_from_snapshot(snapshot, products=state.get("products") or [])
+        proposal = build_alternative_proposal(
+            phase=gate.phase.value,
+            problem_type=classification.get("problem_type", "其他"),
+            action=classification.get("action") or "无",
+            facts=facts,
+            allowed_ticket_types=gate.allowed_ticket_types,
+            order_items=snapshot.get("items") or [],
+            selected_item_ids=state.get("order_item_ids") or [],
+            policy_ref=gate.policy_ref,
+        )
+        if proposal and proposal.primary.ticket_type in gate.allowed_ticket_types:
+            proposed_actions = proposal.as_dict()
+            gate = GateResult(
+                verdict="alternative",
+                phase=gate.phase,
+                policy_ref=proposal.primary.policy_ref,
+                reason=proposal.intro,
+                allowed_ticket_types=gate.allowed_ticket_types,
+                allowed_resolutions=gate.allowed_resolutions,
+            )
+
     return {
         "order_phase": gate.phase.value,
         "gate": gate.as_dict(),
         "allowed_ticket_types": list(gate.allowed_ticket_types),
+        "proposed_actions": proposed_actions,
     }
 
 
 def route_after_gate(state: AfterSaleState) -> str:
+    if state.get("proposed_actions"):
+        return "gate_reply"
     gate = state.get("gate") or {}
     return "knowledge_retrieval" if gate.get("verdict") == "allow" else "gate_reply"
+
+
+def _proposal_reply(proposal: dict[str, Any]) -> str:
+    lines = [str(proposal.get("intro") or "当前操作无法直接办理，您可以选择：")]
+    for index, option in enumerate(proposal.get("options") or [], start=1):
+        suffix = "（推荐）" if option.get("recommended") else ""
+        lines.append(
+            f"{index}. {option.get('label') or ''}{suffix}：{option.get('description') or ''}"
+        )
+    lines.append("请选择要执行的处理方式，选择后系统会按对应方案继续处理。")
+    return "\n".join(lines)
 
 
 def gate_reply_node(state: AfterSaleState) -> dict[str, Any]:
@@ -48,8 +89,21 @@ def gate_reply_node(state: AfterSaleState) -> dict[str, Any]:
     reason = gate.get("reason") or "当前订单状态需要进一步确认"
     policy_ref = gate.get("policy_ref") or "订单状态不允许"
     classification = dict(state.get("classification") or {})
+    proposal = state.get("proposed_actions") or {}
+    options = proposal.get("options") or []
 
-    if verdict == "reject":
+    if options:
+        primary = next(
+            (option for option in options if option.get("recommended")),
+            options[0],
+        )
+        ticket_type = str(primary.get("ticket_type") or "other")
+        need_human = False
+        resolution = TICKET_TYPE_RESOLUTION.get(ticket_type)
+        policy_ref = str(primary.get("policy_ref") or policy_ref)
+        reason = str(proposal.get("intro") or reason)
+        reply = _proposal_reply(proposal)
+    elif verdict == "reject":
         ticket_type = "reject"
         need_human = False
         resolution = "rejected"
@@ -78,7 +132,7 @@ def gate_reply_node(state: AfterSaleState) -> dict[str, Any]:
             "ticket_type": ticket_type,
             "policy_ref": policy_ref,
             "need_human": need_human,
-            "ticket_type_source": "state_gate",
+            "ticket_type_source": "alternatives" if options else "state_gate",
         }
     )
     knowledge = {

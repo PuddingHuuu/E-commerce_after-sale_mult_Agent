@@ -75,6 +75,21 @@ export const buyerApi = {
     })
   },
 
+  chooseAction(ticketId: number, optionKey: string): Promise<FeedbackResponse> {
+    return apiRequest<FeedbackResponse>('consumer', {
+      method: 'POST',
+      url: `/buyer/tickets/${ticketId}/choose-action`,
+      data: { option_key: optionKey },
+    })
+  },
+
+  confirmAction(ticketId: number): Promise<FeedbackResponse> {
+    return apiRequest<FeedbackResponse>('consumer', {
+      method: 'POST',
+      url: `/buyer/tickets/${ticketId}/confirm-action`,
+    })
+  },
+
   clarifyTicket(ticketId: number, message: string): Promise<Ticket> {
     return apiRequest<Ticket>('consumer', {
       method: 'POST',

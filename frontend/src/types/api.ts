@@ -171,6 +171,88 @@ export interface TicketExecution {
   updated_at: string
 }
 
+export interface ProposedActionOption {
+  key: string
+  label: string
+  description: string
+  kind: 'execute' | 'guidance' | 'human'
+  ticket_type: string
+  resolution: string | null
+  policy_ref: string
+  recommended?: boolean
+  execution_type?: string | null
+  payload?: Record<string, unknown>
+}
+
+export interface ProposedActions {
+  version: number
+  source: string
+  phase: string
+  intro: string
+  primary_key: string
+  status?: string
+  expires_at?: string | null
+  options: ProposedActionOption[]
+}
+
+export interface ActionPreviewItem {
+  product_name: string
+  sku_spec: string | null
+  quantity: number
+}
+
+export interface ActionPreview {
+  title: string
+  summary: string
+  order_no: string | null
+  items: ActionPreviewItem[]
+  planned_refund_amount: string | null
+  steps: string[]
+  warnings: string[]
+  expires_at: string | null
+}
+
+export interface SelectedAction {
+  key: string
+  status?: string
+  kind: string
+  ticket_type: string | null
+  resolution: string | null
+  label?: string
+  selected_at: string
+  expires_at?: string | null
+  confirmed_at?: string
+  preview?: ActionPreview | null
+  execution_id?: number
+  conversation_id?: number
+}
+
+export interface MerchantReturnItem {
+  product_name: string
+  sku_spec: string | null
+  quantity: number
+}
+
+export interface MerchantReturnExecution {
+  id: number
+  ticket_id: number
+  ticket_no: string
+  order_no: string
+  order_status: string
+  status: string
+  items: MerchantReturnItem[]
+  planned_refund_amount: string | null
+  logistics_company: string | null
+  tracking_no: string | null
+  return_tracking_no: string | null
+  buyer_note: string | null
+  failed_reason: string | null
+  requested_at: string
+  received_at: string | null
+  refunded_at: string | null
+  audit_history: { action: string; actor: string; result: string; note: string | null; at: string }[]
+}
+
 export interface TicketOrder {
   id: number
   order_no: string
@@ -240,6 +322,8 @@ export interface Ticket {
         reason?: string
       } | null
     }
+    proposed_actions?: ProposedActions | null
+    selected_action?: SelectedAction | null
     review_required?: boolean
     review_reason?: string | null
     emotion?: string

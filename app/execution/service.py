@@ -23,9 +23,11 @@ from app.execution.state import (
     RECEIVABLE_EXECUTION_STATUSES,
     RETURN_REQUIRED_TYPES,
     ExecutionStatus,
+    ExecutionType,
     execution_type_for_ticket,
 )
 from app.models import Order, Ticket, TicketExecution
+from app.core.taxonomy import TICKET_TYPE_RESOLUTION
 from app.order_ops import apply_after_sale_result
 from app.order_ops.confirmation import extract_order_update_plan
 from app.order_ops.selection import ticket_selected_item_ids
@@ -207,7 +209,7 @@ def confirm_receipt(
     execution.status = ExecutionStatus.REFUNDING.value
     ticket.status = TicketStatus.EXECUTING.value
     ticket.updated_at = now
-    append_audit(execution, "confirm_receipt", "platform", note=note or "验收通过")
+    append_audit(execution, "confirm_receipt", operator_name or "platform", note=note or "验收通过")
 
     try:
         if ticket.ticket_type == "return_refund":
@@ -253,6 +255,111 @@ def confirm_receipt(
         raise
     except Exception as exc:  # noqa: BLE001
         return _fail_execution(db, ticket, execution, f"执行失败：{exc}")
+
+
+def _normalized_plan(ticket: Ticket, plan: dict[str, Any] | None) -> dict[str, Any]:
+    if plan and plan.get("action"):
+        return plan
+    return {
+        "action": ticket.ticket_type,
+        "resolution": TICKET_TYPE_RESOLUTION.get(ticket.ticket_type or ""),
+        "refund_amount": None,
+        "requires_human_approval": False,
+    }
+
+
+def create_in_transit_refund_execution(
+    db: Session,
+    ticket: Ticket,
+    plan: dict[str, Any] | None,
+) -> TicketExecution:
+    """在途退货退款：等待商家拦截快递，不要求买家寄回。"""
+    if ticket.ticket_type != "return_refund":
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="该工单不是在途退货退款")
+    order = db.get(Order, ticket.order_id)
+    if order is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="订单不存在")
+    if order.shipping_status != "shipped" or order.received_at is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="订单已签收或状态已变化，请改走普通退货流程",
+        )
+
+    normalized_plan = _normalized_plan(ticket, plan)
+    valid, reason = validate_plan_for_execution(ticket, normalized_plan)
+    if not valid:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=reason)
+
+    existing = get_execution(db, ticket.id)
+    if existing is not None:
+        return existing
+
+    selected_ids = ticket_selected_item_ids(ticket)
+    planned_refund = scoped_refund_amount(
+        order,
+        selected_ids or None,
+        normalized_plan.get("refund_amount"),
+    )
+    now = _now()
+    execution = TicketExecution(
+        ticket_id=ticket.id,
+        execution_type=ExecutionType.IN_TRANSIT_REFUND.value,
+        status=ExecutionStatus.AWAITING_INTERCEPT.value,
+        plan_hash=make_plan_hash(normalized_plan, selected_ids),
+        selected_item_ids=selected_ids,
+        planned_refund_amount=planned_refund,
+        requested_at=now,
+        audit_history=[],
+    )
+    append_audit(execution, "request_intercept", "buyer", note="买家选择拦截物流退货退款")
+    db.add(execution)
+
+    ticket.status = TicketStatus.EXECUTING.value
+    ticket.feedback_result = "satisfied"
+    ticket.escalation_reason = None
+    ticket.updated_at = now
+    order.after_sale_status = "processing"
+    db.flush()
+    return execution
+
+
+def mark_intercept_result(
+    db: Session,
+    execution: TicketExecution,
+    *,
+    success: bool,
+    actor: str,
+    note: str | None = None,
+) -> TicketExecution:
+    """商家确认快递拦截结果。失败时提示买家拒收，不立即转人工。"""
+    if execution.status != ExecutionStatus.AWAITING_INTERCEPT.value:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="当前执行单不在待拦截状态")
+
+    ticket = db.get(Ticket, execution.ticket_id)
+    if ticket is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="售后单不存在")
+    order = db.get(Order, ticket.order_id)
+    now = _now()
+
+    if success:
+        execution.status = ExecutionStatus.RETURN_IN_TRANSIT.value
+        execution.shipped_at = now
+        if order is not None:
+            execution.return_carrier = order.logistics_company
+            execution.return_tracking_no = order.tracking_no
+            ticket.return_tracking_no = order.tracking_no
+        ticket.status = TicketStatus.EXECUTING.value
+        append_audit(execution, "merchant_intercept_success", actor, note=note or "商家已确认拦截快递")
+    else:
+        execution.status = ExecutionStatus.INTERCEPT_FAILED.value
+        execution.failed_reason = "物流拦截未成功，请拒收包裹；包裹退回商家后将为您退款。"
+        ticket.status = TicketStatus.EXECUTING.value
+        ticket.ai_reply = "物流拦截未成功，请拒收包裹；包裹退回商家后系统会自动为您退款。"
+        append_audit(execution, "merchant_intercept_failure", actor, note=note or "拦截失败，提示买家拒收")
+
+    ticket.updated_at = now
+    db.flush()
+    return execution
 
 
 def create_direct_execution(
@@ -307,6 +414,8 @@ def cancel_execution_for_ticket(db: Session, ticket: Ticket) -> None:
 __all__ = [
     "get_execution",
     "create_execution_for_confirmation",
+    "create_in_transit_refund_execution",
+    "mark_intercept_result",
     "record_return_shipment",
     "confirm_receipt",
     "create_direct_execution",
