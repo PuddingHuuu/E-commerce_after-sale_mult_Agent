@@ -47,7 +47,9 @@ export const buyerApi = {
     })
   },
 
-  listTickets(params: { page?: number; page_size?: number } = {}): Promise<Page<Ticket>> {
+  listTickets(
+    params: { page?: number; page_size?: number; group?: string; keyword?: string } = {},
+  ): Promise<Page<Ticket>> {
     return apiRequest<Page<Ticket>>('consumer', {
       method: 'GET',
       url: '/buyer/tickets',
@@ -85,6 +87,17 @@ export const buyerApi = {
     return apiRequest<Ticket>('consumer', {
       method: 'POST',
       url: `/buyer/tickets/${ticketId}/cancel`,
+    })
+  },
+
+  submitReturnShipment(
+    ticketId: number,
+    payload: { carrier: string; tracking_no: string },
+  ): Promise<Ticket> {
+    return apiRequest<Ticket>('consumer', {
+      method: 'POST',
+      url: `/buyer/tickets/${ticketId}/return-shipment`,
+      data: payload,
     })
   },
 

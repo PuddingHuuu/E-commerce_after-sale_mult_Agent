@@ -48,6 +48,9 @@ export interface Order {
   payment_status: string
   shipping_status: string
   after_sale_status: string
+  after_sale_result: string | null
+  after_sale_ticket_type: string | null
+  after_sale_ticket_no: string | null
   currency: string
   goods_amount: string
   discount_amount: string
@@ -95,6 +98,27 @@ export interface AgentRun {
   completion_tokens: number | null
   duration_ms: number | null
   created_at: string
+}
+
+export interface TicketExecution {
+  id: number
+  ticket_id: number
+  execution_type: string
+  status: string
+  selected_item_ids: number[] | null
+  planned_refund_amount: string | null
+  actual_refund_amount: string | null
+  return_tracking_no: string | null
+  return_carrier: string | null
+  return_deadline: string | null
+  requested_at: string
+  shipped_at: string | null
+  received_at: string | null
+  refunded_at: string | null
+  failed_reason: string | null
+  audit_history: { action: string; actor: string; result: string; note: string | null; at: string }[]
+  created_at: string
+  updated_at: string
 }
 
 export interface TicketOrder {
@@ -153,6 +177,13 @@ export interface Ticket {
       need_human?: boolean
       review_required?: boolean
       review_reason?: string | null
+      order_update_plan?: {
+        action?: string
+        resolution?: string
+        refund_amount?: string | null
+        requires_human_approval?: boolean
+        reason?: string
+      } | null
     }
     review_required?: boolean
     review_reason?: string | null
@@ -171,6 +202,7 @@ export interface Ticket {
   resolved_at: string | null
   order: TicketOrder | null
   selected_order_items: TicketSelectedItem[]
+  execution: TicketExecution | null
   agent_runs: AgentRun[]
   customer_id?: number
   customer_name?: string

@@ -22,6 +22,7 @@ import {
 import {
   agentNameLabels,
   agentStatusLabels,
+  executionStatusLabels,
   problemTypeLabel,
   resolutionLabel,
   ticketTypeLabel,
@@ -85,6 +86,23 @@ const canAdvance = computed(() => {
   if (['resolved', 'closed'].includes(current.status)) return false
   return (current.workflow_step || 0) < (current.workflow_steps?.length || 0)
 })
+
+async function confirmReturn(received: boolean): Promise<void> {
+  if (!ticket.value || updating.value) return
+  updating.value = true
+  try {
+    ticket.value = await platformApi.confirmReturn(ticket.value.id, {
+      received,
+      note: received ? '验收通过' : '验收不通过',
+    })
+    ElMessage.success(received ? '已确认收货，正在执行退款' : '已标记验收不通过')
+    emit('updated')
+  } catch (error) {
+    showError(error)
+  } finally {
+    updating.value = false
+  }
+}
 
 async function advanceWorkflow(): Promise<void> {
   if (!ticket.value || updating.value) return
@@ -242,6 +260,39 @@ function runSummary(runId: number): string {
           <p v-if="decisionReason" class="classify-reason">判断依据：{{ decisionReason }}</p>
         </section>
 
+        <section v-if="ticket.execution" class="detail-card execution-card">
+          <h3>售后执行</h3>
+          <div class="execution-row">
+            <span>执行状态</span>
+            <strong>{{ executionStatusLabels[ticket.execution.status] || ticket.execution.status }}</strong>
+          </div>
+          <div v-if="ticket.execution.return_tracking_no" class="execution-row">
+            <span>退回物流</span>
+            <strong>{{ ticket.execution.return_carrier }} {{ ticket.execution.return_tracking_no }}</strong>
+          </div>
+          <div v-if="ticket.execution.planned_refund_amount" class="execution-row">
+            <span>计划退款</span>
+            <strong>{{ formatAmount(ticket.execution.planned_refund_amount) }}</strong>
+          </div>
+          <div v-if="ticket.execution.failed_reason" class="execution-error">
+            {{ ticket.execution.failed_reason }}
+          </div>
+          <div
+            v-if="['return_in_transit', 'pending_receipt'].includes(ticket.execution.status)"
+            class="execution-actions"
+          >
+            <el-button size="small" :loading="updating" @click="confirmReturn(false)">
+              验收不通过
+            </el-button>
+            <el-button type="primary" size="small" :loading="updating" @click="confirmReturn(true)">
+              确认收货
+            </el-button>
+          </div>
+          <p v-else-if="ticket.execution.status === 'awaiting_return'" class="execution-hint">
+            等待用户寄回商品并填写退回物流。
+          </p>
+        </section>
+
         <section class="summary-strip">
           <div>
             <span>消费者</span>
@@ -373,7 +424,7 @@ function runSummary(runId: number): string {
               <el-option label="已换货" value="exchanged" />
               <el-option label="已维修" value="repaired" />
               <el-option label="已驳回" value="rejected" />
-              <el-option label="已取消" value="cancelled" />
+              <el-option label="订单已取消" value="cancelled" />
               <el-option label="已关闭" value="closed" />
             </el-select>
             <el-input-number
@@ -580,6 +631,38 @@ function runSummary(runId: number): string {
   font-weight: 500;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.execution-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 0;
+  border-bottom: 1px dashed #e7e3da;
+  font-size: 13px;
+}
+
+.execution-row:last-of-type {
+  border-bottom: 0;
+}
+
+.execution-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.execution-error {
+  margin-top: 8px;
+  color: #b23b3b;
+  font-size: 13px;
+}
+
+.execution-hint {
+  margin: 8px 0 0;
+  color: #6b7280;
+  font-size: 13px;
 }
 
 .detail-card {

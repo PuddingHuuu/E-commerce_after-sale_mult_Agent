@@ -78,6 +78,14 @@ export const platformApi = {
     })
   },
 
+  confirmReturn(ticketId: number, payload: { received: boolean; note?: string | null }): Promise<Ticket> {
+    return apiRequest<Ticket>('platform', {
+      method: 'POST',
+      url: `/platform/tickets/${ticketId}/confirm-return`,
+      data: payload,
+    })
+  },
+
   getOrders(params: PlatformOrderQuery = {}): Promise<Page<Order>> {
     return apiRequest<Page<Order>>('platform', {
       method: 'GET',

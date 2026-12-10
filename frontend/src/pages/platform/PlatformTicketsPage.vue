@@ -16,6 +16,7 @@ import {
   fromNow,
 } from '@/utils/format'
 import {
+  afterSaleResultLabel,
   platformTicketGroups,
   problemTypeLabel,
 } from '@/utils/labels'
@@ -198,9 +199,12 @@ onMounted(loadTickets)
           </template>
         </el-table-column>
 
-        <el-table-column label="当前状态" width="130">
+        <el-table-column label="当前状态" width="180">
           <template #default="{ row }">
             <StatusTag kind="ticket" :value="row.status" dot />
+            <span v-if="row.resolution" class="ticket-result-chip">
+              {{ afterSaleResultLabel(row.resolution, row.ticket_type) }}
+            </span>
           </template>
         </el-table-column>
 
@@ -606,5 +610,16 @@ onMounted(loadTickets)
     flex-direction: column;
     align-items: stretch;
   }
+}
+.ticket-result-chip {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  color: #2f7d5a;
+  background: #e8f5ee;
+  font-size: 11px;
+  font-weight: 600;
+  vertical-align: middle;
 }
 </style>

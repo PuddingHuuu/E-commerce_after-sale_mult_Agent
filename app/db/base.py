@@ -33,6 +33,7 @@ def load_models() -> None:
         ProductSKU,
         Ticket,
         TicketAgentRun,
+        TicketExecution,
         TicketOrderItem,
         User,
     )

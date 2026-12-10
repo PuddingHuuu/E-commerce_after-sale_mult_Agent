@@ -13,7 +13,7 @@ import {
   formatDateTime,
   maskPhone,
 } from '@/utils/format'
-import { orderStatusMeta } from '@/utils/labels'
+import { afterSaleResultLabel, orderStatusMeta } from '@/utils/labels'
 import StatusTag from '@/components/common/StatusTag.vue'
 
 const keyword = ref('')
@@ -236,8 +236,15 @@ onMounted(loadOrders)
         <el-table-column label="售后" width="110">
           <template #default="{ row }">
             <div class="aftersale-cell">
-              <span :class="{ 'has-aftersale': row.after_sale_status !== 'none' }">
-                {{ afterSaleLabel(row.after_sale_status) }}
+              <span :class="{ 'has-aftersale': row.after_sale_status !== 'none' || Number(row.refund_amount) > 0 }">
+                {{
+                  row.after_sale_result
+                    ? afterSaleResultLabel(row.after_sale_result, row.after_sale_ticket_type)
+                    : afterSaleLabel(row.after_sale_status)
+                }}
+                <template v-if="Number(row.refund_amount) > 0">
+                  · 退款 {{ formatAmount(row.refund_amount) }}
+                </template>
               </span>
               <small v-if="row.ticket_count">
                 {{ row.ticket_count }} 张工单

@@ -57,6 +57,10 @@ class Order(Base):
         cascade="all, delete-orphan",
         lazy="selectin",
     )
+    tickets: Mapped[list["Ticket"]] = relationship(  # noqa: F821
+        back_populates="order",
+        lazy="selectin",
+    )
 
 
 class OrderItem(Base):

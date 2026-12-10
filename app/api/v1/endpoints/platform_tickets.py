@@ -5,8 +5,14 @@ from sqlalchemy.orm import Session
 from app.api.deps import AuthContext, require_roles
 from app.core.constants import Role
 from app.db.session import get_db
+from app.execution.service import confirm_receipt
 from app.schemas.common import Page
-from app.schemas.ticket import PlatformTicketUpdateRequest, TicketAdminOut, TicketResolveRequest
+from app.schemas.ticket import (
+    ConfirmReceiptRequest,
+    PlatformTicketUpdateRequest,
+    TicketAdminOut,
+    TicketResolveRequest,
+)
 from app.services import ticket_service
 
 router = APIRouter(prefix="/platform/tickets", tags=["平台-工单"])
@@ -50,6 +56,24 @@ def update_ticket(
     db: Session = Depends(get_db),
 ) -> TicketAdminOut:
     return ticket_service.update_platform_ticket(db, ticket_id, payload.status, auth.user)
+
+
+@router.post("/{ticket_id}/confirm-return", response_model=TicketAdminOut)
+def confirm_return(
+    ticket_id: int,
+    payload: ConfirmReceiptRequest,
+    auth: AuthContext = Depends(platform_only),
+    db: Session = Depends(get_db),
+) -> TicketAdminOut:
+    confirm_receipt(
+        db,
+        ticket_id,
+        auth.user.display_name,
+        received=payload.received,
+        note=payload.note,
+    )
+    db.commit()
+    return ticket_service.get_platform_ticket(db, ticket_id)
 
 
 @router.post("/{ticket_id}/resolve", response_model=TicketAdminOut)
