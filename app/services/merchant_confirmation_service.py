@@ -5,7 +5,6 @@ from __future__ import annotations
 import logging
 import re
 from datetime import datetime, timedelta
-from decimal import Decimal
 from typing import Any
 
 from fastapi import HTTPException, status
@@ -13,17 +12,16 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.constants import TicketStatus
-from app.execution.safety import make_plan_hash
-from app.execution.state import ExecutionStatus, ExecutionType
-from app.models import (
-    Merchant,
-    MerchantConfirmation,
-    Order,
-    OrderItem,
-    ProductSKU,
-    Ticket,
-    TicketExecution,
+from app.execution.audit import create_order_modify_execution
+from app.models import Merchant, MerchantConfirmation, Order, OrderItem, Ticket
+from app.order_ops.order_modify import (
+    apply_address_change,
+    apply_spec_change,
+    current_receiver_text,
+    list_active_skus,
+    order_is_modifiable,
 )
+from app.order_ops.ticket_status import refresh_order_after_sale_status
 from app.services.conversation_service import transfer_ticket_to_human
 
 logger = logging.getLogger(__name__)
@@ -45,17 +43,6 @@ CONFIRMATION_STATUSES = {
 
 CONFIRMATION_EXPIRE_HOURS = 48
 
-# 工单仍占用订单售后流程的状态
-_ACTIVE_TICKET_STATUSES = {
-    TicketStatus.AI_PROCESSING.value,
-    TicketStatus.AWAITING_CLARIFICATION.value,
-    TicketStatus.AWAITING_FEEDBACK.value,
-    TicketStatus.WAITING_HUMAN.value,
-    TicketStatus.HUMAN_PROCESSING.value,
-    TicketStatus.WAITING_MERCHANT.value,
-    TicketStatus.EXECUTING.value,
-}
-
 
 def _item_for_ticket(ticket: Ticket, order: Order) -> OrderItem | None:
     """商家确认只支持单件商品；多商品请求在派发阶段已转人工。"""
@@ -66,14 +53,6 @@ def _item_for_ticket(ticket: Ticket, order: Order) -> OrderItem | None:
     return order_items[0] if len(order_items) == 1 else None
 
 
-def _money(value: Any) -> Decimal:
-    return Decimal(str(value or 0))
-
-
-def _normalize_spec(value: str | None) -> str:
-    return "".join(str(value or "").split()).casefold()
-
-
 _PHONE_RE = re.compile(r"(?<!\d)(1[3-9]\d)(\d{4})(\d{4})(?!\d)")
 
 
@@ -82,37 +61,6 @@ def _mask_pii(text: str | None) -> str | None:
     if not text:
         return text
     return _PHONE_RE.sub(r"\1****\3", text)
-
-
-def _match_product_sku(db: Session, item: OrderItem, spec: str) -> ProductSKU | None:
-    if item.product_id is None:
-        return None
-    target = _normalize_spec(spec)
-    if not target:
-        return None
-    skus = db.scalars(
-        select(ProductSKU).where(
-            ProductSKU.product_id == item.product_id,
-            ProductSKU.status == "active",
-        )
-    ).all()
-    for sku in skus:
-        if _normalize_spec(sku.spec) == target:
-            return sku
-    return None
-
-
-def _refresh_order_after_sale_status(db: Session, order: Order) -> None:
-    """按订单下所有工单重算售后状态：进行中 > 已拒绝 > 已完成。"""
-    tickets = db.scalars(select(Ticket).where(Ticket.order_id == order.id)).all()
-    if any(ticket.status in _ACTIVE_TICKET_STATUSES for ticket in tickets):
-        order.after_sale_status = "processing"
-    elif any(ticket.resolution == "rejected" for ticket in tickets):
-        order.after_sale_status = "rejected"
-    elif any(ticket.status == TicketStatus.RESOLVED.value for ticket in tickets):
-        order.after_sale_status = "completed"
-    else:
-        order.after_sale_status = "none"
 
 
 def _transfer_after_expiry(db: Session, ticket: Ticket, reason: str) -> None:
@@ -175,16 +123,11 @@ def expire_due_confirmations(
 
 
 def _available_specs(db: Session, item: OrderItem | None) -> list[dict[str, Any]]:
-    if item is None or item.product_id is None:
+    if item is None:
         return []
-    skus = db.scalars(
-        select(ProductSKU)
-        .where(ProductSKU.product_id == item.product_id, ProductSKU.status == "active")
-        .order_by(ProductSKU.id)
-    ).all()
     return [
         {"sku_id": sku.sku_id, "spec": sku.spec, "price": str(sku.price)}
-        for sku in skus
+        for sku in list_active_skus(db, item)
         if sku.spec
     ]
 
@@ -260,19 +203,6 @@ def create_confirmation_for_ticket(
     return confirmation
 
 
-def _current_receiver_text(order: Order) -> str:
-    address = "".join(
-        part for part in (
-            order.receiver_province,
-            order.receiver_city,
-            order.receiver_district,
-            order.receiver_address,
-        )
-        if part
-    )
-    return f"{order.receiver_name} {order.receiver_phone} {address}".strip()
-
-
 def create_address_confirmation_for_ticket(
     db: Session,
     ticket: Ticket,
@@ -292,7 +222,7 @@ def create_address_confirmation_for_ticket(
         merchant_id=order.shop_id,
         order_item_id=None,
         change_type="address",
-        current_address=_current_receiver_text(order)[:500],
+        current_address=current_receiver_text(order)[:500],
         requested_address=requested_address.strip()[:500],
         status=CONFIRMATION_PENDING,
         buyer_note=ticket.description[:1000],
@@ -353,48 +283,6 @@ def _load_pending(
     return confirmation, ticket, order
 
 
-def _record_order_modify_execution(
-    db: Session,
-    ticket: Ticket,
-    *,
-    plan: dict[str, Any],
-    item_ids: list[int],
-    merchant: Merchant,
-    accept_note: str,
-    apply_note: str,
-    now: datetime,
-) -> None:
-    existing = db.scalar(select(TicketExecution).where(TicketExecution.ticket_id == ticket.id))
-    if existing is not None:
-        return
-
-    execution = TicketExecution(
-        ticket_id=ticket.id,
-        execution_type=ExecutionType.ORDER_MODIFY.value,
-        status=ExecutionStatus.COMPLETED.value,
-        plan_hash=make_plan_hash(plan, item_ids),
-        selected_item_ids=item_ids or None,
-        requested_at=now,
-        audit_history=[
-            {
-                "action": "merchant_accept",
-                "actor": f"merchant:{merchant.id}",
-                "result": "success",
-                "note": accept_note,
-                "at": now.isoformat(timespec="seconds"),
-            },
-            {
-                "action": "apply_order_modify",
-                "actor": "system",
-                "result": "success",
-                "note": apply_note,
-                "at": now.isoformat(timespec="seconds"),
-            },
-        ],
-    )
-    db.add(execution)
-
-
 def _cancel_due_to_state_change(
     db: Session,
     confirmation: MerchantConfirmation,
@@ -430,11 +318,7 @@ def accept_confirmation(
     confirmation, ticket, order = _load_pending(db, confirmation_id, merchant)
     now = datetime.now()
 
-    if not (
-        order.order_status == "pending_shipment"
-        and order.payment_status == "paid"
-        and order.shipping_status == "unshipped"
-    ):
+    if not order_is_modifiable(order):
         _cancel_due_to_state_change(db, confirmation, ticket, order, now)
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -442,14 +326,12 @@ def accept_confirmation(
         )
 
     if confirmation.change_type == "address":
-        address = (accepted_address or confirmation.requested_address or "").strip()
-        if not address:
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="请填写新的收货地址")
-
-        old_address = confirmation.current_address
-        order.receiver_address = address[:255]
-        order.updated_at = now
-        _record_order_modify_execution(
+        old_address, address = apply_address_change(
+            order,
+            accepted_address or confirmation.requested_address or "",
+            now=now,
+        )
+        create_order_modify_execution(
             db,
             ticket,
             plan={
@@ -460,7 +342,7 @@ def accept_confirmation(
                 "to_address": address,
             },
             item_ids=[],
-            merchant=merchant,
+            actor=f"merchant:{merchant.id}",
             accept_note=f"商家确认修改收货地址：{old_address or '原地址'} → {address}",
             apply_note="未发货订单修改收货地址",
             now=now,
@@ -495,7 +377,7 @@ def accept_confirmation(
         }
         ticket.ai_result_json = data
 
-        _refresh_order_after_sale_status(db, order)
+        refresh_order_after_sale_status(db, order)
         db.commit()
         db.refresh(confirmation)
         return confirmation_to_dict(db, confirmation)
@@ -507,35 +389,9 @@ def accept_confirmation(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="商品项不属于该订单")
 
     spec = (accepted_spec or confirmation.requested_spec or "").strip()
-    if not spec:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="请填写可换的商品规格")
-
-    old_spec = item.sku_spec
-    matched_sku = _match_product_sku(db, item, spec)
-    if matched_sku is not None:
-        if _normalize_spec(matched_sku.spec) == _normalize_spec(item.sku_spec):
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="目标规格与当前规格相同，请选择其他规格",
-            )
-        if _money(matched_sku.price) != _money(item.unit_price):
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail="仅支持同价规格互换，如有差价请联系平台客服",
-            )
-        item.sku_id = matched_sku.sku_id
-        item.sku_spec = (matched_sku.spec or spec)[:200]
-    elif item.product_id is None:
-        # 历史订单没有商品主数据时无法校验，保留自由文本兼容
-        item.sku_spec = spec[:200]
-    else:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="该规格不在商品可选规格中，请选择目录中的规格",
-        )
-
+    old_spec, new_spec = apply_spec_change(db, item, spec, now=now)
     order.updated_at = now
-    _record_order_modify_execution(
+    create_order_modify_execution(
         db,
         ticket,
         plan={
@@ -544,17 +400,17 @@ def accept_confirmation(
             "change_type": "spec",
             "order_item_id": item.id,
             "from_spec": old_spec,
-            "to_spec": item.sku_spec,
+            "to_spec": new_spec,
         },
         item_ids=[item.id],
-        merchant=merchant,
-        accept_note=f"商家确认换货：{old_spec or '默认规格'} → {item.sku_spec}",
+        actor=f"merchant:{merchant.id}",
+        accept_note=f"商家确认换货：{old_spec or '默认规格'} → {new_spec}",
         apply_note="未发货订单改规格，订单金额不变",
         now=now,
     )
 
     confirmation.status = CONFIRMATION_ACCEPTED
-    confirmation.accepted_spec = item.sku_spec
+    confirmation.accepted_spec = new_spec
     confirmation.merchant_note = note
     confirmation.responded_at = now
 
@@ -564,7 +420,7 @@ def accept_confirmation(
     ticket.updated_at = now
     ticket.escalation_reason = None
     ticket.ai_reply = (
-        f"商家已确认换货，商品规格已更新为「{item.sku_spec}」。"
+        f"商家已确认换货，商品规格已更新为「{new_spec}」。"
         "订单仍按原计划发货，请留意订单状态。"
     )
     data = dict(ticket.ai_result_json or {})
@@ -582,11 +438,11 @@ def accept_confirmation(
         "change_type": "spec",
         "order_item_id": item.id,
         "from_spec": old_spec,
-        "to_spec": item.sku_spec,
+        "to_spec": new_spec,
     }
     ticket.ai_result_json = data
 
-    _refresh_order_after_sale_status(db, order)
+    refresh_order_after_sale_status(db, order)
     db.commit()
     db.refresh(confirmation)
     return confirmation_to_dict(db, confirmation)
@@ -625,7 +481,7 @@ def reject_confirmation(
     }
     ticket.ai_result_json = data
 
-    _refresh_order_after_sale_status(db, order)
+    refresh_order_after_sale_status(db, order)
     db.commit()
     db.refresh(confirmation)
     return confirmation_to_dict(db, confirmation)
