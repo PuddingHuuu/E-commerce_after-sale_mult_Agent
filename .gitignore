@@ -31,6 +31,9 @@ Thumbs.db
 *.log
 .mysql-test/
 
+# 本地临时分析与进度文件
+tmp/
+
 # Local databases and UI test artifacts
 *.db
 *.sqlite
