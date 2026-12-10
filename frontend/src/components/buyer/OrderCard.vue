@@ -2,7 +2,12 @@
 import { computed } from 'vue'
 import { Box, Location, Tickets } from '@element-plus/icons-vue'
 import type { Order, OrderItem } from '@/types/api'
-import { afterSaleEligibleStatuses, orderSourceLabels, paymentMethodLabels } from '@/utils/labels'
+import {
+  afterSaleEligibleStatuses,
+  afterSaleResultLabel,
+  orderSourceLabels,
+  paymentMethodLabels,
+} from '@/utils/labels'
 import { formatAmount, formatDateTime } from '@/utils/format'
 import StatusTag from '@/components/common/StatusTag.vue'
 
@@ -94,9 +99,23 @@ function applyItemAfterSale(item: OrderItem): void {
     </div>
 
     <footer class="order-card__foot">
-      <span v-if="order.after_sale_status !== 'none'" class="order-aftersale-hint">
+      <span
+        v-if="order.after_sale_result || order.after_sale_status !== 'none' || Number(order.refund_amount) > 0"
+        class="order-aftersale-hint"
+      >
         <el-icon><Tickets /></el-icon>
-        {{ order.after_sale_status === 'completed' ? '售后已完成' : '售后处理中' }}
+        {{
+          order.after_sale_result
+            ? afterSaleResultLabel(order.after_sale_result, order.after_sale_ticket_type)
+            : order.payment_status === 'refunded'
+              ? '已退款'
+              : order.after_sale_status === 'completed'
+                ? '售后已完成'
+                : '售后处理中'
+        }}
+        <template v-if="Number(order.refund_amount) > 0">
+          · 退款 {{ formatAmount(order.refund_amount) }}
+        </template>
       </span>
       <span v-else class="order-aftersale-hint is-muted">
         售后入口：提交后由 AI 先处理

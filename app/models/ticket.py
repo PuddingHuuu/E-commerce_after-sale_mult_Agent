@@ -69,7 +69,7 @@ class Ticket(Base):
     )
     resolved_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
-    order: Mapped["Order"] = relationship()  # noqa: F821
+    order: Mapped["Order"] = relationship(back_populates="tickets")  # noqa: F821
     selected_items: Mapped[list["OrderItem"]] = relationship(  # noqa: F821
         secondary="ticket_order_items",
         lazy="selectin",

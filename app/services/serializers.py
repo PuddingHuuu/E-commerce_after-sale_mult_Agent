@@ -46,7 +46,21 @@ def order_product_summary(order: Order) -> tuple[str, str | None, int]:
     return f"{items[0].product_name} 等{len(items)}件商品", None, len(items)
 
 
+def _after_sale_summary(order: Order) -> tuple[str | None, str | None, str | None]:
+    tickets = list(getattr(order, "tickets", None) or [])
+    resolved = [ticket for ticket in tickets if ticket.resolution]
+    if resolved:
+        latest = max(resolved, key=lambda ticket: ticket.updated_at or ticket.created_at)
+        return latest.resolution, latest.ticket_type, latest.ticket_no
+    if order.payment_status == "refunded" or Decimal(order.refund_amount or 0) > 0:
+        return "refunded", None, None
+    if order.after_sale_status == "rejected":
+        return "rejected", None, None
+    return None, None, None
+
+
 def serialize_order(order: Order) -> OrderOut:
+    after_sale_result, after_sale_ticket_type, after_sale_ticket_no = _after_sale_summary(order)
     return OrderOut(
         id=order.id,
         order_no=order.order_no,
@@ -56,6 +70,9 @@ def serialize_order(order: Order) -> OrderOut:
         payment_status=order.payment_status,
         shipping_status=order.shipping_status,
         after_sale_status=order.after_sale_status,
+        after_sale_result=after_sale_result,
+        after_sale_ticket_type=after_sale_ticket_type,
+        after_sale_ticket_no=after_sale_ticket_no,
         currency=order.currency,
         goods_amount=order.goods_amount,
         discount_amount=order.discount_amount,

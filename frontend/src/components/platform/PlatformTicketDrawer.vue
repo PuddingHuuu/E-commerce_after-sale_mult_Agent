@@ -424,7 +424,7 @@ function runSummary(runId: number): string {
               <el-option label="已换货" value="exchanged" />
               <el-option label="已维修" value="repaired" />
               <el-option label="已驳回" value="rejected" />
-              <el-option label="已取消" value="cancelled" />
+              <el-option label="订单已取消" value="cancelled" />
               <el-option label="已关闭" value="closed" />
             </el-select>
             <el-input-number

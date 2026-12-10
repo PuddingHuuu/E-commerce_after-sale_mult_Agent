@@ -37,6 +37,9 @@ class OrderOut(ORMModel):
     payment_status: str
     shipping_status: str
     after_sale_status: str
+    after_sale_result: str | None = None
+    after_sale_ticket_type: str | None = None
+    after_sale_ticket_no: str | None = None
     currency: str
     goods_amount: Decimal
     discount_amount: Decimal

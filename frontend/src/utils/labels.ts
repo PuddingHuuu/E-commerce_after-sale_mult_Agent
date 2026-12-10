@@ -35,7 +35,7 @@ export const orderStatusMeta: Record<string, Meta> = {
   received: { label: '待评价', tone: 'violet' },
   completed: { label: '已完成', tone: 'gray' },
   refunding: { label: '退款中', tone: 'red' },
-  cancelled: { label: '已取消', tone: 'gray' },
+  cancelled: { label: '订单已取消', tone: 'gray' },
 }
 
 export const ticketStatusMeta: Record<string, Meta> = {
@@ -46,8 +46,8 @@ export const ticketStatusMeta: Record<string, Meta> = {
   human_processing: { label: '人工处理中', tone: 'green' },
   executing: { label: '售后执行中', tone: 'blue' },
   resolved: { label: '已解决', tone: 'green' },
-  closed: { label: '已关闭', tone: 'gray' },
-  cancelled: { label: '已取消', tone: 'gray' },
+  closed: { label: '售后已关闭', tone: 'gray' },
+  cancelled: { label: '售后已取消', tone: 'gray' },
 }
 
 export const executionStatusLabels: Record<string, string> = {
@@ -79,9 +79,9 @@ export const resolutionLabels: Record<string, string> = {
   refunded: '已退款',
   exchanged: '已换货',
   repaired: '已维修',
-  rejected: '已驳回',
-  cancelled: '已取消',
-  closed: '已关闭',
+  rejected: '售后已驳回',
+  cancelled: '订单已取消',
+  closed: '售后已关闭',
 }
 
 export function resolutionLabel(value: string | null | undefined): string {
@@ -143,7 +143,7 @@ export const buyerOrderTabs = [
   { key: 'received', label: '待评价' },
   { key: 'completed', label: '已完成' },
   { key: 'after_sale', label: '退款/售后' },
-  { key: 'cancelled', label: '已取消' },
+  { key: 'cancelled', label: '订单已取消' },
 ]
 
 export const platformTicketGroups = [
@@ -213,5 +213,21 @@ export function problemTypeLabel(value: string | null | undefined): string {
 export function ticketTypeLabel(value: string | null | undefined): string {
   if (!value) return ''
   return ticketTypeLabels[value] ?? value
+}
+
+export function afterSaleResultLabel(
+  result: string | null | undefined,
+  ticketType?: string | null,
+): string {
+  if (!result) return ''
+  if (result === 'refunded') {
+    return ticketType === 'return_refund' ? '已退货退款' : '已退款'
+  }
+  if (result === 'exchanged') return '已换货'
+  if (result === 'repaired') return '已维修'
+  if (result === 'rejected') return '售后已驳回'
+  if (result === 'cancelled') return '订单已取消'
+  if (result === 'closed') return '售后已关闭'
+  return result
 }
 

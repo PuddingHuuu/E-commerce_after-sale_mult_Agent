@@ -48,6 +48,9 @@ export interface Order {
   payment_status: string
   shipping_status: string
   after_sale_status: string
+  after_sale_result: string | null
+  after_sale_ticket_type: string | null
+  after_sale_ticket_no: string | null
   currency: string
   goods_amount: string
   discount_amount: string
@@ -174,6 +177,13 @@ export interface Ticket {
       need_human?: boolean
       review_required?: boolean
       review_reason?: string | null
+      order_update_plan?: {
+        action?: string
+        resolution?: string
+        refund_amount?: string | null
+        requires_human_approval?: boolean
+        reason?: string
+      } | null
     }
     review_required?: boolean
     review_reason?: string | null

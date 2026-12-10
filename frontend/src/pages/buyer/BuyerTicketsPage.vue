@@ -12,7 +12,7 @@ import type { Page, Ticket } from '@/types/api'
 import { buyerApi } from '@/api/buyer'
 import { showError } from '@/api/http'
 import { formatDateTime, fromNow } from '@/utils/format'
-import { problemTypeLabel } from '@/utils/labels'
+import { afterSaleResultLabel, problemTypeLabel } from '@/utils/labels'
 import StatusTag from '@/components/common/StatusTag.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import AfterSaleDialog from '@/components/buyer/AfterSaleDialog.vue'
@@ -43,7 +43,7 @@ const categoryFilters = computed(() => [
   { key: 'human', label: '人工处理中', value: result.value.counts?.human ?? 0, accent: 'green' },
   { key: 'executing', label: '售后执行中', value: result.value.counts?.executing ?? 0, accent: 'blue' },
   { key: 'done', label: '已完成', value: result.value.counts?.done ?? 0, accent: 'gray' },
-  { key: 'cancelled', label: '已取消', value: result.value.counts?.cancelled ?? 0, accent: 'gray' },
+  { key: 'cancelled', label: '售后已取消', value: result.value.counts?.cancelled ?? 0, accent: 'gray' },
 ])
 
 const isFiltering = computed(() => activeCategory.value !== 'all' || Boolean(appliedKeyword.value))
@@ -169,6 +169,9 @@ onBeforeUnmount(() => {
               <div>
                 <h2>{{ ticket.subject }}</h2>
                 <StatusTag kind="ticket" :value="ticket.status" dot />
+                <span v-if="ticket.resolution" class="ticket-result-chip">
+                  {{ afterSaleResultLabel(ticket.resolution, ticket.ticket_type) }}
+                </span>
               </div>
               <p>
                 售后单号 {{ ticket.ticket_no }}
@@ -597,5 +600,16 @@ onBeforeUnmount(() => {
     flex-direction: column;
     align-items: flex-start;
   }
+}
+
+.ticket-result-chip {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  color: #2f7d5a;
+  background: #e8f5ee;
+  font-size: 11px;
+  font-weight: 600;
 }
 </style>

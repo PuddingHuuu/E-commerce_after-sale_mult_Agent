@@ -101,9 +101,9 @@ RESOLUTION_LABELS: dict[str, str] = {
     "refunded": "已退款",
     "exchanged": "已换货",
     "repaired": "已维修",
-    "rejected": "已驳回",
-    "cancelled": "已取消",
-    "closed": "已关闭",
+    "rejected": "售后已驳回",
+    "cancelled": "订单已取消",
+    "closed": "售后已关闭",
 }
 
 # 流程走完但没有人工选择结果时，按工单类型推断默认结案结果

@@ -553,6 +553,9 @@ def test_return_refund_waits_for_receipt_before_refund(client, auth_headers, rec
     assert payload["refund_amount"] == order.json()["paid_amount"]
     assert payload["payment_status"] == "refunded"
     assert payload["after_sale_status"] == "completed"
+    assert payload["after_sale_result"] == "refunded"
+    assert payload["after_sale_ticket_type"] == "return_refund"
+    assert payload["after_sale_ticket_no"]
 
 
 def test_feedback_exchange_waits_for_receipt(client, auth_headers, recent_order_id):
@@ -656,3 +659,5 @@ def test_direct_refund_under_100_auto_applies(client, auth_headers):
     assert payload["refund_amount"] == "50.00"
     assert payload["payment_status"] == "refunded"
     assert payload["after_sale_status"] == "completed"
+    assert payload["after_sale_result"] == "refunded"
+    assert payload["after_sale_ticket_type"] == "refund_only"

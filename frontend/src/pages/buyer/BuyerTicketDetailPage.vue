@@ -58,6 +58,19 @@ const aiReviewRequired = computed(() => {
       data?.ticket_result?.review_required,
   )
 })
+const executionPlan = computed(
+  () => ticket.value?.ai_result_json?.ticket_result?.order_update_plan || null,
+)
+const hasExecutionPlan = computed(() => Boolean(executionPlan.value))
+const executionPlanText = computed(() => {
+  const plan = executionPlan.value
+  if (!plan) return ''
+  const action = ticketTypeLabel(plan.action) || '处理方案'
+  const amount = plan.refund_amount
+    ? `，退款 ${formatAmount(plan.refund_amount)}`
+    : ''
+  return `${action}${amount}`
+})
 const hasConversation = computed(() => Boolean(ticket.value?.conversation_id))
 const isClosed = computed(() =>
   ['resolved', 'closed', 'cancelled'].includes(ticket.value?.status || ''),
@@ -176,12 +189,15 @@ function setupPolling(): void {
 
 async function confirmSatisfied(): Promise<void> {
   if (!ticket.value || submittingFeedback.value) return
+  const message = hasExecutionPlan.value
+    ? `确认执行后将：${executionPlanText.value}。系统目前还未执行任何订单变更。`
+    : '确认问题已经解决后，本次售后申请将结束。'
   try {
     await ElMessageBox.confirm(
-      '确认问题已经解决后，本次售后申请将结束。',
-      '确认问题已解决',
+      message,
+      hasExecutionPlan.value ? '执行售后方案' : '确认问题已解决',
       {
-        confirmButtonText: '已解决',
+        confirmButtonText: hasExecutionPlan.value ? '执行方案' : '已解决',
         cancelButtonText: '再想想',
         type: 'success',
         customClass: 'buyer-message-box',
@@ -195,7 +211,9 @@ async function confirmSatisfied(): Promise<void> {
   try {
     const result = await buyerApi.feedback(ticket.value.id, { satisfied: true })
     ticket.value = result.ticket
-    ElMessage.success('已确认解决，本次售后已完成')
+    ElMessage.success(
+      hasExecutionPlan.value ? '已确认方案，系统正在执行' : '已确认解决，本次售后已完成',
+    )
     setupPolling()
   } catch (error) {
     showError(error)
@@ -435,10 +453,19 @@ onBeforeUnmount(() => {
               <span>AI 对问题分类的把握较低，请确认下方方案是否符合您的诉求。</span>
             </div>
 
+            <div v-if="canFeedback && hasExecutionPlan" class="execution-choice-hint">
+              <strong>确认执行后将：{{ executionPlanText }}</strong>
+              <span>点击“执行方案”后系统才会执行订单变更；暂不执行可以转人工处理。</span>
+            </div>
+
             <div v-if="canFeedback" class="feedback-actions">
               <div>
-                <strong>AI 的建议是否解决了您的问题？</strong>
-                <small>选择将影响后续处理方式</small>
+                <strong>
+                  {{ hasExecutionPlan ? '是否执行 AI 给出的处理方案？' : 'AI 的建议是否解决了您的问题？' }}
+                </strong>
+                <small>
+                  {{ hasExecutionPlan ? '只有确认执行，系统才会进行退款、退货或换货等操作' : '选择将影响后续处理方式' }}
+                </small>
               </div>
               <div>
                 <el-button
@@ -446,7 +473,7 @@ onBeforeUnmount(() => {
                   :icon="Warning"
                   @click="requestHuman"
                 >
-                  不满意，转人工
+                  {{ hasExecutionPlan ? '暂不执行，转人工' : '不满意，转人工' }}
                 </el-button>
                 <el-button
                   type="primary"
@@ -454,7 +481,7 @@ onBeforeUnmount(() => {
                   :icon="Check"
                   @click="confirmSatisfied"
                 >
-                  问题已解决
+                  {{ hasExecutionPlan ? '执行方案' : '问题已解决' }}
                 </el-button>
               </div>
             </div>
@@ -1074,6 +1101,24 @@ onBeforeUnmount(() => {
   .return-form {
     grid-template-columns: 1fr;
   }
+}
+
+.execution-choice-hint {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-top: 14px;
+  padding: 10px 12px;
+  border: 1px solid #cfe0ff;
+  border-radius: 9px;
+  color: #24466f;
+  background: #f3f8ff;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.execution-choice-hint span {
+  color: #64717d;
 }
 
 .confidence-warning {

@@ -12,6 +12,7 @@ from app.core.constants import (
     TicketGroup,
     TicketStatus,
 )
+from app.core.taxonomy import TICKET_TYPE_RESOLUTION
 from app.execution.service import (
     cancel_execution_for_ticket,
     create_direct_execution,
@@ -240,6 +241,7 @@ def feedback_ticket(
                     logger.exception("记录直接执行失败 ticket=%s", ticket.id)
                 ticket.status = TicketStatus.RESOLVED.value
                 ticket.resolved_at = datetime.now()
+                ticket.resolution = TICKET_TYPE_RESOLUTION.get(ticket.ticket_type or "")
                 if ticket.order is not None:
                     mark_after_sale_completed(db, ticket.order)
             elif update_result.get("reason") == "no_plan":
