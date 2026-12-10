@@ -44,9 +44,22 @@ export const ticketStatusMeta: Record<string, Meta> = {
   awaiting_feedback: { label: '待用户反馈', tone: 'violet' },
   waiting_human: { label: '等待人工接入', tone: 'amber' },
   human_processing: { label: '人工处理中', tone: 'green' },
+  executing: { label: '售后执行中', tone: 'blue' },
   resolved: { label: '已解决', tone: 'green' },
   closed: { label: '已关闭', tone: 'gray' },
   cancelled: { label: '已取消', tone: 'gray' },
+}
+
+export const executionStatusLabels: Record<string, string> = {
+  awaiting_return: '待寄回商品',
+  return_in_transit: '退回运输中',
+  pending_receipt: '待平台收货',
+  refunding: '退款中',
+  repairing: '维修中',
+  reshipping: '寄回中',
+  completed: '执行完成',
+  failed: '执行失败',
+  cancelled: '执行已取消',
 }
 
 export const conversationStatusMeta: Record<string, Meta> = {

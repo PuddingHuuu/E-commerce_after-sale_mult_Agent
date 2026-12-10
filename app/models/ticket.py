@@ -85,6 +85,12 @@ class Ticket(Base):
         order_by="TicketAgentRun.sequence",
         lazy="selectin",
     )
+    execution: Mapped["TicketExecution | None"] = relationship(  # noqa: F821
+        back_populates="ticket",
+        uselist=False,
+        cascade="all, delete-orphan",
+        lazy="selectin",
+    )
 
 
 class TicketAgentRun(Base):

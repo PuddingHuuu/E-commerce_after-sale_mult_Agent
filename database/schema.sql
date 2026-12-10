@@ -263,6 +263,34 @@ CREATE TABLE IF NOT EXISTS ticket_order_items (
   KEY `ix_ticket_order_items_order_item_id` (`order_item_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
+-- ticket_executions
+CREATE TABLE IF NOT EXISTS ticket_executions (
+	id BIGINT NOT NULL AUTO_INCREMENT,
+	ticket_id BIGINT NOT NULL,
+	execution_type VARCHAR(32) NOT NULL,
+	status VARCHAR(32) NOT NULL,
+	plan_hash VARCHAR(64) NOT NULL,
+	selected_item_ids JSON,
+	planned_refund_amount NUMERIC(12, 2),
+	actual_refund_amount NUMERIC(12, 2),
+	return_tracking_no VARCHAR(64),
+	return_carrier VARCHAR(64),
+	return_deadline DATETIME,
+	requested_at DATETIME NOT NULL,
+	shipped_at DATETIME,
+	received_at DATETIME,
+	refunded_at DATETIME,
+	failed_reason VARCHAR(500),
+	audit_history JSON,
+	created_at DATETIME NOT NULL,
+	updated_at DATETIME NOT NULL,
+	PRIMARY KEY (id),
+	UNIQUE KEY `uq_ticket_executions_ticket_id` (`ticket_id`),
+	KEY `ix_ticket_executions_execution_type` (`execution_type`),
+	KEY `ix_ticket_executions_status` (`status`),
+	FOREIGN KEY(ticket_id) REFERENCES tickets (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
 -- ticket_agent_runs
 CREATE TABLE IF NOT EXISTS ticket_agent_runs (
 	id BIGINT NOT NULL AUTO_INCREMENT, 

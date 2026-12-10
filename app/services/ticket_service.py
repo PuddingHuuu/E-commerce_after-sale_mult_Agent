@@ -12,6 +12,11 @@ from app.core.constants import (
     TicketGroup,
     TicketStatus,
 )
+from app.execution.service import (
+    cancel_execution_for_ticket,
+    create_direct_execution,
+    create_execution_for_confirmation,
+)
 from app.models import Order, Ticket, User
 from app.order_ops import (
     apply_after_sale_result,
@@ -20,6 +25,7 @@ from app.order_ops import (
     mark_after_sale_completed,
     ticket_selected_item_ids,
 )
+from app.order_ops.confirmation import extract_order_update_plan
 from app.schemas.common import Page
 from app.schemas.ticket import (
     TicketAdminOut,
@@ -48,6 +54,7 @@ BUYER_TICKET_GROUPS: dict[str, tuple[str, ...]] = {
     "awaiting_clarification": (TicketStatus.AWAITING_CLARIFICATION.value,),
     "awaiting_feedback": (TicketStatus.AWAITING_FEEDBACK.value,),
     "human": (TicketStatus.WAITING_HUMAN.value, TicketStatus.HUMAN_PROCESSING.value),
+    "executing": (TicketStatus.EXECUTING.value,),
     "done": (TicketStatus.RESOLVED.value, TicketStatus.CLOSED.value),
     "cancelled": (TicketStatus.CANCELLED.value,),
 }
@@ -196,28 +203,55 @@ def feedback_ticket(
     if payload.satisfied:
         ticket.feedback_result = "satisfied"
         ticket.updated_at = datetime.now()
-        update_result: dict = {"applied": False, "needs_human": True, "reason": "缺少关联订单"}
-        if ticket.order is not None:
-            try:
-                update_result = apply_confirmed_order_update(db, ticket, ticket.order)
-            except Exception as exc:  # noqa: BLE001
-                logger.exception("用户确认后回写订单失败 ticket=%s", ticket.id)
-                update_result = {
-                    "applied": False,
-                    "needs_human": True,
-                    "reason": f"订单回写失败：{exc}",
-                }
 
-        if update_result.get("applied") or update_result.get("reason") == "no_plan":
-            ticket.status = TicketStatus.RESOLVED.value
-            ticket.resolved_at = datetime.now()
-            if ticket.order is not None:
-                mark_after_sale_completed(db, ticket.order)
+        # 退货/换货/维修：用户确认后只创建执行单，不立即退款
+        if ticket.ticket_type in {"return_refund", "exchange", "repair"}:
+            plan = extract_order_update_plan(ticket)
+            try:
+                create_execution_for_confirmation(db, ticket, plan)
+            except Exception as exc:  # noqa: BLE001
+                logger.exception("创建售后执行单失败 ticket=%s", ticket.id)
+                reason = f"售后执行单创建失败：{exc}"
+                ticket.escalation_reason = reason[:500]
+                conversation = transfer_ticket_to_human(db, ticket, reason)
+                conversation_id = conversation.id
         else:
-            reason = str(update_result.get("reason") or "用户已确认，订单变更需要人工审核")
-            ticket.escalation_reason = reason[:500]
-            conversation = transfer_ticket_to_human(db, ticket, reason)
-            conversation_id = conversation.id
+            update_result: dict = {"applied": False, "needs_human": True, "reason": "缺少关联订单"}
+            if ticket.order is not None:
+                try:
+                    update_result = apply_confirmed_order_update(db, ticket, ticket.order)
+                except Exception as exc:  # noqa: BLE001
+                    logger.exception("用户确认后回写订单失败 ticket=%s", ticket.id)
+                    update_result = {
+                        "applied": False,
+                        "needs_human": True,
+                        "reason": f"订单回写失败：{exc}",
+                    }
+
+            if update_result.get("applied"):
+                try:
+                    create_direct_execution(
+                        db,
+                        ticket,
+                        extract_order_update_plan(ticket),
+                        update_result,
+                    )
+                except Exception:
+                    logger.exception("记录直接执行失败 ticket=%s", ticket.id)
+                ticket.status = TicketStatus.RESOLVED.value
+                ticket.resolved_at = datetime.now()
+                if ticket.order is not None:
+                    mark_after_sale_completed(db, ticket.order)
+            elif update_result.get("reason") == "no_plan":
+                ticket.status = TicketStatus.RESOLVED.value
+                ticket.resolved_at = datetime.now()
+                if ticket.order is not None:
+                    mark_after_sale_completed(db, ticket.order)
+            else:
+                reason = str(update_result.get("reason") or "用户已确认，订单变更需要人工审核")
+                ticket.escalation_reason = reason[:500]
+                conversation = transfer_ticket_to_human(db, ticket, reason)
+                conversation_id = conversation.id
     else:
         ticket.feedback_result = "dissatisfied"
         conversation = transfer_ticket_to_human(
@@ -239,6 +273,7 @@ CANCELLABLE_TICKET_STATUSES = {
     TicketStatus.AWAITING_FEEDBACK.value,
     TicketStatus.WAITING_HUMAN.value,
     TicketStatus.HUMAN_PROCESSING.value,
+    TicketStatus.EXECUTING.value,
 }
 
 ACTIVE_TICKET_STATUSES = set(CANCELLABLE_TICKET_STATUSES)
@@ -270,6 +305,8 @@ def cancel_ticket(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="售后单不存在")
     if ticket.status not in CANCELLABLE_TICKET_STATUSES:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="当前售后单不能取消")
+
+    cancel_execution_for_ticket(db, ticket)
 
     now = datetime.now()
     data = dict(ticket.ai_result_json or {})

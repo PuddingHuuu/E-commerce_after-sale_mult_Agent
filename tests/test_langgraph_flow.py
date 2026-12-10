@@ -495,7 +495,67 @@ def test_langgraph_missing_sign_time_hands_off(client, auth_headers):
     assert "转接人工客服" in payload["ai_reply"]
 
 
-def test_feedback_satisfied_applies_exchange_plan(client, auth_headers, recent_order_id):
+def test_return_refund_waits_for_receipt_before_refund(client, auth_headers, recent_order_id):
+    ticket_id = _create_ticket(
+        client,
+        auth_headers,
+        recent_order_id,
+        "商品屏幕碎了，开不了机，完全不能用，希望退货处理。",
+        "退货",
+    )
+    feedback = client.post(
+        f"/api/v1/buyer/tickets/{ticket_id}/feedback",
+        headers=auth_headers["consumer"],
+        json={"satisfied": True},
+    )
+    assert feedback.status_code == 200, feedback.text
+    assert feedback.json()["conversation_id"] is None
+    ticket = feedback.json()["ticket"]
+    assert ticket["status"] == "executing"
+    assert ticket["execution"]["status"] == "awaiting_return"
+
+    order = client.get(
+        f"/api/v1/platform/orders/{recent_order_id}",
+        headers=auth_headers["platform"],
+    )
+    assert order.json()["refund_amount"] == "0.00"
+
+    early = client.post(
+        f"/api/v1/platform/tickets/{ticket_id}/confirm-return",
+        headers=auth_headers["platform"],
+        json={"received": True},
+    )
+    assert early.status_code == 409
+
+    shipped = client.post(
+        f"/api/v1/buyer/tickets/{ticket_id}/return-shipment",
+        headers=auth_headers["consumer"],
+        json={"carrier": "顺丰", "tracking_no": "SF123456789"},
+    )
+    assert shipped.status_code == 200, shipped.text
+    assert shipped.json()["execution"]["status"] == "return_in_transit"
+
+    confirmed = client.post(
+        f"/api/v1/platform/tickets/{ticket_id}/confirm-return",
+        headers=auth_headers["platform"],
+        json={"received": True, "note": "验收通过"},
+    )
+    assert confirmed.status_code == 200, confirmed.text
+    final = confirmed.json()
+    assert final["status"] == "resolved"
+    assert final["execution"]["status"] == "completed"
+
+    order = client.get(
+        f"/api/v1/platform/orders/{recent_order_id}",
+        headers=auth_headers["platform"],
+    )
+    payload = order.json()
+    assert payload["refund_amount"] == order.json()["paid_amount"]
+    assert payload["payment_status"] == "refunded"
+    assert payload["after_sale_status"] == "completed"
+
+
+def test_feedback_exchange_waits_for_receipt(client, auth_headers, recent_order_id):
     ticket_id = _create_ticket(
         client,
         auth_headers,
@@ -509,25 +569,42 @@ def test_feedback_satisfied_applies_exchange_plan(client, auth_headers, recent_o
         json={"satisfied": True},
     )
     assert feedback.status_code == 200, feedback.text
-    assert feedback.json()["conversation_id"] is None
-    assert feedback.json()["ticket"]["status"] == "resolved"
+    ticket = feedback.json()["ticket"]
+    assert ticket["status"] == "executing"
+    assert ticket["execution"]["status"] == "awaiting_return"
+
+    shipped = client.post(
+        f"/api/v1/buyer/tickets/{ticket_id}/return-shipment",
+        headers=auth_headers["consumer"],
+        json={"carrier": "顺丰", "tracking_no": "SF987654321"},
+    )
+    assert shipped.status_code == 200
+
+    confirmed = client.post(
+        f"/api/v1/platform/tickets/{ticket_id}/confirm-return",
+        headers=auth_headers["platform"],
+        json={"received": True},
+    )
+    assert confirmed.status_code == 200, confirmed.text
+    assert confirmed.json()["status"] == "resolved"
+    assert confirmed.json()["execution"]["status"] == "completed"
 
     order = client.get(
         f"/api/v1/platform/orders/{recent_order_id}",
         headers=auth_headers["platform"],
     )
-    payload = order.json()
-    assert payload["after_sale_status"] == "completed"
-    assert payload["refund_amount"] == "0.00"
+    assert order.json()["after_sale_status"] == "completed"
+    assert order.json()["refund_amount"] == "0.00"
 
 
-def test_feedback_refund_over_100_requires_human(client, auth_headers, recent_order_id):
+def test_direct_refund_over_100_requires_human(client, auth_headers):
+    order_id = _create_order("120.00", unshipped=True)
     ticket_id = _create_ticket(
         client,
         auth_headers,
-        recent_order_id,
-        "商品屏幕碎了，开不了机，完全不能用，希望退货处理。",
-        "退货",
+        order_id,
+        "不想要了，取消订单。",
+        "取消订单",
     )
     feedback = client.post(
         f"/api/v1/buyer/tickets/{ticket_id}/feedback",
@@ -543,21 +620,21 @@ def test_feedback_refund_over_100_requires_human(client, auth_headers, recent_or
     assert "100" in order_update["reason"]
 
     order = client.get(
-        f"/api/v1/platform/orders/{recent_order_id}",
+        f"/api/v1/platform/orders/{order_id}",
         headers=auth_headers["platform"],
     )
     assert order.json()["refund_amount"] == "0.00"
     assert order.json()["payment_status"] == "paid"
 
 
-def test_feedback_refund_under_100_auto_applies(client, auth_headers):
-    order_id = _create_order("50.00")
+def test_direct_refund_under_100_auto_applies(client, auth_headers):
+    order_id = _create_order("50.00", unshipped=True)
     ticket_id = _create_ticket(
         client,
         auth_headers,
         order_id,
-        "商品屏幕碎了，开不了机，完全不能用，希望退货处理。",
-        "退货",
+        "不想要了，取消订单。",
+        "取消订单",
     )
     feedback = client.post(
         f"/api/v1/buyer/tickets/{ticket_id}/feedback",
@@ -566,8 +643,10 @@ def test_feedback_refund_under_100_auto_applies(client, auth_headers):
     )
     assert feedback.status_code == 200, feedback.text
     assert feedback.json()["conversation_id"] is None
-    assert feedback.json()["ticket"]["status"] == "resolved"
-    assert feedback.json()["ticket"]["ai_result_json"]["order_update"]["applied"] is True
+    ticket = feedback.json()["ticket"]
+    assert ticket["status"] == "resolved"
+    assert ticket["execution"]["status"] == "completed"
+    assert ticket["ai_result_json"]["order_update"]["applied"] is True
 
     order = client.get(
         f"/api/v1/platform/orders/{order_id}",

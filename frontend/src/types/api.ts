@@ -97,6 +97,27 @@ export interface AgentRun {
   created_at: string
 }
 
+export interface TicketExecution {
+  id: number
+  ticket_id: number
+  execution_type: string
+  status: string
+  selected_item_ids: number[] | null
+  planned_refund_amount: string | null
+  actual_refund_amount: string | null
+  return_tracking_no: string | null
+  return_carrier: string | null
+  return_deadline: string | null
+  requested_at: string
+  shipped_at: string | null
+  received_at: string | null
+  refunded_at: string | null
+  failed_reason: string | null
+  audit_history: { action: string; actor: string; result: string; note: string | null; at: string }[]
+  created_at: string
+  updated_at: string
+}
+
 export interface TicketOrder {
   id: number
   order_no: string
@@ -171,6 +192,7 @@ export interface Ticket {
   resolved_at: string | null
   order: TicketOrder | null
   selected_order_items: TicketSelectedItem[]
+  execution: TicketExecution | null
   agent_runs: AgentRun[]
   customer_id?: number
   customer_name?: string

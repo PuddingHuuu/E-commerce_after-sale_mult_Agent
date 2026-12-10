@@ -20,7 +20,7 @@ import {
   formatDateTime,
   fromNow,
 } from '@/utils/format'
-import { problemTypeLabel, ticketTypeLabel } from '@/utils/labels'
+import { executionStatusLabels, problemTypeLabel, ticketTypeLabel } from '@/utils/labels'
 import StatusTag from '@/components/common/StatusTag.vue'
 
 const route = useRoute()
@@ -30,8 +30,11 @@ const ticket = ref<Ticket | null>(null)
 const loading = ref(true)
 const submittingFeedback = ref(false)
 const submittingClarify = ref(false)
+const submittingReturn = ref(false)
 const cancellingTicket = ref(false)
 const clarifyMessage = ref('')
+const returnCarrier = ref('')
+const returnTracking = ref('')
 const loadError = ref('')
 let timer: number | null = null
 
@@ -39,10 +42,14 @@ const ticketId = computed(() => Number(route.params.id))
 
 const canFeedback = computed(() => ticket.value?.status === 'awaiting_feedback')
 const canClarify = computed(() => ticket.value?.status === 'awaiting_clarification')
-const canCancelTicket = computed(() =>
-  ['ai_processing', 'awaiting_clarification', 'awaiting_feedback', 'waiting_human', 'human_processing']
-    .includes(ticket.value?.status || ''),
-)
+const canCancelTicket = computed(() => {
+  const status = ticket.value?.status || ''
+  if (!['ai_processing', 'awaiting_clarification', 'awaiting_feedback', 'waiting_human', 'human_processing', 'executing'].includes(status)) {
+    return false
+  }
+  const executionStatus = ticket.value?.execution?.status
+  return !['return_in_transit', 'pending_receipt', 'refunding', 'repairing', 'reshipping', 'completed'].includes(executionStatus || '')
+})
 const aiReviewRequired = computed(() => {
   const data = ticket.value?.ai_result_json
   return Boolean(
@@ -104,6 +111,7 @@ const statusTitle = computed(() => {
   if (status === 'awaiting_feedback') return 'AI 已生成处理建议，请确认结果'
   if (status === 'waiting_human') return '已转人工，正在等待平台客服接入'
   if (status === 'human_processing') return '平台客服正在处理您的问题'
+  if (status === 'executing') return '售后执行中'
   if (status === 'resolved') return '售后问题已解决'
   if (status === 'closed') return '售后流程已结束'
   if (status === 'cancelled') return '本次售后已取消'
@@ -126,6 +134,9 @@ const statusDescription = computed(() => {
   }
   if (status === 'human_processing') {
     return '平台客服已经接入会话，您可以在对话框中继续补充问题。'
+  }
+  if (status === 'executing') {
+    return '请按页面提示寄回商品或等待平台收货，执行完成后会更新订单。'
   }
   if (status === 'cancelled') {
     return '您已取消本次售后，订单不会产生变更。如需继续处理，可以重新发起售后。'
@@ -158,7 +169,7 @@ function setupPolling(): void {
     timer = null
   }
   if (!ticket.value) return
-  if (['ai_processing', 'waiting_human'].includes(ticket.value.status)) {
+  if (['ai_processing', 'waiting_human', 'executing'].includes(ticket.value.status)) {
     timer = window.setInterval(() => void loadTicket(true), 1800)
   }
 }
@@ -254,6 +265,27 @@ async function requestHuman(): Promise<void> {
     showError(error)
   } finally {
     submittingFeedback.value = false
+  }
+}
+
+async function submitReturnShipment(): Promise<void> {
+  if (!ticket.value || submittingReturn.value) return
+  if (!returnCarrier.value.trim() || !returnTracking.value.trim()) {
+    ElMessage.warning('请填写物流公司和退回单号')
+    return
+  }
+  submittingReturn.value = true
+  try {
+    ticket.value = await buyerApi.submitReturnShipment(ticket.value.id, {
+      carrier: returnCarrier.value.trim(),
+      tracking_no: returnTracking.value.trim(),
+    })
+    ElMessage.success('退回物流已提交，等待平台确认收货')
+    setupPolling()
+  } catch (error) {
+    showError(error)
+  } finally {
+    submittingReturn.value = false
   }
 }
 
@@ -426,6 +458,44 @@ onBeforeUnmount(() => {
                 </el-button>
               </div>
             </div>
+          </section>
+
+          <section v-if="ticket.execution" class="surface-card execution-card">
+            <div class="section-heading">
+              <div>
+                <span class="section-icon"><el-icon><Box /></el-icon></span>
+                <div>
+                  <p class="eyebrow">AFTER-SALE EXECUTION</p>
+                  <h2>售后执行</h2>
+                </div>
+              </div>
+            </div>
+            <p class="execution-status">
+              当前状态：{{ executionStatusLabels[ticket.execution.status] || ticket.execution.status }}
+            </p>
+            <p v-if="ticket.execution.return_deadline" class="execution-hint">
+              请在 {{ formatDateTime(ticket.execution.return_deadline) }} 前寄回商品。
+            </p>
+            <p v-if="ticket.execution.return_tracking_no" class="execution-hint">
+              退回物流：{{ ticket.execution.return_carrier }} {{ ticket.execution.return_tracking_no }}
+            </p>
+            <p v-if="ticket.execution.failed_reason" class="execution-error">
+              {{ ticket.execution.failed_reason }}
+            </p>
+
+            <div v-if="ticket.execution.status === 'awaiting_return'" class="return-form">
+              <el-input v-model="returnCarrier" placeholder="物流公司，如顺丰" />
+              <el-input v-model="returnTracking" placeholder="退回物流单号" />
+              <el-button type="primary" :loading="submittingReturn" @click="submitReturnShipment">
+                提交退回物流
+              </el-button>
+            </div>
+            <p v-else-if="ticket.execution.status === 'return_in_transit'" class="execution-hint">
+              已提交退回物流，等待平台确认收货。
+            </p>
+            <p v-else-if="ticket.execution.status === 'completed'" class="execution-hint">
+              执行已完成，订单结果已更新。
+            </p>
           </section>
 
           <section v-if="canClarify" class="surface-card clarify-card">
@@ -975,6 +1045,35 @@ onBeforeUnmount(() => {
 
 .cancel-ticket-row {
   margin-top: 12px;
+}
+
+.execution-card .execution-status {
+  margin: 4px 0 10px;
+  color: #2f6fe4;
+  font-weight: 600;
+}
+
+.execution-hint {
+  margin: 6px 0;
+  color: #6b7280;
+}
+
+.execution-error {
+  margin: 8px 0;
+  color: #b23b3b;
+}
+
+.return-form {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+@media (max-width: 720px) {
+  .return-form {
+    grid-template-columns: 1fr;
+  }
 }
 
 .confidence-warning {

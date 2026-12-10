@@ -1,4 +1,5 @@
 from app.models.conversation import Conversation, ConversationMessage
+from app.models.execution import TicketExecution
 from app.models.order import Order, OrderItem
 from app.models.product import Product, ProductSKU
 from app.models.ticket import Ticket, TicketAgentRun, TicketOrderItem
@@ -15,6 +16,7 @@ __all__ = [
     "ProductSKU",
     "Ticket",
     "TicketAgentRun",
+    "TicketExecution",
     "TicketOrderItem",
     "User",
 ]

@@ -6,7 +6,9 @@ from app.api.deps import AuthContext, require_roles
 from app.core.constants import Role
 from app.db.session import get_db
 from app.schemas.common import Page
+from app.execution.service import record_return_shipment
 from app.schemas.ticket import (
+    ReturnShipmentRequest,
     TicketClarifyRequest,
     TicketCreateRequest,
     TicketFeedbackRequest,
@@ -58,6 +60,24 @@ def get_ticket(
     auth: AuthContext = Depends(buyer_only),
     db: Session = Depends(get_db),
 ) -> TicketOut:
+    return ticket_service.get_buyer_ticket(db, auth.user.id, ticket_id)
+
+
+@router.post("/{ticket_id}/return-shipment", response_model=TicketOut)
+def submit_return_shipment(
+    ticket_id: int,
+    payload: ReturnShipmentRequest,
+    auth: AuthContext = Depends(buyer_only),
+    db: Session = Depends(get_db),
+) -> TicketOut:
+    record_return_shipment(
+        db,
+        ticket_id,
+        auth.user.id,
+        carrier=payload.carrier,
+        tracking_no=payload.tracking_no,
+    )
+    db.commit()
     return ticket_service.get_buyer_ticket(db, auth.user.id, ticket_id)
 
 

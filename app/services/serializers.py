@@ -20,6 +20,7 @@ from app.schemas.order import OrderAdminOut, OrderOut, OrderItemOut
 from app.core.constants import workflow_step_kinds, workflow_steps
 from app.schemas.ticket import (
     AgentRunOut,
+    ExecutionOut,
     TicketAdminOut,
     TicketOrderOut,
     TicketOut,
@@ -150,6 +151,7 @@ def serialize_ticket(ticket: Ticket, order: Order | None = None) -> TicketOut:
         selected_order_items=[
             TicketSelectedItemOut.model_validate(item) for item in ticket.selected_items
         ],
+        execution=ExecutionOut.model_validate(ticket.execution) if ticket.execution else None,
         agent_runs=[AgentRunOut.model_validate(run) for run in ticket.agent_runs],
     )
 

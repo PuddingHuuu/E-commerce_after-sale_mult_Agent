@@ -61,6 +61,27 @@ class TicketSelectedItemOut(ORMModel):
     refund_amount: Decimal = Decimal("0.00")
 
 
+class ExecutionOut(ORMModel):
+    id: int
+    ticket_id: int
+    execution_type: str
+    status: str
+    selected_item_ids: list[int] | None = None
+    planned_refund_amount: Decimal | None = None
+    actual_refund_amount: Decimal | None = None
+    return_tracking_no: str | None = None
+    return_carrier: str | None = None
+    return_deadline: datetime | None = None
+    requested_at: datetime
+    shipped_at: datetime | None = None
+    received_at: datetime | None = None
+    refunded_at: datetime | None = None
+    failed_reason: str | None = None
+    audit_history: list[dict[str, Any]] = []
+    created_at: datetime
+    updated_at: datetime
+
+
 class TicketOut(BaseModel):
     id: int
     ticket_no: str
@@ -91,6 +112,7 @@ class TicketOut(BaseModel):
     resolved_at: datetime | None = None
     order: TicketOrderOut | None = None
     selected_order_items: list[TicketSelectedItemOut] = []
+    execution: ExecutionOut | None = None
     agent_runs: list[AgentRunOut] = []
 
 
@@ -120,12 +142,23 @@ class TicketClarifyRequest(BaseModel):
     message: str = Field(min_length=1, max_length=1000)
 
 
+class ReturnShipmentRequest(BaseModel):
+    carrier: str = Field(min_length=1, max_length=64)
+    tracking_no: str = Field(min_length=1, max_length=64)
+
+
+class ConfirmReceiptRequest(BaseModel):
+    received: bool = True
+    note: str | None = Field(default=None, max_length=500)
+
+
 class TicketSummaryOut(BaseModel):
     ai_processing: int
     awaiting_clarification: int = 0
     awaiting_feedback: int
     waiting_human: int
     human_processing: int
+    executing: int = 0
     resolved: int
     closed: int
     cancelled: int = 0

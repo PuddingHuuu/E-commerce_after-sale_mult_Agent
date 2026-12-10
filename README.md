@@ -25,6 +25,7 @@
 - 提交售后申请，用户侧统一使用「售后」而不是「工单」
 - 待付款订单也可以发起售后，直接取消订单且不产生退款
 - 未完成的售后可以主动取消，订单不会产生变更
+- 退货退款：确认后先寄回，平台确认收货后自动退款
 - AI 自动处理售后，展示问题类型、处理建议和工单类型
 - AI 阶段只给出处理方案，用户确认后才执行订单变更
 - 分类置信度较低时先展示方案并提示，由用户决定是否接受，不直接转人工
@@ -213,6 +214,10 @@ knowledge_base/
 │  │  ├─ after_sale.py
 │  │  ├─ confirmation.py             # 用户确认后的订单回写
 │  │  └─ README.md
+│  ├─ execution/                     # 用户确认后的执行 Agent
+│  │  ├─ state.py                    # 执行状态机
+│  │  ├─ safety.py                   # 计划哈希与金额审查
+│  │  └─ service.py                  # 退货/收货/退款工具编排
 │  ├─ product_ops/                   # 内部商品信息查询（AI 使用）
 │  │  ├─ query.py
 │  │  └─ README.md
@@ -386,7 +391,7 @@ npm run dev
 uv run pytest -q
 ```
 
-当前共 67 个测试，覆盖：
+当前共 73 个测试，覆盖：
 
 - 三端登录和角色隔离
 - 订单列表与平台搜索
@@ -416,6 +421,9 @@ uv run pytest -q
 - 用户不满意后再转人工
 - 消费者取消未完成售后，订单售后状态自动回算
 - 已解决/已关闭/已取消工单不能重复取消
+- 退货退款：用户确认后创建执行单，平台确认收货后才自动退款
+- 已付款未发货：确认后直接退款；金额超过 100 元转人工审核
+- 执行单状态机、计划哈希校验、金额校验与审计记录
 
 前端构建：
 
@@ -439,6 +447,7 @@ npm run build
 | `order_items` | 订单商品明细 |
 | `tickets` | 售后工单（含问题类型、工单类型、分类置信度、流程进度、处理结果） |
 | `ticket_agent_runs` | Agent 执行记录 |
+| `ticket_executions` | 售后执行单：退货物流、平台收货、退款与审计 |
 | `conversations` | 人工会话 |
 | `conversation_messages` | 会话消息 |
 
@@ -446,7 +455,7 @@ npm run build
 
 - `order_status`：`pending_payment` / `pending_shipment` / `shipped` / `received` / `completed` / `refunding` / `cancelled`
 - `payment_status`：`unpaid` / `paid` / `refunding` / `refunded` / `closed`
-- `ticket_status`：`ai_processing` / `awaiting_clarification` / `awaiting_feedback` / `waiting_human` / `human_processing` / `resolved` / `closed` / `cancelled`
+- `ticket_status`：`ai_processing` / `awaiting_clarification` / `awaiting_feedback` / `waiting_human` / `human_processing` / `executing` / `resolved` / `closed` / `cancelled`
 - `after_sale_status`：`none` / `processing` / `completed` / `rejected`
 
 `database/schema.sql` 为完整 MySQL 表结构，后端启动时也会自动建表并为旧 SQLite 数据库补列。

@@ -90,6 +90,17 @@ export const buyerApi = {
     })
   },
 
+  submitReturnShipment(
+    ticketId: number,
+    payload: { carrier: string; tracking_no: string },
+  ): Promise<Ticket> {
+    return apiRequest<Ticket>('consumer', {
+      method: 'POST',
+      url: `/buyer/tickets/${ticketId}/return-shipment`,
+      data: payload,
+    })
+  },
+
   getConversations(params: { keyword?: string; page?: number; page_size?: number } = {}): Promise<Page<ConversationSummary>> {
     return apiRequest<Page<ConversationSummary>>('consumer', {
       method: 'GET',
