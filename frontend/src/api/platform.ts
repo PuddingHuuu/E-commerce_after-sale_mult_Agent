@@ -94,13 +94,6 @@ export const platformApi = {
     })
   },
 
-  getOrder(orderId: number): Promise<Order> {
-    return apiRequest<Order>('platform', {
-      method: 'GET',
-      url: `/platform/orders/${orderId}`,
-    })
-  },
-
   getConversations(params: PlatformConversationQuery = {}): Promise<Page<ConversationSummary>> {
     return apiRequest<Page<ConversationSummary>>('platform', {
       method: 'GET',
@@ -113,14 +106,6 @@ export const platformApi = {
     return apiRequest<ConversationDetail>('platform', {
       method: 'GET',
       url: `/platform/conversations/${conversationId}`,
-    })
-  },
-
-  getMessages(conversationId: number, afterId = 0): Promise<Message[]> {
-    return apiRequest<Message[]>('platform', {
-      method: 'GET',
-      url: `/platform/conversations/${conversationId}/messages`,
-      params: { after_id: afterId },
     })
   },
 

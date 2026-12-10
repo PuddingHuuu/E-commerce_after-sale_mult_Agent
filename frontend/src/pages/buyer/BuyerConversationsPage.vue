@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   ChatDotRound,
@@ -19,6 +19,7 @@ import StatusTag from '@/components/common/StatusTag.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import ChatStream from '@/components/chat/ChatStream.vue'
 import ChatComposer from '@/components/chat/ChatComposer.vue'
+import { usePolling } from '@/composables/usePolling'
 
 const route = useRoute()
 const router = useRouter()
@@ -37,8 +38,8 @@ const draft = ref('')
 const loadingList = ref(true)
 const loadingDetail = ref(false)
 const sending = ref(false)
-let listTimer: number | null = null
-let detailTimer: number | null = null
+const listPolling = usePolling(() => loadConversations(true), 5000)
+const detailPolling = usePolling(() => loadDetail(true), 2000)
 
 const conversations = computed(() => result.value.items)
 const selectedConversation = computed(
@@ -106,12 +107,8 @@ async function selectConversation(id: number, updateQuery = true): Promise<void>
 }
 
 function startPolling(): void {
-  listTimer = window.setInterval(() => {
-    void loadConversations(true)
-  }, 5000)
-  detailTimer = window.setInterval(() => {
-    void loadDetail(true)
-  }, 2000)
+  listPolling.start()
+  detailPolling.start()
 }
 
 function search(): void {
@@ -150,11 +147,6 @@ onMounted(async () => {
   await loadConversations()
   pickInitialConversation()
   startPolling()
-})
-
-onBeforeUnmount(() => {
-  if (listTimer) window.clearInterval(listTimer)
-  if (detailTimer) window.clearInterval(detailTimer)
 })
 </script>
 

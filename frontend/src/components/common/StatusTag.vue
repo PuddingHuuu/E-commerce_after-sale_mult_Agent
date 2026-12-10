@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import {
   getConversationStatus,
+  getMerchantConfirmationStatus,
   getOrderStatus,
   getPriority,
   getTicketStatus,
@@ -10,7 +11,7 @@ import {
 
 const props = withDefaults(
   defineProps<{
-    kind: 'conversation' | 'order' | 'ticket' | 'priority'
+    kind: 'conversation' | 'order' | 'ticket' | 'priority' | 'merchant_confirmation'
     value: string
     dot?: boolean
   }>(),
@@ -23,6 +24,7 @@ const meta = computed<Meta>(() => {
   if (props.kind === 'conversation') return getConversationStatus(props.value)
   if (props.kind === 'order') return getOrderStatus(props.value)
   if (props.kind === 'ticket') return getTicketStatus(props.value)
+  if (props.kind === 'merchant_confirmation') return getMerchantConfirmationStatus(props.value)
   return getPriority(props.value)
 })
 </script>

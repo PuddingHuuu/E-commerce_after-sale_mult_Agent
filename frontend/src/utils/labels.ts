@@ -7,22 +7,19 @@ export interface Meta {
   tone: Tone
 }
 
-export const roleMeta: Record<Role, { label: string; subtitle: string; home: string; accent: string }> = {
+export const roleMeta: Record<Role, { label: string; home: string; accent: string }> = {
   consumer: {
     label: '消费者',
-    subtitle: '我的订单与售后',
     home: '/consumer/orders',
     accent: '#b07d62',
   },
   platform: {
     label: '平台客服',
-    subtitle: '工单与会话工作台',
     home: '/platform/tickets',
     accent: '#2f6fe4',
   },
   merchant: {
     label: '商家',
-    subtitle: '协同会话',
     home: '/merchant/conversations',
     accent: '#7d9b84',
   },
@@ -154,12 +151,27 @@ export const platformTicketGroups = [
   { key: 'ended', label: '已结束' },
 ]
 
-export const merchantConfirmationStatusLabels: Record<string, string> = {
-  pending: '待商家确认',
-  accepted: '商家已确认',
-  rejected: '商家已拒绝',
-  cancelled: '确认已取消',
-  expired: '确认已过期',
+export const merchantConfirmationStatusMeta: Record<string, Meta> = {
+  pending: { label: '待商家确认', tone: 'amber' },
+  accepted: { label: '商家已确认', tone: 'green' },
+  rejected: { label: '商家已拒绝', tone: 'red' },
+  cancelled: { label: '确认已取消', tone: 'gray' },
+  expired: { label: '确认已过期', tone: 'gray' },
+}
+
+export const merchantConfirmationStatusLabels: Record<string, string> = Object.fromEntries(
+  Object.entries(merchantConfirmationStatusMeta).map(([key, value]) => [key, value.label]),
+)
+
+export const afterSaleStatusLabels: Record<string, string> = {
+  none: '暂无售后',
+  processing: '售后处理中',
+  completed: '售后已完成',
+  rejected: '售后已拒绝',
+}
+
+export function afterSaleStatusLabel(status: string | null | undefined): string {
+  return afterSaleStatusLabels[status || 'none'] || '售后处理中'
 }
 
 export const platformConversationFilters = [
@@ -213,6 +225,10 @@ export function getConversationStatus(status: string): Meta {
 
 export function getPriority(status: string): Meta {
   return priorityMeta[status] ?? { label: status, tone: 'gray' }
+}
+
+export function getMerchantConfirmationStatus(status: string): Meta {
+  return merchantConfirmationStatusMeta[status] ?? { label: status, tone: 'gray' }
 }
 
 export function problemTypeLabel(value: string | null | undefined): string {

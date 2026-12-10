@@ -441,28 +441,6 @@ function runSummary(runId: number): string {
           </div>
         </section>
 
-        <section v-else-if="ticket.status === 'awaiting_feedback'" class="detail-card workflow-card">
-          <h3>处理流程</h3>
-          <p class="workflow-hint">
-            AI 已给出处理建议，正在等待用户反馈。用户不满意或主动要求人工时，工单会自动转入人工处理，
-            届时可以逐步推进下列步骤。
-          </p>
-          <el-steps :active="ticket.workflow_step" direction="vertical" size="small">
-            <el-step
-              v-for="(step, index) in ticket.workflow_steps"
-              :key="index"
-              :status="index < ticket.workflow_step ? 'finish' : (index === ticket.workflow_step ? 'process' : 'wait')"
-            >
-              <template #title>
-                <span>{{ step }}</span>
-                <el-tag size="small" effect="plain" :type="stepKindType(index)" class="step-kind">
-                  {{ stepKindLabel(index) }}
-                </el-tag>
-              </template>
-            </el-step>
-          </el-steps>
-        </section>
-
         <section v-else-if="ticket.resolution" class="detail-card resolve-card">
           <h3>处理结果</h3>
           <p>处理方式：{{ resolutionLabel(ticket.resolution) }}</p>

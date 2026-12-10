@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
@@ -15,18 +15,16 @@ import {
 import type { Ticket } from '@/types/api'
 import { buyerApi } from '@/api/buyer'
 import { getErrorMessage, showError } from '@/api/http'
+import { usePolling } from '@/composables/usePolling'
 import {
   formatAmount,
   formatDateTime,
   fromNow,
 } from '@/utils/format'
-import {
-  executionStatusLabels,
-  merchantConfirmationStatusLabels,
-  problemTypeLabel,
-  ticketTypeLabel,
-} from '@/utils/labels'
+import { merchantConfirmationStatusLabels, problemTypeLabel, ticketTypeLabel } from '@/utils/labels'
 import StatusTag from '@/components/common/StatusTag.vue'
+import MerchantConfirmationCard from '@/components/buyer/MerchantConfirmationCard.vue'
+import TicketExecutionCard from '@/components/buyer/TicketExecutionCard.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -41,7 +39,7 @@ const clarifyMessage = ref('')
 const returnCarrier = ref('')
 const returnTracking = ref('')
 const loadError = ref('')
-let timer: number | null = null
+const polling = usePolling(() => loadTicket(true), 1800)
 
 const ticketId = computed(() => Number(route.params.id))
 
@@ -222,15 +220,13 @@ async function loadTicket(silent = false): Promise<void> {
 }
 
 function setupPolling(): void {
-  if (timer) {
-    window.clearInterval(timer)
-    timer = null
-  }
   if (!ticket.value) return
   if (
     ['ai_processing', 'waiting_merchant', 'waiting_human', 'executing'].includes(ticket.value.status)
   ) {
-    timer = window.setInterval(() => void loadTicket(true), 1800)
+    polling.start()
+  } else {
+    polling.stop()
   }
 }
 
@@ -337,6 +333,12 @@ async function requestHuman(): Promise<void> {
   }
 }
 
+function handleReturnSubmit(carrier: string, tracking: string): void {
+  returnCarrier.value = carrier
+  returnTracking.value = tracking
+  void submitReturnShipment()
+}
+
 async function submitReturnShipment(): Promise<void> {
   if (!ticket.value || submittingReturn.value) return
   if (!returnCarrier.value.trim() || !returnTracking.value.trim()) {
@@ -396,10 +398,6 @@ function enterConversation(): void {
 }
 
 onMounted(() => void loadTicket())
-
-onBeforeUnmount(() => {
-  if (timer) window.clearInterval(timer)
-})
 </script>
 
 <template>
@@ -538,132 +536,19 @@ onBeforeUnmount(() => {
             </div>
           </section>
 
-          <section
+          <TicketExecutionCard
             v-if="ticket.execution && !(ticket.execution.execution_type === 'order_modify' && merchantConfirmation)"
-            class="surface-card execution-card"
-          >
-            <div class="section-heading">
-              <div>
-                <span class="section-icon"><el-icon><Box /></el-icon></span>
-                <div>
-                  <p class="eyebrow">AFTER-SALE EXECUTION</p>
-                  <h2>售后执行</h2>
-                </div>
-              </div>
-            </div>
-            <p class="execution-status" :class="`is-${ticket.execution.status}`">
-              当前状态：{{ executionStatusLabels[ticket.execution.status] || ticket.execution.status }}
-            </p>
-            <p v-if="ticket.execution.return_deadline" class="execution-hint">
-              请在 {{ formatDateTime(ticket.execution.return_deadline) }} 前寄回商品。
-            </p>
-            <p v-if="ticket.execution.return_tracking_no" class="execution-hint">
-              退回物流：{{ ticket.execution.return_carrier }} {{ ticket.execution.return_tracking_no }}
-            </p>
-            <p v-if="ticket.execution.failed_reason" class="execution-error">
-              {{ ticket.execution.failed_reason }}
-            </p>
+            :execution="ticket.execution"
+            :submitting-return="submittingReturn"
+            @submit-return="handleReturnSubmit"
+          />
 
-            <div v-if="ticket.execution.status === 'awaiting_return'" class="return-form">
-              <el-input v-model="returnCarrier" placeholder="物流公司，如顺丰" />
-              <el-input v-model="returnTracking" placeholder="退回物流单号" />
-              <el-button type="primary" :loading="submittingReturn" @click="submitReturnShipment">
-                提交退回物流
-              </el-button>
-            </div>
-            <p v-else-if="ticket.execution.status === 'return_in_transit'" class="execution-hint">
-              已提交退回物流，等待平台确认收货。
-            </p>
-            <p v-else-if="ticket.execution.status === 'completed'" class="execution-hint">
-              执行已完成，订单结果已更新。
-            </p>
-          </section>
-
-          <section v-if="merchantConfirmation" class="surface-card merchant-confirmation-card">
-            <div class="section-heading">
-              <div>
-                <span class="section-icon"><el-icon><Box /></el-icon></span>
-                <div>
-                  <p class="eyebrow">MERCHANT CONFIRMATION</p>
-                  <h2>商家确认</h2>
-                </div>
-              </div>
-              <span
-                class="merchant-status-chip"
-                :class="`is-${merchantConfirmation.status}`"
-              >
-                {{ merchantConfirmationStatusLabels[merchantConfirmation.status] || merchantConfirmation.status }}
-              </span>
-            </div>
-            <dl class="issue-detail">
-              <template v-if="merchantConfirmation.change_type === 'address'">
-                <div class="is-full">
-                  <dt>当前收货信息</dt>
-                  <dd>{{ merchantConfirmation.current_address || '—' }}</dd>
-                </div>
-                <div class="is-full">
-                  <dt>{{ merchantConfirmation.accepted_address ? '确认新地址' : '申请新地址' }}</dt>
-                  <dd>
-                    {{
-                      merchantConfirmation.accepted_address ||
-                      merchantConfirmation.requested_address ||
-                      ticket.ai_result_json?.classification?.target_address ||
-                      '未填写'
-                    }}
-                  </dd>
-                </div>
-              </template>
-              <template v-else>
-                <div>
-                  <dt>当前规格</dt>
-                  <dd>{{ merchantConfirmation.current_spec || '默认规格' }}</dd>
-                </div>
-                <div>
-                  <dt>{{ merchantConfirmation.accepted_spec ? '确认规格' : '申请规格' }}</dt>
-                  <dd>
-                    {{
-                      merchantConfirmation.accepted_spec ||
-                      merchantConfirmation.requested_spec ||
-                      ticket.target_spec ||
-                      '未填写'
-                    }}
-                  </dd>
-                </div>
-              </template>
-              <div v-if="merchantConfirmation.buyer_note">
-                <dt>买家备注</dt>
-                <dd>{{ merchantConfirmation.buyer_note }}</dd>
-              </div>
-              <div v-if="merchantConfirmation.merchant_note">
-                <dt>商家备注</dt>
-                <dd>{{ merchantConfirmation.merchant_note }}</dd>
-              </div>
-              <div v-if="merchantConfirmation.responded_at">
-                <dt>商家响应</dt>
-                <dd>{{ formatDateTime(merchantConfirmation.responded_at) }}</dd>
-              </div>
-            </dl>
-            <p v-if="merchantConfirmation.status === 'pending'" class="execution-hint">
-              商家确认时限：{{ merchantConfirmation.expires_at ? formatDateTime(merchantConfirmation.expires_at) : '—' }}。
-              <template v-if="merchantConfirmation.change_type === 'address'">
-                确认后系统会自动更新订单收货地址，无需您再操作。
-              </template>
-              <template v-else>
-                确认后系统会自动修改订单商品规格，无需您再操作。
-              </template>
-            </p>
-            <p v-else-if="merchantConfirmation.status === 'accepted'" class="execution-hint">
-              <template v-if="merchantConfirmation.change_type === 'address'">
-                商家已确认，订单将按新收货地址发货。
-              </template>
-              <template v-else>
-                商家已确认，订单将按新规格继续发货。
-              </template>
-            </p>
-            <p v-else-if="merchantConfirmation.status === 'expired'" class="execution-hint">
-              商家未在时限内确认，已转平台人工客服继续处理。
-            </p>
-          </section>
+          <MerchantConfirmationCard
+            v-if="merchantConfirmation"
+            :confirmation="merchantConfirmation"
+            :target-spec="ticket.target_spec"
+            :target-address="ticket.ai_result_json?.classification?.target_address ?? null"
+          />
 
           <section v-if="canClarify" class="surface-card clarify-card">
             <div class="section-heading">
@@ -1227,8 +1112,7 @@ onBeforeUnmount(() => {
   line-height: 1.7;
 }
 
-.clarify-card,
-.execution-card {
+.clarify-card {
   padding: 18px;
   border-radius: 14px;
 }
@@ -1277,90 +1161,6 @@ onBeforeUnmount(() => {
 
 .cancel-ticket-row {
   margin-top: 12px;
-}
-
-.execution-card .execution-status {
-  margin: 4px 0 10px;
-  color: #2f6fe4;
-  font-weight: 600;
-}
-
-.execution-card .execution-status.is-completed {
-  color: #2c7a58;
-}
-
-.execution-card .execution-status.is-failed {
-  color: #b45454;
-}
-
-.execution-card .execution-status.is-cancelled {
-  color: #8b968f;
-}
-
-.merchant-confirmation-card {
-  padding: 18px;
-  border-radius: 14px;
-}
-
-.merchant-confirmation-card .issue-detail {
-  margin-top: 14px;
-}
-
-.merchant-confirmation-card .execution-hint {
-  margin: 12px 0 0;
-}
-
-.merchant-status-chip {
-  flex: 0 0 auto;
-  padding: 4px 9px;
-  border-radius: 999px;
-  color: #7c8d80;
-  background: #f5f8f6;
-  font-size: 12px;
-}
-
-.merchant-status-chip.is-pending {
-  color: #987123;
-  background: #fffaf0;
-}
-
-.merchant-status-chip.is-accepted {
-  color: #2c7a58;
-  background: #eef8f2;
-}
-
-.merchant-status-chip.is-rejected {
-  color: #b45454;
-  background: #fdf1f1;
-}
-
-.merchant-status-chip.is-cancelled,
-.merchant-status-chip.is-expired {
-  color: #8b968f;
-  background: #f5f8f6;
-}
-
-.execution-hint {
-  margin: 6px 0;
-  color: #6b7280;
-}
-
-.execution-error {
-  margin: 8px 0;
-  color: #b23b3b;
-}
-
-.return-form {
-  display: grid;
-  grid-template-columns: 1fr 1fr auto;
-  gap: 10px;
-  margin-top: 14px;
-}
-
-@media (max-width: 720px) {
-  .return-form {
-    grid-template-columns: 1fr;
-  }
 }
 
 .execution-choice-hint {

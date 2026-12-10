@@ -27,14 +27,6 @@ export const merchantApi = {
     })
   },
 
-  getMessages(conversationId: number, afterId = 0): Promise<Message[]> {
-    return apiRequest<Message[]>('merchant', {
-      method: 'GET',
-      url: `/merchant/conversations/${conversationId}/messages`,
-      params: { after_id: afterId },
-    })
-  },
-
   sendMessage(conversationId: number, content: string): Promise<Message> {
     return apiRequest<Message>('merchant', {
       method: 'POST',

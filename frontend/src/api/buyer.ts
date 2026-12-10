@@ -116,14 +116,6 @@ export const buyerApi = {
     })
   },
 
-  getMessages(conversationId: number, afterId = 0): Promise<Message[]> {
-    return apiRequest<Message[]>('consumer', {
-      method: 'GET',
-      url: `/buyer/conversations/${conversationId}/messages`,
-      params: { after_id: afterId },
-    })
-  },
-
   sendMessage(conversationId: number, content: string): Promise<Message> {
     return apiRequest<Message>('consumer', {
       method: 'POST',

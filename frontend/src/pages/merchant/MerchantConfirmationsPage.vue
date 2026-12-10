@@ -1,12 +1,13 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { Check, Clock, Close, ShoppingBag } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import type { MerchantConfirmationListItem } from '@/types/api'
 import { merchantApi } from '@/api/merchant'
 import { showError } from '@/api/http'
+import { usePolling } from '@/composables/usePolling'
 import { formatDateTime } from '@/utils/format'
-import { merchantConfirmationStatusLabels } from '@/utils/labels'
+import StatusTag from '@/components/common/StatusTag.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 
 type FilterKey = 'pending' | 'accepted' | 'rejected' | 'all'
@@ -20,7 +21,7 @@ const acceptedSpec = ref('')
 const acceptedAddress = ref('')
 const merchantNote = ref('')
 const submitting = ref(false)
-let timer: number | null = null
+const polling = usePolling(() => loadConfirmations(true), 5000)
 
 const statusCounts = computed(() => {
   const counts: Record<string, number> = { pending: 0, accepted: 0, rejected: 0 }
@@ -52,10 +53,6 @@ function optionDisabled(option: { price: string | null }): boolean {
 function optionLabel(option: { spec: string | null; price: string | null }): string {
   const label = `${option.spec || '默认规格'} · ¥${option.price || '—'}`
   return optionDisabled(option) ? `${label}（有差价，需人工）` : label
-}
-
-function statusLabel(item: MerchantConfirmationListItem): string {
-  return merchantConfirmationStatusLabels[item.status] || item.status
 }
 
 function deadlineText(item: MerchantConfirmationListItem): string {
@@ -162,11 +159,7 @@ async function reject(item: MerchantConfirmationListItem): Promise<void> {
 
 onMounted(async () => {
   await loadConfirmations()
-  timer = window.setInterval(() => void loadConfirmations(true), 5000)
-})
-
-onBeforeUnmount(() => {
-  if (timer) window.clearInterval(timer)
+  polling.start()
 })
 </script>
 
@@ -223,7 +216,7 @@ onBeforeUnmount(() => {
               <template v-if="!isAddressChange(item)"> · ×{{ item.quantity ?? 1 }}</template>
             </p>
           </div>
-          <span class="status-chip" :class="`is-${item.status}`">{{ statusLabel(item) }}</span>
+          <StatusTag kind="merchant_confirmation" :value="item.status" />
         </div>
 
         <div v-if="isAddressChange(item)" class="address-row">
@@ -529,34 +522,6 @@ onBeforeUnmount(() => {
   margin-top: 4px;
   color: #93a096;
   font-size: 12px;
-}
-
-.status-chip {
-  flex: 0 0 auto;
-  padding: 4px 10px;
-  border-radius: 999px;
-  font-size: 11px;
-}
-
-.status-chip.is-pending {
-  color: #987123;
-  background: #fffaf0;
-}
-
-.status-chip.is-accepted {
-  color: #2c7a58;
-  background: #eef8f2;
-}
-
-.status-chip.is-rejected {
-  color: #b45454;
-  background: #fdf1f1;
-}
-
-.status-chip.is-cancelled,
-.status-chip.is-expired {
-  color: #8b968f;
-  background: #f5f8f6;
 }
 
 .spec-row,

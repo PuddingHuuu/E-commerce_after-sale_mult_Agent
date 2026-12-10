@@ -105,14 +105,6 @@ const routes: RouteRecordRaw[] = [
     ],
   },
   {
-    path: '/service',
-    redirect: '/consumer/orders',
-  },
-  {
-    path: '/admin',
-    redirect: '/platform/tickets',
-  },
-  {
     path: '/:pathMatch(.*)*',
     redirect: '/',
   },

@@ -1,8 +1,4 @@
-import type {
-  AuthResponse,
-  AuthUser,
-  Role,
-} from '@/types/api'
+import type { AuthResponse, Role } from '@/types/api'
 import { http } from './http'
 
 export interface RegisterPayload {
@@ -29,13 +25,6 @@ export const authApi = {
   async register(payload: RegisterPayload): Promise<AuthResponse> {
     const { data } = await http.post<AuthResponse>('/auth/register', payload)
     return data
-  },
-
-  async me(token: string): Promise<AuthUser> {
-    const { data } = await http.get<{ user: AuthUser }>('/auth/me', {
-      headers: { Authorization: `Bearer ${token}` },
-    })
-    return data.user
   },
 
   async logout(token: string): Promise<void> {

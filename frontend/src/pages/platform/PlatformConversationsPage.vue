@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
@@ -27,6 +27,7 @@ import StatusTag from '@/components/common/StatusTag.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import ChatStream from '@/components/chat/ChatStream.vue'
 import ChatComposer from '@/components/chat/ChatComposer.vue'
+import { usePolling } from '@/composables/usePolling'
 
 const route = useRoute()
 const router = useRouter()
@@ -48,8 +49,8 @@ const detail = ref<ConversationDetail | null>(null)
 const draft = ref('')
 const sending = ref(false)
 const accepting = ref(false)
-let listTimer: number | null = null
-let detailTimer: number | null = null
+const listPolling = usePolling(() => loadConversations(true), 5000)
+const detailPolling = usePolling(() => loadDetail(true), 2000)
 
 const inviteVisible = ref(false)
 const merchantKeyword = ref('')
@@ -253,13 +254,8 @@ watch(
 onMounted(async () => {
   await loadConversations()
   pickInitialConversation()
-  listTimer = window.setInterval(() => void loadConversations(true), 5000)
-  detailTimer = window.setInterval(() => void loadDetail(true), 2000)
-})
-
-onBeforeUnmount(() => {
-  if (listTimer) window.clearInterval(listTimer)
-  if (detailTimer) window.clearInterval(detailTimer)
+  listPolling.start()
+  detailPolling.start()
 })
 </script>
 

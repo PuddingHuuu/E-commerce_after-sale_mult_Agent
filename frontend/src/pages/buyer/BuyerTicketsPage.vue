@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import {
   ArrowRight,
@@ -12,6 +12,7 @@ import type { Page, Ticket } from '@/types/api'
 import { buyerApi } from '@/api/buyer'
 import { showError } from '@/api/http'
 import { formatDateTime, fromNow } from '@/utils/format'
+import { usePolling } from '@/composables/usePolling'
 import { afterSaleResultLabel, problemTypeLabel } from '@/utils/labels'
 import StatusTag from '@/components/common/StatusTag.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
@@ -33,7 +34,7 @@ const dialogVisible = ref(false)
 const activeCategory = ref('all')
 const keyword = ref('')
 const appliedKeyword = ref('')
-let timer: number | null = null
+const polling = usePolling(() => loadTickets(true), 4000)
 
 const categoryFilters = computed(() => [
   { key: 'all', label: '全部', value: result.value.counts?.all ?? result.value.total, accent: 'gray' },
@@ -101,11 +102,7 @@ function handleCreated(ticket: Ticket): void {
 
 onMounted(() => {
   void loadTickets()
-  timer = window.setInterval(() => void loadTickets(true), 4000)
-})
-
-onBeforeUnmount(() => {
-  if (timer) window.clearInterval(timer)
+  polling.start()
 })
 </script>
 

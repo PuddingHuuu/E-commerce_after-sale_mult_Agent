@@ -25,18 +25,6 @@ export function fromNow(value: string | null | undefined): string {
   return time.format('MM-DD HH:mm')
 }
 
-export function humanDuration(value: string | null | undefined): string {
-  if (!value) return '—'
-  const minutes = Math.max(0, dayjs().diff(dayjs(value), 'minute'))
-  if (minutes < 1) return '不到 1 分钟'
-  if (minutes < 60) return `${minutes} 分钟`
-  const hours = Math.floor(minutes / 60)
-  const restMinutes = minutes % 60
-  if (hours < 24) return restMinutes ? `${hours} 小时 ${restMinutes} 分` : `${hours} 小时`
-  const days = Math.floor(hours / 24)
-  return `${days} 天 ${hours % 24} 小时`
-}
-
 export function maskPhone(phone: string): string {
   if (!phone || phone.length < 7) return phone
   return `${phone.slice(0, 3)}****${phone.slice(-4)}`
@@ -48,11 +36,6 @@ export function formatAmount(value: number | string): string {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   }).format(Number.isFinite(numeric) ? numeric : 0)}`
-}
-
-export function truncate(value: string, max = 46): string {
-  const normalized = value.replace(/\s+/g, ' ').trim()
-  return normalized.length > max ? `${normalized.slice(0, max)}…` : normalized
 }
 
 export function initials(name: string): string {

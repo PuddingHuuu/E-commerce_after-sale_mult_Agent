@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref } from 'vue'
 import {
   ChatDotRound,
   Headset,
@@ -18,6 +18,7 @@ import StatusTag from '@/components/common/StatusTag.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import ChatStream from '@/components/chat/ChatStream.vue'
 import ChatComposer from '@/components/chat/ChatComposer.vue'
+import { usePolling } from '@/composables/usePolling'
 
 const result = ref<Page<ConversationSummary>>({
   items: [],
@@ -33,8 +34,8 @@ const draft = ref('')
 const loadingList = ref(true)
 const loadingDetail = ref(false)
 const sending = ref(false)
-let listTimer: number | null = null
-let detailTimer: number | null = null
+const listPolling = usePolling(() => loadConversations(true), 5000)
+const detailPolling = usePolling(() => loadDetail(true), 2000)
 
 const conversations = computed(() => result.value.items)
 const selectedConversation = computed(
@@ -120,13 +121,8 @@ async function sendMessage(): Promise<void> {
 onMounted(async () => {
   await loadConversations()
   pickInitialConversation()
-  listTimer = window.setInterval(() => void loadConversations(true), 5000)
-  detailTimer = window.setInterval(() => void loadDetail(true), 2000)
-})
-
-onBeforeUnmount(() => {
-  if (listTimer) window.clearInterval(listTimer)
-  if (detailTimer) window.clearInterval(detailTimer)
+  listPolling.start()
+  detailPolling.start()
 })
 </script>
 
