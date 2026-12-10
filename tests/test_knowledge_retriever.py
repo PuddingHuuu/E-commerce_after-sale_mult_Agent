@@ -1,13 +1,14 @@
 from app.knowledge.loader import load_knowledge
 from app.knowledge.retriever import get_retriever
+from tests.data_counts import POLICY_REF_COUNT, PRODUCT_COUNT
 
 
 def test_knowledge_index_counts():
     data = load_knowledge()
-    assert len({doc.policy_ref for doc in data.policies}) == 32
+    assert len({doc.policy_ref for doc in data.policies}) == POLICY_REF_COUNT
     assert len(data.scripts) == 33
     assert len(data.compensation) == 10
-    assert len(data.product_docs) == 41
+    assert len(data.product_docs) == PRODUCT_COUNT
 
 
 def test_exact_and_keyword_retrieval():

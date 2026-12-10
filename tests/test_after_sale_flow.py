@@ -1,6 +1,7 @@
 from datetime import datetime, timedelta
 
 from app.core.config import settings
+from tests.data_counts import ORDER_COUNT
 
 
 def test_auth_sessions_and_role_isolation(client, auth_headers):
@@ -23,12 +24,12 @@ def test_auth_sessions_and_role_isolation(client, auth_headers):
 
     buyer_orders = client.get("/api/v1/buyer/orders?tab=all&page=1&page_size=5", headers=auth_headers["consumer"])
     assert buyer_orders.status_code == 200
-    assert buyer_orders.json()["total"] == 50
-    assert buyer_orders.json()["counts"]["all"] == 50
+    assert buyer_orders.json()["total"] == ORDER_COUNT
+    assert buyer_orders.json()["counts"]["all"] == ORDER_COUNT
 
     platform_orders = client.get("/api/v1/platform/orders", headers=auth_headers["platform"])
     assert platform_orders.status_code == 200
-    assert platform_orders.json()["total"] == 50
+    assert platform_orders.json()["total"] == ORDER_COUNT
 
     buyer_on_platform = client.get("/api/v1/platform/tickets", headers=auth_headers["consumer"])
     assert buyer_on_platform.status_code == 403

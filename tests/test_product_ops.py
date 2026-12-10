@@ -10,6 +10,7 @@ from app.product_ops import (
     resolve_for_order_item,
     search_products,
 )
+from tests.data_counts import PRODUCT_COUNT
 
 
 def test_product_lookup_and_categories(client):
@@ -35,7 +36,7 @@ def test_product_lookup_and_categories(client):
 
         categories = list_categories(db)
         assert len(categories) == 7
-        assert sum(item["product_count"] for item in categories) == 41
+        assert sum(item["product_count"] for item in categories) == PRODUCT_COUNT
     finally:
         db.close()
 
