@@ -37,9 +37,6 @@ class Settings(BaseSettings):
     llm_max_tokens: int = 1200
     ai_confidence_threshold: float = 0.5
 
-    # langgraph = 新编排；legacy / simple = 旧顺序流水线
-    agent_orchestrator: str = "langgraph"
-
     # 用户确认满意后，退款金额超过该值转人工审核
     order_update_auto_max_refund: float = 100.0
 

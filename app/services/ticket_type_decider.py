@@ -2,7 +2,7 @@
 """工单类型判定 —— 纯规则查表，不含任何模型调用。
 
 用法：
-    facts = build_facts(ticket, order)          # 从 ORM 对象抽事实
+    facts = build_facts_from_snapshot(snapshot, products=...)   # 从订单快照抽事实
     decision = decide(problem_type, facts, user_wants)
 
 设计原则：
@@ -345,54 +345,6 @@ def _fallback_received_at(received_at, shipping_status, fallback):
     if shipping_status == "delivered":
         return fallback
     return None
-
-
-def build_facts(
-    order: Any,
-    *,
-    items: list[Any] | None = None,
-    human_damage: bool | None = None,
-    damage_severity: str | None = None,
-    product_intact: bool | None = None,
-    compliance_flags: list[str] | None = None,
-    category_hint: str | None = None,
-    warranty_months: int | None = None,
-    now: datetime | None = None,
-) -> OrderFacts:
-    """从 ORM 的 Order 对象构建事实。上游抽取出来的信号通过关键字参数传入。
-
-    items 用于售后按订单项收敛：传入时只使用这些订单项，缺省为整单。
-    """
-    items = items if items is not None else (getattr(order, "items", None) or [])
-    _received = getattr(order, "received_at", None)
-    _estimated = (
-        _received is None
-        and getattr(order, "shipping_status", "unshipped") == "delivered"
-        and (getattr(order, "updated_at", None) or getattr(order, "shipped_at", None)) is not None
-    )
-    return OrderFacts(
-        shipping_status=getattr(order, "shipping_status", "unshipped"),
-        order_status=getattr(order, "order_status", ""),
-        payment_status=getattr(order, "payment_status", "paid"),
-        received_at=_fallback_received_at(
-            getattr(order, "received_at", None),
-            getattr(order, "shipping_status", "unshipped"),
-            getattr(order, "updated_at", None) or getattr(order, "shipped_at", None),
-        ),
-        shipped_at=getattr(order, "shipped_at", None),
-        updated_at=getattr(order, "updated_at", None),
-        paid_amount=float(getattr(order, "paid_amount", 0) or 0),
-        product_names=[getattr(i, "product_name", "") for i in items],
-        category_hint=category_hint,
-        human_damage=human_damage,
-        damage_severity=damage_severity,
-        product_intact=product_intact,
-        has_shipping_insurance=False,   # TODO: 订单表补字段后改为读取
-        warranty_months=warranty_months,
-        compliance_flags=compliance_flags or [],
-        sign_time_estimated=bool(_estimated),
-        now=now,
-    )
 
 
 def _parse_dt(value: Any) -> datetime | None:

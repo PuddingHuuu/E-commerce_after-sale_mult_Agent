@@ -16,7 +16,6 @@ if TEST_DB.exists():
 os.environ["DATABASE_URL"] = f"sqlite:///{TEST_DB.as_posix()}"
 os.environ["LLM_API_KEY"] = ""
 os.environ["PLATFORM_REGISTER_INVITE_CODE"] = "TEST-PLATFORM-INVITE"
-os.environ["AGENT_ORCHESTRATOR"] = "langgraph"
 os.environ["LANGSMITH_TRACING"] = "false"
 
 from app.main import app  # noqa: E402

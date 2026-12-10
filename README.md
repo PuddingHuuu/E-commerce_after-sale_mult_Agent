@@ -225,8 +225,6 @@ knowledge_base/
 │  ├─ knowledge/                     # 知识加载与检索（政策/话术/赔付/商品文档）
 │  ├─ schemas/                       # Pydantic 接口模型
 │  ├─ services/
-│  │  ├─ ticket_runner.py            # 编排入口：langgraph / legacy 切换
-│  │  ├─ ticket_pipeline.py          # legacy 顺序流水线（回退用）
 │  │  ├─ ticket_type_decider.py      # 纯规则工单类型判定
 │  │  ├─ ticket_service.py           # 工单、结案、流程推进
 │  │  ├─ order_service.py            # 买家/平台订单查询
@@ -277,12 +275,9 @@ LLM_BASE_URL=https://api.deepseek.com
 LLM_MODEL=deepseek-flash
 ```
 
-工单编排与 LangSmith：
+售后执行与 LangSmith：
 
 ```env
-# langgraph（默认）或 legacy（旧顺序流水线）
-AGENT_ORCHESTRATOR=langgraph
-
 # 用户确认满意后，退款金额超过该值转人工审核
 ORDER_UPDATE_AUTO_MAX_REFUND=100
 

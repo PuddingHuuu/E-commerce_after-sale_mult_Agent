@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""LangGraph 工单运行器，入口与旧 ticket_pipeline.process_ticket 保持一致。"""
+"""LangGraph 工单运行器，负责后台处理工单并做异常兜底转人工。"""
 from __future__ import annotations
 
 import logging
