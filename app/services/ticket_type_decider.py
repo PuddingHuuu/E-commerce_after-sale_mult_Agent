@@ -84,6 +84,7 @@ class OrderFacts:
     has_shipping_insurance: bool = False     # 是否买了运费险
     warranty_months: int | None = None       # 保修月数，None 则按类目默认
     compliance_flags: list[str] = field(default_factory=list)  # excess_claim / pii_request ...
+    sign_time_estimated: bool = False        # 签收时间是否为估算值
     now: datetime | None = None              # 注入当前时间，方便测试
 
     # ---- 派生属性 ----
@@ -198,8 +199,8 @@ def decide(
             problem_type == "订单履约" and user_wants == "换"
         ):
             return Decision(
-                "order_modify", "none", 12, True,
-                "订单修改", "未付款订单修改收货信息或规格需要人工确认",
+                "order_modify", "none", 12, False,
+                "订单修改", "生成修改单，更新收货信息或商品规格",
             )
         return Decision(
             "clarify", "none", 0, False,
@@ -260,8 +261,11 @@ def decide(
         if special:
             return _reject("特殊商品不支持退换", f"{facts.category}类商品非质量问题不受理")
         if days is None:
+            # 未发货：7 天无理由尚未起算，直接按取消订单处理
+            if facts.shipping_status == "unshipped":
+                return Decision("refund_only", "none", 24, False, "未发货取消", "商品尚未发出，可直接取消并原路退款")
             if facts.shipping_status != "delivered":
-                return _human("订单尚未签收", "该订单还未签收，7 天无理由从签收日起算，请签收后再申请")
+                return _human("订单在途", "商品已在途中，退换需先拦截包裹或签收后再申请")
             return _human("缺少签收时间", "订单已送达但未记录签收时间，需人工核实")
         if days > 7:
             return _reject("超过7天无理由", f"签收第{days}天，超过7天")
@@ -280,7 +284,7 @@ def decide(
             return Decision("urge_shipment", "none", 24, False, "催发货", "通知仓库并回复预计发货时间")
         if user_wants in ("改", "换"):
             # 未发货阶段的"换颜色/换尺码"本质是改规格，不是售后换货
-            return Decision("order_modify", "none", 12, True, "订单修改", "需人工拦截并修改收货信息或商品规格")
+            return Decision("order_modify", "none", 12, False, "订单修改", "生成修改单，由仓库更新收货信息或商品规格")
         if user_wants in ("取消", "退"):
             return Decision("refund_only", "none", 24, False, "未发货退款", "未发货可直接取消并原路退款")
         # 模型明确说"没说清要干什么"时，交给人工确认，不替用户猜
@@ -331,6 +335,15 @@ def decide(
     return _human("规则未覆盖", f"问题类型 {problem_type} 未命中任何规则")
 
 
+def _fallback_received_at(received_at, shipping_status, fallback):
+    """签收时间缺失时用订单更新时间近似，避免为一个空字段把工单甩给人工。"""
+    if received_at is not None:
+        return received_at
+    if shipping_status == "delivered":
+        return fallback
+    return None
+
+
 def build_facts(
     order: Any,
     *,
@@ -348,11 +361,21 @@ def build_facts(
     items 用于售后按订单项收敛：传入时只使用这些订单项，缺省为整单。
     """
     items = items if items is not None else (getattr(order, "items", None) or [])
+    _received = getattr(order, "received_at", None)
+    _estimated = (
+        _received is None
+        and getattr(order, "shipping_status", "unshipped") == "delivered"
+        and (getattr(order, "updated_at", None) or getattr(order, "shipped_at", None)) is not None
+    )
     return OrderFacts(
         shipping_status=getattr(order, "shipping_status", "unshipped"),
         order_status=getattr(order, "order_status", ""),
         payment_status=getattr(order, "payment_status", "paid"),
-        received_at=getattr(order, "received_at", None),
+        received_at=_fallback_received_at(
+            getattr(order, "received_at", None),
+            getattr(order, "shipping_status", "unshipped"),
+            getattr(order, "updated_at", None) or getattr(order, "shipped_at", None),
+        ),
         shipped_at=getattr(order, "shipped_at", None),
         updated_at=getattr(order, "updated_at", None),
         paid_amount=float(getattr(order, "paid_amount", 0) or 0),
@@ -364,6 +387,7 @@ def build_facts(
         has_shipping_insurance=False,   # TODO: 订单表补字段后改为读取
         warranty_months=warranty_months,
         compliance_flags=compliance_flags or [],
+        sign_time_estimated=bool(_estimated),
         now=now,
     )
 
@@ -411,11 +435,19 @@ def build_facts_from_snapshot(
     elif len(categories) > 1:
         category_hint = "混合"
 
+    _estimated = (
+        _parse_dt(snapshot.get("received_at")) is None
+        and snapshot.get("shipping_status", "unshipped") == "delivered"
+    )
     return OrderFacts(
         shipping_status=snapshot.get("shipping_status", "unshipped"),
         order_status=snapshot.get("order_status", ""),
         payment_status=snapshot.get("payment_status", "paid"),
-        received_at=_parse_dt(snapshot.get("received_at")),
+        received_at=_fallback_received_at(
+            _parse_dt(snapshot.get("received_at")),
+            snapshot.get("shipping_status", "unshipped"),
+            _parse_dt(snapshot.get("updated_at") or snapshot.get("created_at")),
+        ),
         shipped_at=_parse_dt(snapshot.get("shipped_at")),
         updated_at=_parse_dt(snapshot.get("updated_at") or snapshot.get("created_at")),
         paid_amount=float(snapshot.get("paid_amount") or 0),
@@ -427,6 +459,7 @@ def build_facts_from_snapshot(
         has_shipping_insurance=False,
         warranty_months=warranty_months,
         compliance_flags=compliance_flags or [],
+        sign_time_estimated=bool(_estimated),
         now=now,
     )
 

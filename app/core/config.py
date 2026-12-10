@@ -35,7 +35,7 @@ class Settings(BaseSettings):
     llm_max_retries: int = 2
     llm_temperature: float = 0.2
     llm_max_tokens: int = 1200
-    ai_confidence_threshold: float = 0.65
+    ai_confidence_threshold: float = 0.5
 
     # langgraph = 新编排；legacy / simple = 旧顺序流水线
     agent_orchestrator: str = "langgraph"

@@ -28,6 +28,7 @@ from app.order_ops import (
     ticket_selected_item_ids,
 )
 from app.services.conversation_service import transfer_ticket_to_human
+from app.core.taxonomy import AUTO_EXECUTE_TICKET_TYPES, TICKET_TYPE_RESOLUTION
 from app.services.ticket_type_decider import build_facts, decide
 
 logger = logging.getLogger(__name__)
@@ -206,6 +207,27 @@ def process_ticket(ticket_id: int) -> None:
                 )
             except Exception:
                 logger.exception("打回后回写订单失败 ticket=%s", ticket.id)
+        elif decision.ticket_type in AUTO_EXECUTE_TICKET_TYPES:
+            # 平台没有即时对话窗口，可安全执行的处置判完即落地，不要求用户确认
+            ticket.status = TicketStatus.RESOLVED.value
+            ticket.resolution = TICKET_TYPE_RESOLUTION.get(decision.ticket_type) or "closed"
+            ticket.resolved_at = datetime.now()
+            try:
+                if decision.ticket_type == "cancel_order":
+                    order.order_status = "cancelled"
+                    order.payment_status = "closed"
+                    order.after_sale_status = "completed"
+                    if hasattr(order, "cancelled_at"):
+                        order.cancelled_at = datetime.now()
+                else:
+                    apply_after_sale_result(
+                        db,
+                        order,
+                        resolution=ticket.resolution,
+                        order_item_ids=selected_ids or None,
+                    )
+            except Exception:
+                logger.exception("自动执行处置失败 ticket=%s", ticket.id)
         else:
             ticket.status = TicketStatus.AWAITING_FEEDBACK.value
             order.after_sale_status = "processing"

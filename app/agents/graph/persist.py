@@ -12,10 +12,17 @@ from app.core.config import settings
 from app.core.constants import TicketStatus
 from app.db.session import SessionLocal
 from app.models import Order, Ticket, TicketAgentRun
-from app.order_ops import apply_after_sale_result, ticket_selected_item_ids
+from app.core.taxonomy import AUTO_EXECUTE_TICKET_TYPES, TICKET_TYPE_RESOLUTION
+from app.order_ops import (
+    apply_after_sale_result,
+    apply_confirmed_order_update,
+    mark_after_sale_completed,
+    ticket_selected_item_ids,
+)
 from app.services.conversation_service import transfer_ticket_to_human
 
 logger = logging.getLogger(__name__)
+
 
 HANDOFF_REPLY = (
     "亲，您反馈的情况需要人工客服进一步核实处理，"
@@ -232,9 +239,31 @@ def persist_node(state: AfterSaleState) -> dict[str, Any]:
                 except Exception:
                     logger.exception("转人工失败，仅更新工单状态 ticket=%s", ticket.id)
             else:
-                ticket.status = TicketStatus.AWAITING_FEEDBACK.value
-                if order is not None:
-                    order.after_sale_status = "processing"
+                # 平台没有即时对话窗口，用户无法“回复确认”。
+                # 对可安全执行的处置，直接落地，回复里说明已处理。
+                auto_result: dict[str, Any] | None = None
+                if ticket_type in AUTO_EXECUTE_TICKET_TYPES and order is not None:
+                    try:
+                        db.flush()
+                        auto_result = apply_confirmed_order_update(db, ticket, order)
+                    except Exception:
+                        logger.exception("自动执行订单计划失败 ticket=%s", ticket.id)
+                if auto_result and auto_result.get("applied"):
+                    ticket.status = TicketStatus.RESOLVED.value
+                    ticket.resolution = str(
+                        auto_result.get("resolution")
+                        or TICKET_TYPE_RESOLUTION.get(ticket_type)
+                        or "closed"
+                    )
+                    ticket.resolved_at = datetime.now()
+                    try:
+                        mark_after_sale_completed(db, order)
+                    except Exception:
+                        logger.exception("结案回写失败 ticket=%s", ticket.id)
+                else:
+                    ticket.status = TicketStatus.AWAITING_FEEDBACK.value
+                    if order is not None:
+                        order.after_sale_status = "processing"
 
         ticket.updated_at = datetime.now()
 
