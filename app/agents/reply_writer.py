@@ -11,6 +11,7 @@ from typing import Any
 
 from app.agents.llm_client import llm_client
 from app.core.constants import TICKET_TYPE_LABELS
+from app.knowledge.semantic import is_enabled as semantic_enabled
 
 SYSTEM_PROMPT = """你是电商平台的售后客服，正在给买家写一条回复。
 
@@ -88,6 +89,31 @@ def _template_reply(problem: dict[str, Any], facts: dict[str, Any], decision: di
     return f"亲，您好！{prefix}{body} 感谢您的理解与支持。"
 
 
+def _semantic_context(hits: Any) -> str:
+    """把语义检索命中的条款拼成"参考依据"文本。
+
+    仅在下面两个条件同时满足时返回内容，否则返回空串（保持原有行为）：
+        1. SEMANTIC_RETRIEVAL_ENABLED 打开；
+        2. 确实有命中。
+
+    注意：这里只作为"参考依据"塞进 prompt，不改变 decision 的结论，
+    与 policy_context 原有的使用方式一致。
+    """
+    if not semantic_enabled():
+        return ""
+    if not isinstance(hits, list) or not hits:
+        return ""
+
+    lines: list[str] = []
+    for hit in hits[:3]:
+        title = str(hit.get("title") or "").strip()
+        body = str(hit.get("text") or hit.get("snippet") or "").strip()
+        if not body:
+            continue
+        lines.append(f"· {title}：{body}" if title else f"· {body}")
+    return "\n".join(lines)[:800]
+
+
 def write_reply(
     problem: dict[str, Any],
     facts: dict[str, Any],
@@ -119,6 +145,9 @@ def write_reply(
         scripts = knowledge.get("scripts") or []
         if scripts:
             script_context = str(scripts[0].get("template") or "")[:600]
+        # 精确检索没拿到政策时，用语义兜底的命中补位（受开关控制）
+        if not policy_context:
+            policy_context = _semantic_context(knowledge.get("semantic"))
 
     if llm_client.available:
         sla_hours = decision.get("sla_hours")
@@ -160,4 +189,4 @@ def write_reply(
     }
 
 
-__all__ = ["write_reply"]
+__all__ = ["write_reply", "_semantic_context"]

@@ -43,3 +43,9 @@ ui-e2e/
 
 # 本地补丁备份
 .patch_backup/
+
+# 知识库向量索引（派生数据，用 scripts/build_knowledge_index.py 重建）
+knowledge_base/.index/
+
+# 测试临时目录
+tests/.tmp_knowledge/
