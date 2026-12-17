@@ -1,5 +1,6 @@
+<script setup lang="ts">
 import { onMounted, ref } from 'vue'
-import { DataAnalysis, Refresh } from '@element-plus/icons-vue'
+import { Refresh } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import { platformApi } from '@/api/platform'
 import { showError } from '@/api/http'
