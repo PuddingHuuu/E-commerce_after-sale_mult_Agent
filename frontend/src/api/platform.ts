@@ -5,6 +5,8 @@ import type {
   Message,
   Order,
   Page,
+  TestsetCase,
+  TestsetRunResult,
   Ticket,
 } from '@/types/api'
 import { apiRequest } from './client'
@@ -147,6 +149,21 @@ export const platformApi = {
     return apiRequest<ConversationSummary>('platform', {
       method: 'POST',
       url: `/platform/conversations/${conversationId}/close`,
+    })
+  },
+
+  getTestset(): Promise<{ total: number; cases: TestsetCase[] }> {
+    return apiRequest('platform', {
+      method: 'GET',
+      url: '/platform/testset',
+    })
+  },
+
+  runTestset(): Promise<TestsetRunResult> {
+    return apiRequest('platform', {
+      method: 'POST',
+      url: '/platform/testset/run',
+      timeout: 300_000,
     })
   },
 }

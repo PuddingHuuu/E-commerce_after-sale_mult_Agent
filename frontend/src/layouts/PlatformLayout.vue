@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { Box, ChatDotRound, Headset, Tickets } from '@element-plus/icons-vue'
+import { Box, ChatDotRound, DataAnalysis, Headset, Tickets } from '@element-plus/icons-vue'
 import RoleRail from '@/components/layout/RoleRail.vue'
 import { useAuthStore } from '@/stores/auth'
 
@@ -15,6 +15,7 @@ const navItems = [
   { label: '工单中心', path: '/platform/tickets', icon: Tickets },
   { label: '订单查询', path: '/platform/orders', icon: Box },
   { label: '用户会话', path: '/platform/conversations', icon: ChatDotRound },
+  { label: '测试集', path: '/platform/testset', icon: DataAnalysis },
 ]
 
 function isActive(path: string): boolean {

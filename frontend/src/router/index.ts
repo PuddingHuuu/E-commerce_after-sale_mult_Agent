@@ -82,6 +82,12 @@ const routes: RouteRecordRaw[] = [
         component: () => import('@/pages/platform/PlatformConversationsPage.vue'),
         meta: { title: '用户会话' },
       },
+      {
+        path: 'testset',
+        name: 'platform-testset',
+        component: () => import('@/pages/platform/PlatformTestsetPage.vue'),
+        meta: { title: '测试集' },
+      },
     ],
   },
   {

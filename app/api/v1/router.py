@@ -11,6 +11,7 @@ from app.api.v1.endpoints import (
     platform_conversations,
     platform_merchants,
     platform_orders,
+    platform_testset,
     platform_tickets,
 )
 
@@ -23,6 +24,7 @@ api_router.include_router(platform_tickets.router)
 api_router.include_router(platform_orders.router)
 api_router.include_router(platform_conversations.router)
 api_router.include_router(platform_merchants.router)
+api_router.include_router(platform_testset.router)
 api_router.include_router(merchant_conversations.router)
 api_router.include_router(merchant_confirmations.router)
 api_router.include_router(merchant_returns.router)

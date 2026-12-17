@@ -415,3 +415,50 @@ export interface MerchantOption {
   contact_name: string | null
   phone: string | null
 }
+
+export interface TestsetCase {
+  id: string
+  text: string
+  phase: string
+  category: string
+  problem_type: string
+  action: string
+  source: string
+}
+
+export interface TestsetItem {
+  id: string
+  text: string
+  phase: string
+  category: string
+  source: string
+  expected_problem_type: string
+  expected_action: string
+  pred_problem_type: string | null
+  pred_action: string | null
+  confidence: number | null
+  ticket_type: string | null
+  need_human: boolean | null
+  policy_ref: string | null
+  reason: string | null
+  problem_ok: boolean
+  action_ok: boolean
+  error: string | null
+  duration_ms: number
+}
+
+export interface TestsetRunResult {
+  summary: {
+    total: number
+    problem_ok: number
+    problem_accuracy: number
+    action_ok: number
+    action_accuracy: number
+    need_human: number
+    ticket_type_counts: Record<string, number>
+    error_count: number
+  }
+  items: TestsetItem[]
+  duration_ms: number
+  generated_at: string
+}

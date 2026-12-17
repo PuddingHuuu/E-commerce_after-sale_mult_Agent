@@ -1,0 +1,596 @@
+[
+  {
+    "id": "T001",
+    "text": "这个商品用了两天就出问题，我要换一个新的（纯棉短袖T恤）",
+    "phase": "未付款",
+    "category": "普通",
+    "problem_type": "质量问题",
+    "action": "换",
+    "source": "标准"
+  },
+  {
+    "id": "T002",
+    "text": "这个商品用了两天就出问题，我要换一个新的（每日坚果礼盒）",
+    "phase": "未发货",
+    "category": "食品",
+    "problem_type": "质量问题",
+    "action": "换",
+    "source": "标准"
+  },
+  {
+    "id": "T003",
+    "text": "这个商品用了两天就出问题，我要换一个新的（纯棉内裤）",
+    "phase": "在途",
+    "category": "贴身衣物",
+    "problem_type": "质量问题",
+    "action": "换",
+    "source": "标准"
+  },
+  {
+    "id": "T004",
+    "text": "这个商品用了两天就出问题，我要换一个新的（定制刻字保温杯）",
+    "phase": "签收3天",
+    "category": "定制",
+    "problem_type": "质量问题",
+    "action": "换",
+    "source": "标准"
+  },
+  {
+    "id": "T005",
+    "text": "这个商品用了两天就出问题，我要换一个新的（无线蓝牙耳机）",
+    "phase": "签收10天",
+    "category": "数码",
+    "problem_type": "质量问题",
+    "action": "换",
+    "source": "标准"
+  },
+  {
+    "id": "T006",
+    "text": "这个商品用了两天就坏了，我要退货退款（每日坚果礼盒）",
+    "phase": "未发货",
+    "category": "食品",
+    "problem_type": "质量问题",
+    "action": "退",
+    "source": "标准"
+  },
+  {
+    "id": "T007",
+    "text": "这个商品用了两天就坏了，我要退货退款（纯棉内裤）",
+    "phase": "在途",
+    "category": "贴身衣物",
+    "problem_type": "质量问题",
+    "action": "退",
+    "source": "标准"
+  },
+  {
+    "id": "T008",
+    "text": "这个商品用了两天就坏了，我要退货退款（定制刻字保温杯）",
+    "phase": "签收3天",
+    "category": "定制",
+    "problem_type": "质量问题",
+    "action": "退",
+    "source": "标准"
+  },
+  {
+    "id": "T009",
+    "text": "这个商品用了两天就坏了，我要退货退款（无线蓝牙耳机）",
+    "phase": "签收10天",
+    "category": "数码",
+    "problem_type": "质量问题",
+    "action": "退",
+    "source": "标准"
+  },
+  {
+    "id": "T010",
+    "text": "这个商品用了两天就坏了，我要退货退款（纯棉短袖T恤）",
+    "phase": "签收40天",
+    "category": "普通",
+    "problem_type": "质量问题",
+    "action": "退",
+    "source": "标准"
+  },
+  {
+    "id": "T011",
+    "text": "收到的颜色跟我下单的不一样，我要换（纯棉内裤）",
+    "phase": "在途",
+    "category": "贴身衣物",
+    "problem_type": "发错货",
+    "action": "换",
+    "source": "标准"
+  },
+  {
+    "id": "T012",
+    "text": "收到的颜色跟我下单的不一样，我要换（定制刻字保温杯）",
+    "phase": "签收3天",
+    "category": "定制",
+    "problem_type": "发错货",
+    "action": "换",
+    "source": "标准"
+  },
+  {
+    "id": "T013",
+    "text": "收到的颜色跟我下单的不一样，我要换（无线蓝牙耳机）",
+    "phase": "签收10天",
+    "category": "数码",
+    "problem_type": "发错货",
+    "action": "换",
+    "source": "标准"
+  },
+  {
+    "id": "T014",
+    "text": "收到的颜色跟我下单的不一样，我要换（纯棉短袖T恤）",
+    "phase": "签收40天",
+    "category": "普通",
+    "problem_type": "发错货",
+    "action": "换",
+    "source": "标准"
+  },
+  {
+    "id": "T015",
+    "text": "收到的颜色跟我下单的不一样，我要换（每日坚果礼盒）",
+    "phase": "未付款",
+    "category": "食品",
+    "problem_type": "发错货",
+    "action": "换",
+    "source": "标准"
+  },
+  {
+    "id": "T016",
+    "text": "收到的不是我买的款式，我要退货（定制刻字保温杯）",
+    "phase": "签收3天",
+    "category": "定制",
+    "problem_type": "发错货",
+    "action": "退",
+    "source": "标准"
+  },
+  {
+    "id": "T017",
+    "text": "收到的不是我买的款式，我要退货（无线蓝牙耳机）",
+    "phase": "签收10天",
+    "category": "数码",
+    "problem_type": "发错货",
+    "action": "退",
+    "source": "标准"
+  },
+  {
+    "id": "T018",
+    "text": "收到的不是我买的款式，我要退货（纯棉短袖T恤）",
+    "phase": "签收40天",
+    "category": "普通",
+    "problem_type": "发错货",
+    "action": "退",
+    "source": "标准"
+  },
+  {
+    "id": "T019",
+    "text": "收到的不是我买的款式，我要退货（每日坚果礼盒）",
+    "phase": "未付款",
+    "category": "食品",
+    "problem_type": "发错货",
+    "action": "退",
+    "source": "标准"
+  },
+  {
+    "id": "T020",
+    "text": "收到的不是我买的款式，我要退货（纯棉内裤）",
+    "phase": "未发货",
+    "category": "贴身衣物",
+    "problem_type": "发错货",
+    "action": "退",
+    "source": "标准"
+  },
+  {
+    "id": "T021",
+    "text": "买错了，不太想要了，想退掉（无线蓝牙耳机）",
+    "phase": "签收10天",
+    "category": "数码",
+    "problem_type": "退换货申请",
+    "action": "退",
+    "source": "标准"
+  },
+  {
+    "id": "T022",
+    "text": "买错了，不太想要了，想退掉（纯棉短袖T恤）",
+    "phase": "签收40天",
+    "category": "普通",
+    "problem_type": "退换货申请",
+    "action": "退",
+    "source": "标准"
+  },
+  {
+    "id": "T023",
+    "text": "买错了，不太想要了，想退掉（每日坚果礼盒）",
+    "phase": "未付款",
+    "category": "食品",
+    "problem_type": "退换货申请",
+    "action": "退",
+    "source": "标准"
+  },
+  {
+    "id": "T024",
+    "text": "买错了，不太想要了，想退掉（纯棉内裤）",
+    "phase": "未发货",
+    "category": "贴身衣物",
+    "problem_type": "退换货申请",
+    "action": "退",
+    "source": "标准"
+  },
+  {
+    "id": "T025",
+    "text": "买错了，不太想要了，想退掉（定制刻字保温杯）",
+    "phase": "在途",
+    "category": "定制",
+    "problem_type": "退换货申请",
+    "action": "退",
+    "source": "标准"
+  },
+  {
+    "id": "T026",
+    "text": "买错了尺码，想换一个号（纯棉短袖T恤）",
+    "phase": "签收40天",
+    "category": "普通",
+    "problem_type": "退换货申请",
+    "action": "换",
+    "source": "标准"
+  },
+  {
+    "id": "T027",
+    "text": "买错了尺码，想换一个号（每日坚果礼盒）",
+    "phase": "未付款",
+    "category": "食品",
+    "problem_type": "退换货申请",
+    "action": "换",
+    "source": "标准"
+  },
+  {
+    "id": "T028",
+    "text": "买错了尺码，想换一个号（纯棉内裤）",
+    "phase": "未发货",
+    "category": "贴身衣物",
+    "problem_type": "退换货申请",
+    "action": "换",
+    "source": "标准"
+  },
+  {
+    "id": "T029",
+    "text": "买错了尺码，想换一个号（定制刻字保温杯）",
+    "phase": "在途",
+    "category": "定制",
+    "problem_type": "退换货申请",
+    "action": "换",
+    "source": "标准"
+  },
+  {
+    "id": "T030",
+    "text": "买错了尺码，想换一个号（无线蓝牙耳机）",
+    "phase": "签收3天",
+    "category": "数码",
+    "problem_type": "退换货申请",
+    "action": "换",
+    "source": "标准"
+  },
+  {
+    "id": "T031",
+    "text": "都过了好几天了，一直没收到货，物流也不动（每日坚果礼盒）",
+    "phase": "未付款",
+    "category": "食品",
+    "problem_type": "物流未收到",
+    "action": "未表态",
+    "source": "标准"
+  },
+  {
+    "id": "T032",
+    "text": "都过了好几天了，一直没收到货，物流也不动（纯棉内裤）",
+    "phase": "未发货",
+    "category": "贴身衣物",
+    "problem_type": "物流未收到",
+    "action": "未表态",
+    "source": "标准"
+  },
+  {
+    "id": "T033",
+    "text": "都过了好几天了，一直没收到货，物流也不动（定制刻字保温杯）",
+    "phase": "在途",
+    "category": "定制",
+    "problem_type": "物流未收到",
+    "action": "未表态",
+    "source": "标准"
+  },
+  {
+    "id": "T034",
+    "text": "都过了好几天了，一直没收到货，物流也不动（无线蓝牙耳机）",
+    "phase": "签收3天",
+    "category": "数码",
+    "problem_type": "物流未收到",
+    "action": "未表态",
+    "source": "标准"
+  },
+  {
+    "id": "T035",
+    "text": "都过了好几天了，一直没收到货，物流也不动（纯棉短袖T恤）",
+    "phase": "签收10天",
+    "category": "普通",
+    "problem_type": "物流未收到",
+    "action": "未表态",
+    "source": "标准"
+  },
+  {
+    "id": "T036",
+    "text": "怎么还不发货，能不能快点（纯棉内裤）",
+    "phase": "未发货",
+    "category": "贴身衣物",
+    "problem_type": "订单履约",
+    "action": "催",
+    "source": "标准"
+  },
+  {
+    "id": "T037",
+    "text": "怎么还不发货，能不能快点（定制刻字保温杯）",
+    "phase": "在途",
+    "category": "定制",
+    "problem_type": "订单履约",
+    "action": "催",
+    "source": "标准"
+  },
+  {
+    "id": "T038",
+    "text": "怎么还不发货，能不能快点（无线蓝牙耳机）",
+    "phase": "签收3天",
+    "category": "数码",
+    "problem_type": "订单履约",
+    "action": "催",
+    "source": "标准"
+  },
+  {
+    "id": "T039",
+    "text": "怎么还不发货，能不能快点（纯棉短袖T恤）",
+    "phase": "签收10天",
+    "category": "普通",
+    "problem_type": "订单履约",
+    "action": "催",
+    "source": "标准"
+  },
+  {
+    "id": "T040",
+    "text": "怎么还不发货，能不能快点（每日坚果礼盒）",
+    "phase": "签收40天",
+    "category": "食品",
+    "problem_type": "订单履约",
+    "action": "催",
+    "source": "标准"
+  },
+  {
+    "id": "T041",
+    "text": "还没发货吧，帮我改一下收货地址（定制刻字保温杯）",
+    "phase": "在途",
+    "category": "定制",
+    "problem_type": "订单履约",
+    "action": "改",
+    "source": "标准"
+  },
+  {
+    "id": "T042",
+    "text": "还没发货吧，帮我改一下收货地址（无线蓝牙耳机）",
+    "phase": "签收3天",
+    "category": "数码",
+    "problem_type": "订单履约",
+    "action": "改",
+    "source": "标准"
+  },
+  {
+    "id": "T043",
+    "text": "还没发货吧，帮我改一下收货地址（纯棉短袖T恤）",
+    "phase": "签收10天",
+    "category": "普通",
+    "problem_type": "订单履约",
+    "action": "改",
+    "source": "标准"
+  },
+  {
+    "id": "T044",
+    "text": "还没发货吧，帮我改一下收货地址（每日坚果礼盒）",
+    "phase": "签收40天",
+    "category": "食品",
+    "problem_type": "订单履约",
+    "action": "改",
+    "source": "标准"
+  },
+  {
+    "id": "T045",
+    "text": "还没发货吧，帮我改一下收货地址（纯棉内裤）",
+    "phase": "未付款",
+    "category": "贴身衣物",
+    "problem_type": "订单履约",
+    "action": "改",
+    "source": "标准"
+  },
+  {
+    "id": "T046",
+    "text": "不想要了，帮我取消订单（无线蓝牙耳机）",
+    "phase": "签收3天",
+    "category": "数码",
+    "problem_type": "订单履约",
+    "action": "取消",
+    "source": "标准"
+  },
+  {
+    "id": "T047",
+    "text": "不想要了，帮我取消订单（纯棉短袖T恤）",
+    "phase": "签收10天",
+    "category": "普通",
+    "problem_type": "订单履约",
+    "action": "取消",
+    "source": "标准"
+  },
+  {
+    "id": "T048",
+    "text": "不想要了，帮我取消订单（每日坚果礼盒）",
+    "phase": "签收40天",
+    "category": "食品",
+    "problem_type": "订单履约",
+    "action": "取消",
+    "source": "标准"
+  },
+  {
+    "id": "T049",
+    "text": "不想要了，帮我取消订单（纯棉内裤）",
+    "phase": "未付款",
+    "category": "贴身衣物",
+    "problem_type": "订单履约",
+    "action": "取消",
+    "source": "标准"
+  },
+  {
+    "id": "T050",
+    "text": "不想要了，帮我取消订单（定制刻字保温杯）",
+    "phase": "未发货",
+    "category": "定制",
+    "problem_type": "订单履约",
+    "action": "取消",
+    "source": "标准"
+  },
+  {
+    "id": "T051",
+    "text": "这单需要开发票，麻烦开一下（纯棉短袖T恤）",
+    "phase": "签收10天",
+    "category": "普通",
+    "problem_type": "发票与凭证",
+    "action": "开票",
+    "source": "标准"
+  },
+  {
+    "id": "T052",
+    "text": "这单需要开发票，麻烦开一下（每日坚果礼盒）",
+    "phase": "签收40天",
+    "category": "食品",
+    "problem_type": "发票与凭证",
+    "action": "开票",
+    "source": "标准"
+  },
+  {
+    "id": "T053",
+    "text": "这单需要开发票，麻烦开一下（纯棉内裤）",
+    "phase": "未付款",
+    "category": "贴身衣物",
+    "problem_type": "发票与凭证",
+    "action": "开票",
+    "source": "标准"
+  },
+  {
+    "id": "T054",
+    "text": "这单需要开发票，麻烦开一下（定制刻字保温杯）",
+    "phase": "未发货",
+    "category": "定制",
+    "problem_type": "发票与凭证",
+    "action": "开票",
+    "source": "标准"
+  },
+  {
+    "id": "T055",
+    "text": "这单需要开发票，麻烦开一下（无线蓝牙耳机）",
+    "phase": "在途",
+    "category": "数码",
+    "problem_type": "发票与凭证",
+    "action": "开票",
+    "source": "标准"
+  },
+  {
+    "id": "T056",
+    "text": "你们这个服务我不太满意（每日坚果礼盒）",
+    "phase": "签收40天",
+    "category": "食品",
+    "problem_type": "其他",
+    "action": "未表态",
+    "source": "标准"
+  },
+  {
+    "id": "T057",
+    "text": "你们这个服务我不太满意（纯棉内裤）",
+    "phase": "未付款",
+    "category": "贴身衣物",
+    "problem_type": "其他",
+    "action": "未表态",
+    "source": "标准"
+  },
+  {
+    "id": "T058",
+    "text": "你们这个服务我不太满意（定制刻字保温杯）",
+    "phase": "未发货",
+    "category": "定制",
+    "problem_type": "其他",
+    "action": "未表态",
+    "source": "标准"
+  },
+  {
+    "id": "T059",
+    "text": "你们这个服务我不太满意（无线蓝牙耳机）",
+    "phase": "在途",
+    "category": "数码",
+    "problem_type": "其他",
+    "action": "未表态",
+    "source": "标准"
+  },
+  {
+    "id": "T060",
+    "text": "你们这个服务我不太满意（纯棉短袖T恤）",
+    "phase": "签收3天",
+    "category": "普通",
+    "problem_type": "其他",
+    "action": "未表态",
+    "source": "标准"
+  },
+  {
+    "id": "T061",
+    "text": "耳机用了两天就沙沙响，能给我换副新的不（纯棉短袖T恤）",
+    "phase": "在途",
+    "category": "普通",
+    "problem_type": "质量问题",
+    "action": "换",
+    "source": "变体"
+  },
+  {
+    "id": "T062",
+    "text": "我买黑的你给我发白的，换一下呗（纯棉短袖T恤）",
+    "phase": "签收10天",
+    "category": "普通",
+    "problem_type": "发错货",
+    "action": "换",
+    "source": "变体"
+  },
+  {
+    "id": "T063",
+    "text": "冲动消费了，现在不想要了，能退吗（纯棉短袖T恤）",
+    "phase": "未付款",
+    "category": "普通",
+    "problem_type": "退换货申请",
+    "action": "退",
+    "source": "变体"
+  },
+  {
+    "id": "T064",
+    "text": "快递一直不动，是不是丢了（纯棉短袖T恤）",
+    "phase": "在途",
+    "category": "普通",
+    "problem_type": "物流未收到",
+    "action": "未表态",
+    "source": "变体"
+  },
+  {
+    "id": "T065",
+    "text": "地址写错了，帮我改一下（纯棉短袖T恤）",
+    "phase": "签收10天",
+    "category": "普通",
+    "problem_type": "订单履约",
+    "action": "改",
+    "source": "变体"
+  },
+  {
+    "id": "T066",
+    "text": "要报销，给我开个票（纯棉短袖T恤）",
+    "phase": "未付款",
+    "category": "普通",
+    "problem_type": "发票与凭证",
+    "action": "开票",
+    "source": "变体"
+  }
+]
