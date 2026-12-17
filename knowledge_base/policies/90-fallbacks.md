@@ -46,6 +46,13 @@ source: 平台售后规则（课程示例）
 
 ## 用户主动要求转人工
 
+- policy_ref: 用户主动要求转人工
+- problem_types: 全部
+- ticket_types: other
+- freight_payer: none
+- sla_hours: 0
+- need_human: true
+
 用户明确说「转人工」「人工客服」「不要 AI」时：
 
 - 分类结果标记为需要人工

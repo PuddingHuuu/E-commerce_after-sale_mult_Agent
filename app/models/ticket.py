@@ -75,6 +75,12 @@ class Ticket(Base):
         secondary="ticket_order_items",
         lazy="selectin",
     )
+    item_selections: Mapped[list["TicketOrderItem"]] = relationship(
+        back_populates="ticket",
+        cascade="all, delete-orphan",
+        lazy="selectin",
+        overlaps="selected_items",
+    )
     customer: Mapped["User"] = relationship(foreign_keys=[customer_id])  # noqa: F821
     assignee: Mapped["User | None"] = relationship(foreign_keys=[assignee_id])  # noqa: F821
     conversation: Mapped["Conversation | None"] = relationship(  # noqa: F821
@@ -142,4 +148,10 @@ class TicketOrderItem(Base):
         primary_key=True,
         index=True,
     )
+    quantity: Mapped[int | None] = mapped_column(Integer, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=datetime.now)
+
+    ticket: Mapped[Ticket] = relationship(
+        back_populates="item_selections",
+        overlaps="selected_items",
+    )

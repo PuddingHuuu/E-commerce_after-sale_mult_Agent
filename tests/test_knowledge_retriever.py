@@ -6,7 +6,7 @@ from tests.data_counts import POLICY_REF_COUNT, PRODUCT_COUNT
 def test_knowledge_index_counts():
     data = load_knowledge()
     assert len({doc.policy_ref for doc in data.policies}) == POLICY_REF_COUNT
-    assert len(data.scripts) == 33
+    assert len(data.scripts) == 35
     assert len(data.compensation) == 10
     assert len(data.product_docs) == PRODUCT_COUNT
 
@@ -26,6 +26,41 @@ def test_exact_and_keyword_retrieval():
 
     vague = retriever.get_script("其他", "reject", policy_ref="申请不合规")
     assert vague["script_id"] == "SCR-REJ-VAGUE-001"
+
+    gate_reject = retriever.get_script(
+        "质量问题",
+        "reject",
+        resolution="rejected",
+        policy_ref="订单状态不允许",
+        gate_verdict="reject",
+    )
+    assert gate_reject["script_id"] == "SCR-GATE-STATE-REJECT-001"
+
+    gate_clarify = retriever.get_script(
+        "其他",
+        "clarify",
+        policy_ref="需补充信息",
+        gate_verdict="clarify",
+    )
+    assert gate_clarify["script_id"] == "SCR-COM-CLARIFY-001"
+
+    gate_human = retriever.get_script(
+        "其他",
+        "other",
+        resolution="closed",
+        policy_ref="规则未覆盖",
+        gate_verdict="human",
+    )
+    assert gate_human["script_id"] == "SCR-REJ-HANDOFF-001"
+
+    gate_alternative = retriever.get_script(
+        "退换货申请",
+        "return_refund",
+        resolution="refunded",
+        policy_ref="在途退货退款",
+        gate_verdict="alternative",
+    )
+    assert gate_alternative["script_id"] == "SCR-GATE-ALTERNATIVE-001"
 
     compensation = retriever.get_compensation(ticket_type="repair", policy_ref="保修规则")
     assert compensation["rule_id"] == "COMP-QLTY-REPAIR-001"

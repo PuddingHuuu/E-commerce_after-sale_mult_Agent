@@ -17,11 +17,23 @@ from app.order_ops.confirmation import (
     extract_order_update_plan,
 )
 from app.order_ops.query import get_order_snapshot
+from app.order_ops.refund_policy import (
+    evaluate_unshipped_refund_approval,
+    is_paid_unshipped,
+    validate_refund_scope,
+)
 from app.order_ops.selection import (
     is_full_item_selection,
+    quantity_refund_amount,
+    resolve_scoped_items,
     resolve_target_items,
     scope_pay_amount,
+    ticket_effective_items,
+    ticket_effective_items_with_quantities,
+    ticket_effective_scope,
+    ticket_requested_scope,
     ticket_selected_item_ids,
+    ticket_selected_item_quantities,
 )
 from app.order_ops.repository import (
     create_order,
@@ -46,9 +58,16 @@ __all__ = [
     "get_order_or_404",
     "get_order_snapshot",
     "is_full_item_selection",
+    "quantity_refund_amount",
+    "resolve_scoped_items",
     "resolve_target_items",
     "scope_pay_amount",
+    "ticket_effective_items",
+    "ticket_effective_items_with_quantities",
+    "ticket_effective_scope",
+    "ticket_requested_scope",
     "ticket_selected_item_ids",
+    "ticket_selected_item_quantities",
     "list_orders",
     "update_order",
     "apply_after_sale_result",
@@ -58,6 +77,9 @@ __all__ = [
     "proposal_reply",
     "apply_confirmed_order_update",
     "extract_order_update_plan",
+    "evaluate_unshipped_refund_approval",
+    "is_paid_unshipped",
+    "validate_refund_scope",
     "OrderPhase",
     "evaluate_state_gate",
     "phase_from_snapshot",

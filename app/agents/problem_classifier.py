@@ -8,6 +8,7 @@
 """
 from __future__ import annotations
 
+import re
 import time
 from typing import Any
 
@@ -37,6 +38,82 @@ ACTION_MAP: dict[str, str] = {
     "澄清": "澄清",
     "拒绝": "拒绝",
 }
+
+# 内容意图：决定后续走正常分类、澄清、直接驳回还是转人工。
+INTENTS = (
+    "after_sale",
+    "unclear",
+    "gibberish",
+    "unrelated",
+    "abuse",
+    "human_request",
+)
+
+HUMAN_REQUEST_HINTS = (
+    "转人工",
+    "人工客服",
+    "真人客服",
+    "找人工",
+    "不要ai",
+    "不要 AI",
+)
+
+GIBBERISH_KEYBOARD_PATTERNS = (
+    "asdf",
+    "qwer",
+    "zxcv",
+    "hjkl",
+    "uiop",
+    "123456",
+)
+
+
+def _is_human_request(text: str) -> bool:
+    lowered = text.lower()
+    return any(hint.lower() in lowered for hint in HUMAN_REQUEST_HINTS)
+
+
+def _normalize_scope_items(raw: Any) -> list[dict[str, int]]:
+    if not isinstance(raw, list):
+        return []
+    result: list[dict[str, int]] = []
+    seen: set[int] = set()
+    for item in raw:
+        if not isinstance(item, dict):
+            continue
+        try:
+            item_id = int(item.get("order_item_id"))
+            quantity = int(item.get("quantity"))
+        except (TypeError, ValueError):
+            continue
+        if item_id <= 0 or quantity <= 0 or item_id in seen:
+            continue
+        seen.add(item_id)
+        result.append({"order_item_id": item_id, "quantity": quantity})
+    return result
+
+
+def _looks_like_gibberish(text: str) -> bool:
+    """规则兜底的明显乱码检测：只拦明显无意义文本，普通短句交给澄清。"""
+    cleaned = re.sub(r"用户补充[（(]\d+[）)]：", " ", text)
+    compact = re.sub(r"\s+", "", cleaned)
+    if not compact:
+        return True
+    meaningful = re.findall(r"[一-鿿A-Za-z0-9]", compact)
+    if not meaningful:
+        return True
+    if len(meaningful) / len(compact) < 0.5:
+        return True
+    if len(compact) >= 4 and len(set(compact)) / len(compact) <= 0.35:
+        return True
+    lowered = compact.lower()
+    if (
+        len(compact) >= 4
+        and not re.search(r"[一-鿿]", compact)
+        and any(pattern in lowered for pattern in GIBBERISH_KEYBOARD_PATTERNS)
+    ):
+        return True
+    return False
 
 # 关键词规则：模型不可用时的兜底
 KEYWORDS: dict[str, tuple[str, ...]] = {
@@ -86,10 +163,12 @@ def _pick_severity(text: str) -> str | None:
 
 
 def _classify_by_rules(text: str) -> dict[str, Any]:
-    if any(w in text for w in ("转人工", "人工客服", "不要ai", "不要 AI")):
+    if _is_human_request(text):
         return {
+            "intent": "human_request",
             "problem_type": "其他",
-            "confidence": 0.4,
+            "action": "咨询",
+            "confidence": 0.9,
             "human_damage": None,
             "damage_severity": _pick_severity(text),
             "target_spec": None,
@@ -111,14 +190,21 @@ def _classify_by_rules(text: str) -> dict[str, Any]:
         second = max((v for k, v in scores.items() if k != "订单履约"), default=0)
 
     if top_score == 0:
+        gibberish = _looks_like_gibberish(text)
         return {
+            "intent": "gibberish" if gibberish else "unclear",
             "problem_type": "其他",
+            "action": "澄清",
             "confidence": 0.35,
             "human_damage": None,
             "damage_severity": _pick_severity(text),
             "target_spec": None,
-            "need_human": True,
-            "reason": "关键词未命中任何问题类型",
+            "need_human": False,
+            "reason": (
+                "内容无法识别，疑似误输入或乱码"
+                if gibberish
+                else "关键词未命中任何问题类型，可能是售后信息不足"
+            ),
             "source": "rules",
             "duration_ms": 0,
             "model": "keyword-rules",
@@ -130,6 +216,7 @@ def _classify_by_rules(text: str) -> dict[str, Any]:
         confidence = min(confidence, 0.55)
 
     return {
+        "intent": "after_sale",
         "problem_type": top,
         "confidence": round(confidence, 2),
         "human_damage": _detect_human_damage(text),
@@ -143,7 +230,7 @@ def _classify_by_rules(text: str) -> dict[str, Any]:
     }
 
 
-def _classify_by_llm(text: str) -> dict[str, Any] | None:
+def _classify_by_llm(text: str, order_context: str | None = None) -> dict[str, Any] | None:
     """用 OpenAI 兼容接口（DeepSeek）做分类。失败返回 None，由调用方退回规则。"""
     from app.agents.llm_client import llm_client
 
@@ -152,6 +239,15 @@ def _classify_by_llm(text: str) -> dict[str, Any] | None:
 
     system_prompt = (
         "你是电商售后工单分类器。只输出 JSON，不要解释，不要 Markdown。\n\n"
+        "## 第零步：先判断 intent（六选一）\n"
+        "after_sale：明确的售后问题或诉求（商品问题、退换货、物流、履约、发票等）；语气冲或带脏字不影响。\n"
+        "unclear：看起来像售后或只是在发起咨询，但缺少关键信息（如「有问题」「帮我看看」）；"
+        "单纯问候「你好」「在吗」也归此类。\n"
+        "gibberish：乱码、乱敲键盘、误输入、纯符号、重复无意义字符。\n"
+        "unrelated：明确与售后无关的闲聊或话题（如天气、新闻、闲聊），不是单纯问候。\n"
+        "abuse：广告、引流、骚扰、辱骂、恶意刷屏、索要他人隐私等，且没有有效售后诉求。\n"
+        "human_request：明确要求转人工、人工客服、不要 AI。\n"
+        "只要文本中有明确售后诉求，即使语气激烈，也必须填 after_sale，不要填 abuse。\n\n"
         "## 第一步：判订单阶段，决定大类归属\n"
         "A 还没发货：对发货环节的诉求 → 归「订单履约」\n"
         "B 已发货在途：物流相关 → 归「物流未收到」\n"
@@ -171,7 +267,9 @@ def _classify_by_llm(text: str) -> dict[str, Any] | None:
         "注意：「还能保修吗」「怎么修」「去哪修」这类询问保修/维修的说法，action 填「维修」；"
         "只是问流程、问进度、问政策那类，action 填「咨询」。\n"
         "订单还没发货时，问「什么时候能发」「怎么还没发」属于催促，action 填「催发货」，不要填「咨询」。\n"
-        "乱码、闲聊、与售后无关、内容太少看不出诉求 → 填「澄清」。\n"
+        "intent=unclear 或 gibberish → action 填「澄清」，problem_type 填「其他」。\n"
+        "intent=unrelated 或 abuse → action 填「拒绝」，problem_type 填「其他」。\n"
+        "intent=human_request → action 填「咨询」，problem_type 填「其他」。\n"
         "无理诉求、索要他人信息、超额索赔、要求违规操作 → 填「拒绝」。\n\n"
         "## 常见说法对照（按这些说法归类，不要按字面直觉）\n"
         "订单履约：还没发货、怎么还不发、什么时候发、什么时候能发、什么时候能发出来、催一下、快点、加急、赶紧发、"
@@ -210,19 +308,32 @@ def _classify_by_llm(text: str) -> dict[str, Any] | None:
         "（如「云白色」「M 码」「标准版米白」），去掉“想换成”“麻烦”等无关词。\n"
         "用户只说“换个颜色”“换一个”但没有说明具体颜色/尺码/型号时，target_spec 填 null，不要猜。\n"
         "其它诉求（退货、退款、改地址、维修等）一律填 null。\n\n"
+        "## 本次处理范围 scope_items\n"
+        "如果工单文本明确说明只处理部分商品或部分数量（如「只退A」「退1个」「买2退1」），"
+        "从订单商品信息中找到对应的 order_item_id 和数量填入 scope_items。\n"
+        "文本没有明确说明只处理部分时，scope_items 填 []，表示按页面勾选范围全部处理。\n"
+        "如果文本提到的商品未勾选、数量超过勾选或购买数量、或说「退一部分」但没说数量，"
+        "scope_conflict 填 true；不要猜。\n"
+        "scope_confidence 是提取 scope_items 的置信度（0~1）；没有 scope_items 时填 0。\n\n"
         "## 输出\n"
-        '{"problem_type":"类别","action":"动作","confidence":0到1,"human_damage":true/false/null,'
-        '"severity":"严重/轻微/null","target_spec":"目标规格或null","reason":"一句话理由"}'
+        '{"intent":"after_sale|unclear|gibberish|unrelated|abuse|human_request",'
+        '"problem_type":"类别","action":"动作","confidence":0到1,"human_damage":true/false/null,'
+        '"severity":"严重/轻微/null","target_spec":"目标规格或null",'
+        '"scope_items":[{"order_item_id":0,"quantity":1}],"scope_confidence":0到1,'
+        '"scope_conflict":true/false,"reason":"一句话理由"}'
     )
 
     started = time.perf_counter()
     # 分类任务用温度 0，保证同一句话每次结果一致
     # 模型偶尔会返回非法 JSON，重试一次再交给上层兜底
+    user_prompt = f"工单文本：{text}"
+    if order_context:
+        user_prompt = f"{user_prompt}\n\n{order_context}"
     last_exc: Exception | None = None
     result = None
     for attempt in range(2):
         try:
-            result = llm_client.chat_json(system_prompt, f"工单文本：{text}", temperature=0.0)
+            result = llm_client.chat_json(system_prompt, user_prompt, temperature=0.0)
             break
         except Exception as exc:  # noqa: BLE001
             last_exc = exc
@@ -244,15 +355,71 @@ def _classify_by_llm(text: str) -> dict[str, Any] | None:
 
     action_raw = str(data.get("action") or "").strip()
     action = ACTION_MAP.get(action_raw)
+    intent = str(data.get("intent") or "").strip()
+    if intent not in INTENTS:
+        intent = ""
+
+    if intent in {"gibberish", "unclear"}:
+        problem_type = "其他"
+        action = "澄清"
+    elif intent in {"unrelated", "abuse"}:
+        if problem_type != "其他":
+            # 有明确售后问题类型时，不因语气或局部措辞判成无关/恶意。
+            intent = "after_sale"
+        else:
+            action = "拒绝"
+    elif intent == "human_request":
+        problem_type = "其他"
+        action = "咨询"
+    elif not intent:
+        if problem_type == "其他":
+            if action == "拒绝":
+                intent = "unrelated"
+            else:
+                intent = "unclear"
+                action = "澄清"
+        else:
+            intent = "after_sale"
+
+    if intent == "after_sale" and problem_type == "其他" and action != "拒绝":
+        intent = "unclear"
+        action = "澄清"
+
+    # 低置信度的无关/恶意先降级为澄清，避免误拒。
+    if intent in {"unrelated", "abuse"} and confidence < settings.ai_confidence_threshold:
+        intent = "unclear"
+        action = "澄清"
+        problem_type = "其他"
+
+    need_human = confidence < settings.ai_confidence_threshold
+    if intent in {"gibberish", "unclear", "unrelated", "abuse"}:
+        need_human = False
+    elif intent == "human_request":
+        need_human = True
+
+    scope_items = _normalize_scope_items(data.get("scope_items"))
+    scope_confidence = float(data.get("scope_confidence") or 0)
+    scope_confidence = max(0.0, min(1.0, scope_confidence))
+    if scope_items and scope_confidence <= 0:
+        scope_confidence = 0.8
+    scope_conflict = bool(data.get("scope_conflict"))
+    if intent != "after_sale":
+        scope_items = []
+        scope_confidence = 0.0
+        scope_conflict = False
 
     return {
+        "intent": intent,
         "problem_type": problem_type,
         "action": action,
         "confidence": round(confidence, 4),
         "human_damage": human_damage,
         "damage_severity": data.get("severity") if data.get("severity") in ("严重", "轻微") else _pick_severity(text),
         "target_spec": str(data.get("target_spec") or "").strip() or None,
-        "need_human": confidence < settings.ai_confidence_threshold,
+        "scope_items": scope_items,
+        "scope_confidence": round(scope_confidence, 4),
+        "scope_conflict": scope_conflict,
+        "need_human": need_human,
         "reason": str(data.get("reason") or ""),
         "source": "llm",
         "duration_ms": int((time.perf_counter() - started) * 1000),
@@ -260,20 +427,47 @@ def _classify_by_llm(text: str) -> dict[str, Any] | None:
     }
 
 
-def classify_problem(description: str, expected_resolution: str | None = None) -> dict[str, Any]:
-    """返回问题类型判定结果。优先级：DeepSeek → 关键词规则，永远不抛异常。"""
+def classify_problem(
+    description: str,
+    expected_resolution: str | None = None,
+    order_context: str | None = None,
+) -> dict[str, Any]:
+    """返回问题类型判定结果。优先级：明确转人工 → DeepSeek → 关键词规则，永远不抛异常。"""
     text = f"{description} {expected_resolution or ''}".strip()
+    if _is_human_request(text):
+        return {
+            "intent": "human_request",
+            "problem_type": "其他",
+            "action": "咨询",
+            "confidence": 0.9,
+            "human_damage": None,
+            "damage_severity": _pick_severity(text),
+            "target_spec": None,
+            "scope_items": [],
+            "scope_confidence": 0.0,
+            "scope_conflict": False,
+            "need_human": True,
+            "reason": "用户主动要求转人工",
+            "source": "rules",
+            "duration_ms": 0,
+            "model": "keyword-rules",
+        }
 
     try:
-        result = _classify_by_llm(text)
+        result = _classify_by_llm(text, order_context=order_context)
         if result is not None:
             return result
     except Exception as exc:
         fallback = _classify_by_rules(text)
-        fallback["reason"] = f"LLM 调用失败，已退回规则：{type(exc).__name__}"
+        prefix = fallback.get("reason") or ""
+        fallback["reason"] = (
+            f"{prefix}（LLM 调用失败，已退回规则：{type(exc).__name__}）"
+            if prefix
+            else f"LLM 调用失败，已退回规则：{type(exc).__name__}"
+        )
         return fallback
 
     return _classify_by_rules(text)
 
 
-__all__ = ["classify_problem", "PROBLEM_TYPES"]
+__all__ = ["classify_problem", "PROBLEM_TYPES", "INTENTS"]

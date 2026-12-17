@@ -72,6 +72,7 @@ effective_date: 2026-12-08
 - doc_type: script
 - scene: 通用 / clarify / 需澄清
 - emotion: any
+- gate_verdict: clarify
 - variables: needed_info
 - tone: 礼貌、具体
 - max_length: 100

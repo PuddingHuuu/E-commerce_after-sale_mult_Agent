@@ -442,7 +442,7 @@ def test_buyer_cancel_while_waiting_merchant_cancels_confirmation(client, auth_h
     assert _order(client, auth_headers, order_id)["after_sale_status"] == "none"
 
 
-def test_expired_confirmation_hands_off_to_human(client, auth_headers):
+def test_expired_confirmation_auto_rejects_with_guidance(client, auth_headers):
     order_id = _create_unshipped_order()
     ticket_id = _create_ticket(client, auth_headers, order_id)
     confirmation_id = _ticket(client, auth_headers, ticket_id)["merchant_confirmation"]["id"]
@@ -460,9 +460,11 @@ def test_expired_confirmation_hands_off_to_human(client, auth_headers):
     assert match["status"] == "expired"
 
     payload = _ticket(client, auth_headers, ticket_id)
-    assert payload["status"] in {"waiting_human", "human_processing"}
-    assert "超时" in payload["escalation_reason"]
-    assert _order(client, auth_headers, order_id)["after_sale_status"] == "processing"
+    assert payload["status"] == "resolved"
+    assert payload["resolution"] == "rejected"
+    assert payload["escalation_reason"] is None
+    assert "超时" in payload["ai_reply"]
+    assert _order(client, auth_headers, order_id)["after_sale_status"] == "rejected"
 
     response = client.post(
         f"/api/v1/merchant/confirmations/{confirmation_id}/accept",

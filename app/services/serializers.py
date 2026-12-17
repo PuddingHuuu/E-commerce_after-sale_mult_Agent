@@ -18,6 +18,7 @@ from app.schemas.conversation import (
 )
 from app.schemas.order import OrderAdminOut, OrderOut, OrderItemOut
 from app.core.constants import workflow_step_kinds, workflow_steps
+from app.order_ops.selection import ticket_effective_items_with_quantities
 from app.schemas.ticket import (
     AgentRunOut,
     ExecutionOut,
@@ -168,7 +169,17 @@ def serialize_ticket(ticket: Ticket, order: Order | None = None) -> TicketOut:
         resolved_at=ticket.resolved_at,
         order=_ticket_order(target_order),
         selected_order_items=[
-            TicketSelectedItemOut.model_validate(item) for item in ticket.selected_items
+            TicketSelectedItemOut(
+                id=item.id,
+                product_name=item.product_name,
+                sku_spec=item.sku_spec,
+                quantity=item.quantity,
+                selected_quantity=qty,
+                pay_amount=item.pay_amount,
+                refund_quantity=item.refund_quantity,
+                refund_amount=item.refund_amount,
+            )
+            for item, qty in ticket_effective_items_with_quantities(ticket)
         ],
         execution=ExecutionOut.model_validate(ticket.execution) if ticket.execution else None,
         merchant_confirmation=(

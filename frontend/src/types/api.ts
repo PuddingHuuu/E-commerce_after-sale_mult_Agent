@@ -156,6 +156,7 @@ export interface TicketExecution {
   execution_type: string
   status: string
   selected_item_ids: number[] | null
+  selected_item_quantities: Record<string, number> | null
   planned_refund_amount: string | null
   actual_refund_amount: string | null
   return_tracking_no: string | null
@@ -268,6 +269,7 @@ export interface TicketSelectedItem {
   product_name: string
   sku_spec: string | null
   quantity: number
+  selected_quantity: number
   pay_amount: string
   refund_quantity: number
   refund_amount: string
@@ -301,6 +303,7 @@ export interface Ticket {
     problem_type?: string
     decision?: { ticket_type?: string; policy_ref?: string; reason?: string; freight_payer?: string }
     classification?: {
+      intent?: string
       confidence?: number
       need_human?: boolean
       review_required?: boolean

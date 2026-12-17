@@ -12,8 +12,8 @@
     ]
   },
   "stats": {
-    "policy_refs": 33,
-    "script_ids": 33,
+    "policy_refs": 34,
+    "script_ids": 35,
     "compensation_rules": 10,
     "products": 41
   },
@@ -130,7 +130,8 @@
         "申请不合规",
         "规则未覆盖",
         "需补充信息",
-        "订单状态不允许"
+        "订单状态不允许",
+        "用户主动要求转人工"
       ]
     },
     {
@@ -266,7 +267,20 @@
         "其他 / reject / 已驳回",
         "其他 / reject / 已驳回",
         "其他 / other / 转人工",
-        "其他 / handoff / 转人工"
+        "其他 / other / 转人工"
+      ]
+    },
+    {
+      "doc_type": "script",
+      "path": "scripts/91-gate.md",
+      "domain": "门禁与替代方案",
+      "script_ids": [
+        "SCR-GATE-STATE-REJECT-001",
+        "SCR-GATE-ALTERNATIVE-001"
+      ],
+      "scenes": [
+        "通用 / reject / 已驳回",
+        "通用 / any / 建议阶段"
       ]
     },
     {

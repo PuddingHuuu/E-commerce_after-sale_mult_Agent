@@ -55,6 +55,20 @@ const proposedActions = computed<ProposedActions | null>(
   () => ticket.value?.ai_result_json?.proposed_actions ?? null,
 )
 const hasProposedActions = computed(() => Boolean(proposedActions.value?.options?.length))
+const aiReplyText = computed(() => {
+  const raw = ticket.value?.ai_reply ?? ''
+  if (!hasProposedActions.value) return raw
+  const intro = proposedActions.value?.intro?.trim()
+  if (intro) return intro
+  return raw
+    .split('\n')
+    .filter((line) => {
+      const trimmed = line.trim()
+      return !/^\d+\.\s/.test(trimmed) && !trimmed.includes('请选择要执行的处理方式')
+    })
+    .join('\n')
+    .trim()
+})
 const selectedAction = computed<SelectedAction | null>(
   () => ticket.value?.ai_result_json?.selected_action ?? null,
 )
@@ -292,8 +306,13 @@ async function confirmSatisfied(): Promise<void> {
   try {
     const result = await buyerApi.feedback(ticket.value.id, { satisfied: true })
     ticket.value = result.ticket
+    const finished = ['resolved', 'closed'].includes(result.ticket.status)
     ElMessage.success(
-      hasExecutionPlan.value ? '已确认方案，系统正在执行' : '已确认解决，本次售后已完成',
+      finished
+        ? '已确认方案，系统已完成处理'
+        : hasExecutionPlan.value
+          ? '已确认方案，系统正在执行'
+          : '已确认解决，本次售后已完成',
     )
     setupPolling()
   } catch (error) {
@@ -347,7 +366,9 @@ function backToOptions(): void {
 
 async function submitClarification(messageOverride?: string): Promise<void> {
   if (!ticket.value || submittingClarify.value) return
-  const message = (messageOverride ?? clarifyMessage.value).trim()
+  const message = (
+    typeof messageOverride === 'string' ? messageOverride : clarifyMessage.value
+  ).trim()
   if (!message) {
     ElMessage.warning('请先补充信息')
     return
@@ -552,7 +573,7 @@ onMounted(() => void loadTicket())
             </div>
           </section>
 
-          <section v-if="ticket.ai_reply" class="ai-result-card surface-card">
+          <section v-if="aiReplyText || canFeedback" class="ai-result-card surface-card">
             <div class="section-heading">
               <div>
                 <span class="section-icon"><el-icon><MagicStick /></el-icon></span>
@@ -566,7 +587,7 @@ onMounted(() => void loadTicket())
               </span>
             </div>
 
-            <div class="ai-answer">{{ ticket.ai_reply }}</div>
+            <div v-if="aiReplyText" class="ai-answer">{{ aiReplyText }}</div>
 
             <div v-if="ticket.ai_result_json?.steps?.length" class="suggestion-steps">
               <span>建议步骤</span>
@@ -688,7 +709,7 @@ onMounted(() => void loadTicket())
                 type="primary"
                 :loading="submittingClarify"
                 :disabled="!clarifyMessage.trim()"
-                @click="submitClarification"
+                @click="submitClarification()"
               >
                 提交补充信息
               </el-button>
@@ -779,11 +800,11 @@ onMounted(() => void loadTicket())
                 <div>
                   <strong>{{ item.product_name }}</strong>
                   <span>
-                    {{ item.sku_spec || '默认规格' }} · ×{{ item.quantity }} ·
-                    {{ formatAmount(item.pay_amount) }}
+                    {{ item.sku_spec || '默认规格' }} · 本次 {{ item.selected_quantity }} / 共
+                    {{ item.quantity }} 件 · {{ formatAmount(item.pay_amount) }}
                   </span>
-                  <span v-if="item.refund_quantity >= item.quantity" class="selected-item-refunded">
-                    已退款
+                  <span v-if="item.refund_quantity > 0" class="selected-item-refunded">
+                    {{ item.refund_quantity >= item.quantity ? '已退款' : `已退 ${item.refund_quantity} 件` }}
                   </span>
                 </div>
               </div>

@@ -101,11 +101,39 @@ def _ensure_merchant_confirmation_columns() -> None:
                 conn.execute(text(ddl))
 
 
+def _ensure_ticket_order_item_columns() -> None:
+    """轻量迁移：给已存在的 ticket_order_items 表补数量列。"""
+    from sqlalchemy import inspect, text
+
+    inspector = inspect(engine)
+    if "ticket_order_items" not in inspector.get_table_names():
+        return
+    existing = {col["name"] for col in inspector.get_columns("ticket_order_items")}
+    with engine.begin() as conn:
+        if "quantity" not in existing:
+            conn.execute(text("ALTER TABLE ticket_order_items ADD COLUMN quantity INT"))
+
+
+def _ensure_ticket_execution_columns() -> None:
+    """轻量迁移：给已存在的 ticket_executions 表补数量字段。"""
+    from sqlalchemy import inspect, text
+
+    inspector = inspect(engine)
+    if "ticket_executions" not in inspector.get_table_names():
+        return
+    existing = {col["name"] for col in inspector.get_columns("ticket_executions")}
+    with engine.begin() as conn:
+        if "selected_item_quantities" not in existing:
+            conn.execute(text("ALTER TABLE ticket_executions ADD COLUMN selected_item_quantities JSON"))
+
+
 def init_db() -> None:
     from app.db.seed import seed_demo_data
 
     Base.metadata.create_all(bind=engine)
     _ensure_ticket_columns()
     _ensure_merchant_confirmation_columns()
+    _ensure_ticket_order_item_columns()
+    _ensure_ticket_execution_columns()
     with SessionLocal() as db:
         seed_demo_data(db)

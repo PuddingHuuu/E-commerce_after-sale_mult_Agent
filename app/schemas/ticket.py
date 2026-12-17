@@ -7,9 +7,15 @@ from pydantic import BaseModel, Field
 from app.schemas.common import ORMModel
 
 
+class TicketCreateItem(BaseModel):
+    order_item_id: int
+    quantity: int = Field(ge=1)
+
+
 class TicketCreateRequest(BaseModel):
     order_id: int
     order_item_ids: list[int] | None = None
+    items: list[TicketCreateItem] | None = None
     description: str = Field(min_length=10, max_length=2000)
     expected_resolution: str | None = Field(default=None, max_length=500)
 
@@ -64,6 +70,7 @@ class TicketSelectedItemOut(ORMModel):
     product_name: str
     sku_spec: str | None = None
     quantity: int
+    selected_quantity: int
     pay_amount: Decimal
     refund_quantity: int = 0
     refund_amount: Decimal = Decimal("0.00")
@@ -75,6 +82,7 @@ class ExecutionOut(ORMModel):
     execution_type: str
     status: str
     selected_item_ids: list[int] | None = None
+    selected_item_quantities: dict[str, int] | None = None
     planned_refund_amount: Decimal | None = None
     actual_refund_amount: Decimal | None = None
     return_tracking_no: str | None = None

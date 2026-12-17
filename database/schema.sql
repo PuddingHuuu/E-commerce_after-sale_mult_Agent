@@ -257,6 +257,7 @@ CREATE TABLE IF NOT EXISTS tickets (
 CREATE TABLE IF NOT EXISTS ticket_order_items (
 	ticket_id BIGINT NOT NULL,
 	order_item_id BIGINT UNSIGNED NOT NULL,
+	quantity INT,
 	created_at DATETIME NOT NULL,
 	PRIMARY KEY (ticket_id, order_item_id),
 	FOREIGN KEY(ticket_id) REFERENCES tickets (id) ON DELETE CASCADE,
@@ -272,6 +273,7 @@ CREATE TABLE IF NOT EXISTS ticket_executions (
 	status VARCHAR(32) NOT NULL,
 	plan_hash VARCHAR(64) NOT NULL,
 	selected_item_ids JSON,
+	selected_item_quantities JSON,
 	planned_refund_amount NUMERIC(12, 2),
 	actual_refund_amount NUMERIC(12, 2),
 	return_tracking_no VARCHAR(64),

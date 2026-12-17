@@ -30,12 +30,34 @@ from app.models import Order, Ticket, TicketExecution
 from app.core.taxonomy import TICKET_TYPE_RESOLUTION
 from app.order_ops import apply_after_sale_result
 from app.order_ops.confirmation import extract_order_update_plan
-from app.order_ops.selection import ticket_selected_item_ids
+from app.order_ops.selection import (
+    ticket_selected_item_ids,
+    ticket_selected_item_quantities,
+)
 from app.services.conversation_service import transfer_ticket_to_human
 
 
 def _now() -> datetime:
     return datetime.now()
+
+
+def _quantities_json(quantities: dict[int, int] | None) -> dict[str, int] | None:
+    if not quantities:
+        return None
+    return {str(int(item_id)): int(quantity) for item_id, quantity in quantities.items()}
+
+
+def _execution_quantities(execution: TicketExecution) -> dict[int, int] | None:
+    raw = execution.selected_item_quantities
+    if not isinstance(raw, dict) or not raw:
+        return None
+    result: dict[int, int] = {}
+    for item_id, quantity in raw.items():
+        try:
+            result[int(item_id)] = int(quantity)
+        except (TypeError, ValueError):
+            continue
+    return result or None
 
 
 def get_execution(db: Session, ticket_id: int) -> TicketExecution | None:
@@ -67,7 +89,11 @@ def _fail_execution(
 
 def _verify_plan_hash(ticket: Ticket, execution: TicketExecution) -> None:
     current_plan = extract_order_update_plan(ticket)
-    current_hash = make_plan_hash(current_plan, execution.selected_item_ids or [])
+    current_hash = make_plan_hash(
+        current_plan,
+        execution.selected_item_ids or [],
+        _execution_quantities(execution),
+    )
     if current_hash != execution.plan_hash:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -98,12 +124,14 @@ def create_execution_for_confirmation(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="订单不存在")
 
     selected_ids = ticket_selected_item_ids(ticket)
+    selected_quantities = ticket_selected_item_quantities(ticket)
     planned_refund = None
     if ticket.ticket_type == "return_refund":
         planned_refund = scoped_refund_amount(
             order,
             selected_ids or None,
             plan.get("refund_amount") if plan else None,
+            selected_quantities or None,
         )
 
     now = _now()
@@ -111,8 +139,9 @@ def create_execution_for_confirmation(
         ticket_id=ticket.id,
         execution_type=execution_type,
         status=ExecutionStatus.AWAITING_RETURN.value,
-        plan_hash=make_plan_hash(plan, selected_ids),
+        plan_hash=make_plan_hash(plan, selected_ids, selected_quantities or None),
         selected_item_ids=selected_ids,
+        selected_item_quantities=_quantities_json(selected_quantities),
         planned_refund_amount=planned_refund,
         return_deadline=now + timedelta(days=7),
         requested_at=now,
@@ -212,11 +241,13 @@ def confirm_receipt(
     append_audit(execution, "confirm_receipt", operator_name or "platform", note=note or "验收通过")
 
     try:
+        selected_quantities = _execution_quantities(execution)
         if ticket.ticket_type == "return_refund":
             amount = scoped_refund_amount(
                 order,
                 execution.selected_item_ids or None,
                 execution.planned_refund_amount,
+                selected_quantities,
             )
             apply_after_sale_result(
                 db,
@@ -224,6 +255,7 @@ def confirm_receipt(
                 resolution="refunded",
                 refund_amount=amount,
                 order_item_ids=execution.selected_item_ids or None,
+                item_quantities=selected_quantities,
             )
             execution.actual_refund_amount = Decimal(str(order.refund_amount))
             execution.refunded_at = now
@@ -239,6 +271,7 @@ def confirm_receipt(
                 order,
                 resolution=resolution,
                 order_item_ids=execution.selected_item_ids or None,
+                item_quantities=selected_quantities,
             )
             execution.status = ExecutionStatus.COMPLETED.value
             ticket.status = TicketStatus.RESOLVED.value
@@ -295,18 +328,21 @@ def create_in_transit_refund_execution(
         return existing
 
     selected_ids = ticket_selected_item_ids(ticket)
+    selected_quantities = ticket_selected_item_quantities(ticket)
     planned_refund = scoped_refund_amount(
         order,
         selected_ids or None,
         normalized_plan.get("refund_amount"),
+        selected_quantities or None,
     )
     now = _now()
     execution = TicketExecution(
         ticket_id=ticket.id,
         execution_type=ExecutionType.IN_TRANSIT_REFUND.value,
         status=ExecutionStatus.AWAITING_INTERCEPT.value,
-        plan_hash=make_plan_hash(normalized_plan, selected_ids),
+        plan_hash=make_plan_hash(normalized_plan, selected_ids, selected_quantities or None),
         selected_item_ids=selected_ids,
+        selected_item_quantities=_quantities_json(selected_quantities),
         planned_refund_amount=planned_refund,
         requested_at=now,
         audit_history=[],
@@ -376,20 +412,24 @@ def create_direct_execution(
     if existing is not None:
         return existing
     selected_ids = ticket_selected_item_ids(ticket)
+    selected_quantities = ticket_selected_item_quantities(ticket)
     now = _now()
     execution = TicketExecution(
         ticket_id=ticket.id,
         execution_type=execution_type,
         status=ExecutionStatus.COMPLETED.value,
-        plan_hash=make_plan_hash(plan, selected_ids),
+        plan_hash=make_plan_hash(plan, selected_ids, selected_quantities or None),
         selected_item_ids=selected_ids,
+        selected_item_quantities=_quantities_json(selected_quantities),
         planned_refund_amount=Decimal(str(result.get("refund_amount") or 0)),
         actual_refund_amount=Decimal(str(result.get("refund_amount") or 0)),
         requested_at=now,
         refunded_at=now,
         audit_history=[],
     )
-    append_audit(execution, "direct_execute", "system", note=execution_type)
+    approval_policy = result.get("approval_policy")
+    audit_note = f"{execution_type}:{approval_policy}" if approval_policy else execution_type
+    append_audit(execution, "direct_execute", "system", note=audit_note)
     db.add(execution)
     db.flush()
     return execution

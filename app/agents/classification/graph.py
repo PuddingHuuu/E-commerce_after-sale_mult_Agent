@@ -20,11 +20,12 @@ from app.order_ops.spec_matching import (
     resolve_target_spec,
 )
 from app.agents.graph.state import AfterSaleState
-from app.agents.problem_classifier import classify_problem
+from app.agents.problem_classifier import INTENTS, classify_problem
 from app.core.config import settings
 from app.core.taxonomy import TAXONOMY_VERSION, normalize_action, normalize_problem_type
 from app.db.session import SessionLocal
 from app.order_ops.query import get_order_snapshot
+from app.order_ops.scope import build_order_scope_context, resolve_effective_scope
 from app.product_ops import get_products_for_order_items
 from app.order_ops.policy import Decision, build_facts_from_snapshot, decide
 
@@ -52,14 +53,32 @@ def _facts_payload(facts: Any) -> dict[str, Any]:
 
 def classify_node(state: AfterSaleState) -> dict[str, Any]:
     text = f"{state.get('description', '')} {state.get('expected_resolution') or ''}".strip()
-    problem = classify_problem(state.get("description", ""), state.get("expected_resolution"))
+    order_context = build_order_scope_context(state.get("order_facts"))
+    problem = classify_problem(
+        state.get("description", ""),
+        state.get("expected_resolution"),
+        order_context=order_context or None,
+    )
     problem_type = normalize_problem_type(problem.get("problem_type"))
+    intent = str(problem.get("intent") or "")
+    if intent not in INTENTS:
+        intent = "after_sale" if problem_type != "其他" else "unclear"
     action = normalize_action(problem.get("action") or detect_wants(text))
+    if intent in {"gibberish", "unclear"}:
+        action = "澄清"
+    elif intent in {"unrelated", "abuse"}:
+        action = "拒绝"
+    elif intent == "human_request":
+        action = "咨询"
     classification = {
         **problem,
+        "intent": intent,
         "problem_type": problem_type,
         "action": action,
         "classifier_source": problem.get("source"),
+        "scope_items": problem.get("scope_items") or [],
+        "scope_confidence": problem.get("scope_confidence") or 0.0,
+        "scope_conflict": bool(problem.get("scope_conflict")),
         "taxonomy_version": TAXONOMY_VERSION,
     }
     return {
@@ -85,6 +104,7 @@ def order_node(state: AfterSaleState) -> dict[str, Any]:
             db,
             int(order_id),
             order_item_ids=state.get("order_item_ids"),
+            order_item_quantities=state.get("order_item_quantities"),
         )
     finally:
         db.close()
@@ -130,6 +150,7 @@ def decision_node(state: AfterSaleState) -> dict[str, Any]:
         )
         return {"decision": None, "classification": classification}
 
+    text = f"{state.get('description', '')} {state.get('expected_resolution') or ''}".strip()
     products = state.get("products") or []
     facts = build_facts_from_snapshot(
         snapshot,
@@ -214,6 +235,36 @@ def decision_node(state: AfterSaleState) -> dict[str, Any]:
             "ticket_type_source": "rules",
         }
     )
+
+    scope_resolution = resolve_effective_scope(
+        classification=classification,
+        snapshot=snapshot,
+        requested_ids=state.get("order_item_ids") or [],
+        requested_quantities=state.get("order_item_quantities") or {},
+        text=text,
+    )
+    classification["effective_scope"] = scope_resolution.effective_scope
+    classification["scope_source"] = scope_resolution.source
+    classification["scope_conflict"] = scope_resolution.conflict
+    classification["scope_conflict_reason"] = scope_resolution.reason
+    if scope_resolution.conflict and decision.ticket_type != "reject":
+        decision = Decision(
+            "clarify",
+            "none",
+            0,
+            False,
+            "需补充信息",
+            scope_resolution.reason or "请确认本次要处理的商品范围",
+        )
+        classification.update(
+            {
+                "ticket_type": "clarify",
+                "policy_ref": "需补充信息",
+                "need_human": False,
+                "ticket_type_source": "scope_resolution",
+            }
+        )
+
     return {
         "classification": classification,
         "decision": decision.as_dict(),
@@ -246,10 +297,10 @@ def build_classification_graph():
     graph.add_node("decide_ticket_type", decision_node)
     graph.add_node("finalize_classification", finalize_node)
 
-    graph.add_edge(START, "classify_problem")
-    graph.add_edge("classify_problem", "retrieve_order_facts")
+    graph.add_edge(START, "retrieve_order_facts")
     graph.add_edge("retrieve_order_facts", "retrieve_products")
-    graph.add_edge("retrieve_products", "decide_ticket_type")
+    graph.add_edge("retrieve_products", "classify_problem")
+    graph.add_edge("classify_problem", "decide_ticket_type")
     graph.add_edge("decide_ticket_type", "finalize_classification")
     graph.add_edge("finalize_classification", END)
     return graph.compile()

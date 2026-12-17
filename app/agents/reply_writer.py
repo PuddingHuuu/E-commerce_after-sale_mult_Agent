@@ -75,6 +75,15 @@ def _template_reply(problem: dict[str, Any], facts: dict[str, Any], decision: di
         )
     elif decision["ticket_type"] == "invoice":
         body = "已收到您的开票申请，电子发票会在 24 小时内发送到您预留的邮箱。"
+    elif decision["ticket_type"] == "urge_shipment":
+        body = "已记录您的催发货请求，我们会尽快为您安排发货，请留意订单状态。"
+    elif decision["ticket_type"] == "logistics":
+        body = "已记录您的物流跟进请求，我们会持续关注包裹状态，有进展会同步到订单。"
+    elif (
+        decision["ticket_type"] == "refund_only"
+        and facts.get("shipping_status") == "unshipped"
+    ):
+        body = "已核实订单尚未发货，您确认方案后系统将按方案退款；整单退款会同时取消订单。"
     elif decision["ticket_type"] == "order_modify":
         body = "已收到您的订单修改申请，我们正在核实处理。"
         body += f"预计 {sla} 小时内反馈结果，进度会同步在订单里。"
@@ -128,6 +137,16 @@ def write_reply(
             stage_hint = "该处置由系统直接执行，可以用完成时表述。"
         elif ticket_type == "order_modify":
             stage_hint = "该申请将由商家确认后再修改订单，禁止声称已经修改订单、已通知仓库或已完成换货。"
+        elif ticket_type == "refund_only" and facts.get("shipping_status") == "unshipped":
+            stage_hint = (
+                "订单尚未发货。买家确认后系统会按方案直接退款；整单退款会同时取消订单。"
+                "可以说明将退款，但禁止声称已经退款。"
+            )
+        elif ticket_type in {"invoice", "urge_shipment"}:
+            stage_hint = (
+                "信息类工单：说明已记录或会尽快处理，"
+                "禁止声称已经通知仓库、已经发货或已经开具发票。"
+            )
         else:
             stage_hint = "当前仅生成处理方案，禁止声称已经执行退款、退货、换货或维修。"
         user_prompt = (

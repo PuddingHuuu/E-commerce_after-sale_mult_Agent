@@ -18,7 +18,12 @@ from app.execution.service import (
     create_in_transit_refund_execution,
 )
 from app.models import Order, Ticket
-from app.order_ops.selection import ticket_selected_item_ids
+from app.order_ops.selection import (
+    is_full_item_selection,
+    ticket_effective_items_with_quantities,
+    ticket_selected_item_ids,
+    ticket_selected_item_quantities,
+)
 from app.order_ops.ticket_status import refresh_order_after_sale_status
 from app.schemas.ticket import TicketOut
 from app.services import ticket_service
@@ -49,7 +54,12 @@ def _money_text(value: Any) -> str:
     return f"{Decimal(str(value or 0)):.2f}"
 
 
-def _preview_steps(option: dict[str, Any]) -> tuple[list[str], list[str]]:
+def _preview_steps(
+    option: dict[str, Any],
+    *,
+    unshipped: bool = False,
+    full_selection: bool = True,
+) -> tuple[list[str], list[str]]:
     kind = option.get("kind")
     ticket_type = option.get("ticket_type")
     execution_type = option.get("execution_type")
@@ -88,6 +98,16 @@ def _preview_steps(option: dict[str, Any]) -> tuple[list[str], list[str]]:
             ],
         )
     if ticket_type == "refund_only":
+        if unshipped and full_selection:
+            return (
+                ["取消订单", "原路退款", "订单售后完成"],
+                ["确认后系统将直接取消订单并原路退款，无需人工审核。"],
+            )
+        if unshipped:
+            return (
+                ["退还所选商品", "原路退款", "其余商品继续发货"],
+                ["确认后系统将直接退还所选商品金额，其他商品不受影响。"],
+            )
         return (
             ["取消订单", "原路退款", "订单售后完成"],
             ["退款超过自动审核额度时会转人工审核。"],
@@ -110,18 +130,49 @@ def _preview_for(
     *,
     expires_at: datetime,
 ) -> dict[str, Any]:
-    items = list(ticket.selected_items or (order.items if order else []) or [])
+    effective_pairs = ticket_effective_items_with_quantities(ticket)
+    if effective_pairs:
+        items = [item for item, _ in effective_pairs]
+    else:
+        items = list(ticket.selected_items or (order.items if order else []) or [])
     selected_ids = ticket_selected_item_ids(ticket)
+    item_quantities = ticket_selected_item_quantities(ticket)
+    unshipped = bool(order is not None and order.shipping_status == "unshipped")
+    full_selection = (
+        is_full_item_selection(order, selected_ids, item_quantities or None)
+        if order is not None
+        else True
+    )
     planned_refund: str | None = None
     if order is not None and option.get("kind") == "execute":
         ticket_type = option.get("ticket_type")
-        if ticket_type in {"refund_only", "return_refund"}:
+        if ticket_type == "refund_only":
             planned_refund = _money_text(
-                scoped_refund_amount(order, selected_ids or None, None)
+                order.paid_amount
+                if full_selection
+                else scoped_refund_amount(
+                    order,
+                    selected_ids or None,
+                    None,
+                    item_quantities or None,
+                )
+            )
+        elif ticket_type == "return_refund":
+            planned_refund = _money_text(
+                scoped_refund_amount(
+                    order,
+                    selected_ids or None,
+                    None,
+                    item_quantities or None,
+                )
             )
         elif ticket_type == "cancel_order":
             planned_refund = _money_text(0)
-    steps, warnings = _preview_steps(option)
+    steps, warnings = _preview_steps(
+        option,
+        unshipped=unshipped,
+        full_selection=full_selection,
+    )
     return {
         "title": option.get("label") or "处理方案",
         "summary": option.get("description") or "",
@@ -130,7 +181,7 @@ def _preview_for(
             {
                 "product_name": item.product_name,
                 "sku_spec": item.sku_spec,
-                "quantity": item.quantity,
+                "quantity": item_quantities.get(item.id, item.quantity),
             }
             for item in items
         ],

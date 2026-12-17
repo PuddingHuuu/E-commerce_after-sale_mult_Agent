@@ -12,6 +12,7 @@ from app.core.privacy import mask_phone
 from app.execution.service import confirm_receipt, mark_intercept_result
 from app.execution.state import ExecutionStatus
 from app.models import Merchant, Order, Ticket, TicketExecution
+from app.order_ops.selection import ticket_effective_items_with_quantities
 
 
 def _load_execution(
@@ -32,7 +33,22 @@ def return_execution_to_dict(
     ticket: Ticket,
     order: Order,
 ) -> dict[str, Any]:
-    items = list(ticket.selected_items or order.items or [])
+    pairs = ticket_effective_items_with_quantities(ticket)
+    if execution.selected_item_ids:
+        selected_ids = {int(item_id) for item_id in execution.selected_item_ids}
+        filtered = [(item, qty) for item, qty in pairs if item.id in selected_ids]
+        if filtered:
+            pairs = filtered
+    if not pairs:
+        pairs = [(item, int(item.quantity or 0)) for item in (order.items or [])]
+    quantity_map: dict[int, int] = {}
+    raw_quantities = execution.selected_item_quantities
+    if isinstance(raw_quantities, dict):
+        for item_id, quantity in raw_quantities.items():
+            try:
+                quantity_map[int(item_id)] = int(quantity)
+            except (TypeError, ValueError):
+                continue
     return {
         "id": execution.id,
         "ticket_id": ticket.id,
@@ -44,9 +60,9 @@ def return_execution_to_dict(
             {
                 "product_name": item.product_name,
                 "sku_spec": item.sku_spec,
-                "quantity": item.quantity,
+                "quantity": quantity_map.get(item.id, qty),
             }
-            for item in items
+            for item, qty in pairs
         ],
         "planned_refund_amount": execution.planned_refund_amount,
         "logistics_company": order.logistics_company,

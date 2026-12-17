@@ -11,6 +11,7 @@ class AfterSaleState(TypedDict, total=False):
     ticket_no: str
     order_id: int
     order_item_ids: list[int]
+    order_item_quantities: dict[int, int]
     customer_id: int
     description: str
     expected_resolution: str | None
@@ -28,6 +29,7 @@ class AfterSaleState(TypedDict, total=False):
     gate: dict[str, Any]
     allowed_ticket_types: list[str]
     proposed_actions: dict[str, Any] | None
+    reply_mode: str
 
     # 知识检索
     knowledge: dict[str, Any] | None

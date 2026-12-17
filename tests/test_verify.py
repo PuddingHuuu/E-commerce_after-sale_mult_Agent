@@ -1,4 +1,4 @@
-from app.agents.graph.verify import verify_node
+from app.agents.graph.verify import route_after_retry, verify_node
 
 
 def test_verify_rejects_premature_execution_claim():
@@ -33,3 +33,9 @@ def test_verify_allows_proposal_claim():
     }
     result = verify_node(state)
     assert result["verify"]["passed"] is True
+
+
+def test_retry_routes_back_to_same_renderer():
+    assert route_after_retry({"reply_mode": "gate"}) == "gate_reply"
+    assert route_after_retry({"reply_mode": "agent"}) == "reply"
+    assert route_after_retry({}) == "reply"

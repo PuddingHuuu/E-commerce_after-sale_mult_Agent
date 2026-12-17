@@ -345,21 +345,34 @@ def test_unshipped_quality_cancel_refund_alternative(client, auth_headers):
         order_status="pending_shipment",
         payment_status="paid",
         shipping_status="unshipped",
-        price="68.00",
+        price="368.00",
     )
     ticket_id = _create_ticket(client, auth_headers, order_id, "商品坏了，想换货处理。", "换货")
     payload = _ticket(client, auth_headers, ticket_id)
     keys = {item["key"] for item in payload["ai_result_json"]["proposed_actions"]["options"]}
     assert "cancel_unshipped_refund" in keys
+    knowledge = payload["ai_result_json"]["knowledge"]
+    assert knowledge["script_id"] == "SCR-GATE-ALTERNATIVE-001"
+    assert knowledge["policy"]["policy_ref"] == "未发货退款"
+    assert knowledge["citations"]["policy_ref"] == "未发货退款"
+    option_policy_refs = knowledge["citations"]["option_policy_refs"]
+    assert "15天质量问题换货" in option_policy_refs
+    assert "订单状态不允许" in option_policy_refs
 
     chosen = _choose(client, auth_headers, ticket_id, "cancel_unshipped_refund")
     assert chosen.status_code == 200, chosen.text
     assert chosen.json()["ticket"]["status"] == "awaiting_feedback"
+    preview = chosen.json()["ticket"]["ai_result_json"]["selected_action"]["preview"]
+    assert preview["planned_refund_amount"] == "368.00"
+    assert any("无需人工审核" in warning for warning in preview["warnings"])
+
     confirmed = _confirm(client, auth_headers, ticket_id)
     assert confirmed.status_code == 200, confirmed.text
     assert confirmed.json()["ticket"]["status"] == "resolved"
     order = _platform_order(client, auth_headers, order_id)
+    assert order["order_status"] == "cancelled"
     assert order["payment_status"] == "refunded"
+    assert order["refund_amount"] == "368.00"
     assert order["after_sale_status"] == "completed"
 
 

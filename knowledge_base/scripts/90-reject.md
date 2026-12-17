@@ -16,6 +16,8 @@ effective_date: 2026-12-08
 - scene: 其他 / reject / 已驳回
 - emotion: calm / angry
 - policy_ref: 合规底线
+- gate_verdict: reject
+- resolution: rejected
 - variables: none
 - tone: 明确、不纠缠
 - max_length: 120
@@ -35,6 +37,8 @@ effective_date: 2026-12-08
 - scene: 其他 / reject / 已驳回
 - emotion: calm / angry
 - policy_ref: 申请不合规
+- gate_verdict: reject
+- resolution: rejected
 - variables: none
 - tone: 简短、留出人工入口
 - max_length: 100
@@ -54,6 +58,8 @@ effective_date: 2026-12-08
 - scene: 其他 / other / 转人工
 - emotion: any
 - policy_ref: 规则未覆盖
+- gate_verdict: human
+- resolution: closed
 - variables: none
 - tone: 安抚、说明已转接
 - max_length: 100
@@ -69,9 +75,11 @@ effective_date: 2026-12-08
 
 - script_id: SCR-REJ-USER-REQUEST-001
 - doc_type: script
-- scene: 其他 / handoff / 转人工
+- scene: 其他 / other / 转人工
 - emotion: angry / anxious
 - policy_ref: 用户主动要求转人工
+- gate_verdict: human
+- resolution: closed
 - variables: none
 - tone: 尊重、不劝阻
 - max_length: 80

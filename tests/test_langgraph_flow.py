@@ -3,19 +3,30 @@ from datetime import datetime, timedelta
 from sqlalchemy import select
 
 from app.db.session import SessionLocal
-from app.models import User
+from app.models import Order, User
 from app.order_ops import create_order
 
 
-def _create_ticket(client, auth_headers, order_id: int, description: str, expected: str) -> int:
+def _create_ticket(
+    client,
+    auth_headers,
+    order_id: int,
+    description: str,
+    expected: str,
+    *,
+    order_item_ids: list[int] | None = None,
+) -> int:
+    payload = {
+        "order_id": order_id,
+        "description": description,
+        "expected_resolution": expected,
+    }
+    if order_item_ids is not None:
+        payload["order_item_ids"] = order_item_ids
     created = client.post(
         "/api/v1/buyer/tickets",
         headers=auth_headers["consumer"],
-        json={
-            "order_id": order_id,
-            "description": description,
-            "expected_resolution": expected,
-        },
+        json=payload,
     )
     assert created.status_code == 202, created.text
     return created.json()["id"]
@@ -78,6 +89,46 @@ def _create_order(
         )
         db.commit()
         return order.id
+    finally:
+        db.close()
+
+
+def _create_multi_item_order(
+    items: list[dict],
+    *,
+    order_status: str = "pending_shipment",
+    payment_status: str = "paid",
+    shipping_status: str = "unshipped",
+) -> tuple[int, list[int]]:
+    db = SessionLocal()
+    try:
+        customer_id = db.scalar(select(User.id).where(User.login_name == "13812345678"))
+        order = create_order(
+            db,
+            user_id=customer_id,
+            items=items,
+            receiver_name="林晓",
+            receiver_phone="13812345678",
+            receiver_address="演示收货地址",
+            order_status=order_status,
+            payment_status=payment_status,
+            shipping_status=shipping_status,
+        )
+        db.commit()
+        return order.id, [item.id for item in order.items]
+    finally:
+        db.close()
+
+
+def _mark_order_shipped(order_id: int) -> None:
+    db = SessionLocal()
+    try:
+        order = db.get(Order, order_id)
+        order.order_status = "shipped"
+        order.shipping_status = "shipped"
+        order.shipped_at = datetime.now()
+        order.tracking_no = "SF-TEST-001"
+        db.commit()
     finally:
         db.close()
 
@@ -629,7 +680,7 @@ def test_feedback_exchange_waits_for_receipt(client, auth_headers, recent_order_
     assert order.json()["refund_amount"] == "0.00"
 
 
-def test_direct_refund_over_100_requires_human(client, auth_headers):
+def test_unshipped_refund_over_100_auto_applies(client, auth_headers):
     order_id = _create_order("120.00", unshipped=True)
     ticket_id = _create_ticket(
         client,
@@ -644,22 +695,28 @@ def test_direct_refund_over_100_requires_human(client, auth_headers):
         json={"satisfied": True},
     )
     assert feedback.status_code == 200, feedback.text
-    assert feedback.json()["conversation_id"] is not None
-    assert feedback.json()["ticket"]["status"] in {"waiting_human", "human_processing"}
-    order_update = feedback.json()["ticket"]["ai_result_json"]["order_update"]
-    assert order_update["applied"] is False
-    assert order_update["needs_human"] is True
-    assert "100" in order_update["reason"]
+    assert feedback.json()["conversation_id"] is None
+    ticket = feedback.json()["ticket"]
+    assert ticket["status"] == "resolved"
+    assert ticket["execution"]["status"] == "completed"
+    order_update = ticket["ai_result_json"]["order_update"]
+    assert order_update["applied"] is True
+    assert order_update["auto_approved"] is True
+    assert order_update["approval_policy"] == "unshipped_auto_approve"
 
     order = client.get(
         f"/api/v1/platform/orders/{order_id}",
         headers=auth_headers["platform"],
     )
-    assert order.json()["refund_amount"] == "0.00"
-    assert order.json()["payment_status"] == "paid"
+    payload = order.json()
+    assert payload["refund_amount"] == "120.00"
+    assert payload["payment_status"] == "refunded"
+    assert payload["order_status"] == "cancelled"
+    assert payload["after_sale_status"] == "completed"
+    assert payload["cancelled_at"]
 
 
-def test_direct_refund_under_100_auto_applies(client, auth_headers):
+def test_unshipped_refund_under_100_auto_applies(client, auth_headers):
     order_id = _create_order("50.00", unshipped=True)
     ticket_id = _create_ticket(
         client,
@@ -690,3 +747,248 @@ def test_direct_refund_under_100_auto_applies(client, auth_headers):
     assert payload["after_sale_status"] == "completed"
     assert payload["after_sale_result"] == "refunded"
     assert payload["after_sale_ticket_type"] == "refund_only"
+
+
+def test_unshipped_partial_refund_over_100_auto_applies(client, auth_headers):
+    order_id, item_ids = _create_multi_item_order(
+        [
+            {"product_name": "低价商品", "unit_price": "60.00", "quantity": 1},
+            {"product_name": "高价商品", "unit_price": "150.00", "quantity": 1},
+        ]
+    )
+    ticket_id = _create_ticket(
+        client,
+        auth_headers,
+        order_id,
+        "不想要了，退货处理。",
+        "退货",
+        order_item_ids=[item_ids[1]],
+    )
+    feedback = client.post(
+        f"/api/v1/buyer/tickets/{ticket_id}/feedback",
+        headers=auth_headers["consumer"],
+        json={"satisfied": True},
+    )
+    assert feedback.status_code == 200, feedback.text
+    assert feedback.json()["conversation_id"] is None
+    ticket = feedback.json()["ticket"]
+    assert ticket["status"] == "resolved"
+    assert ticket["ai_result_json"]["order_update"]["auto_approved"] is True
+
+    order = client.get(
+        f"/api/v1/platform/orders/{order_id}",
+        headers=auth_headers["platform"],
+    ).json()
+    assert order["refund_amount"] == "150.00"
+    assert order["payment_status"] == "paid"
+    assert order["order_status"] == "pending_shipment"
+    by_name = {item["product_name"]: item for item in order["items"]}
+    assert by_name["高价商品"]["refund_amount"] == "150.00"
+    assert by_name["低价商品"]["refund_amount"] == "0.00"
+
+
+def test_refund_after_shipment_requires_human(client, auth_headers):
+    order_id = _create_order("120.00", unshipped=True)
+    ticket_id = _create_ticket(
+        client,
+        auth_headers,
+        order_id,
+        "不想要了，取消订单。",
+        "取消订单",
+    )
+    _mark_order_shipped(order_id)
+
+    feedback = client.post(
+        f"/api/v1/buyer/tickets/{ticket_id}/feedback",
+        headers=auth_headers["consumer"],
+        json={"satisfied": True},
+    )
+    assert feedback.status_code == 200, feedback.text
+    assert feedback.json()["conversation_id"] is not None
+    ticket = feedback.json()["ticket"]
+    assert ticket["status"] in {"waiting_human", "human_processing"}
+    order_update = ticket["ai_result_json"]["order_update"]
+    assert order_update["applied"] is False
+    assert order_update["needs_human"] is True
+    assert "变化" in order_update["reason"]
+
+    order = client.get(
+        f"/api/v1/platform/orders/{order_id}",
+        headers=auth_headers["platform"],
+    ).json()
+    assert order["refund_amount"] == "0.00"
+    assert order["payment_status"] == "paid"
+
+
+def test_invoice_auto_closes_after_verify(client, auth_headers):
+    order_id = _create_order("69.00", unshipped=True)
+    ticket_id = _create_ticket(
+        client,
+        auth_headers,
+        order_id,
+        "麻烦开一下发票，抬头是个人。",
+        "开票",
+    )
+    ticket = client.get(
+        f"/api/v1/platform/tickets/{ticket_id}",
+        headers=auth_headers["platform"],
+    ).json()
+    assert ticket["status"] == "resolved"
+    assert ticket["resolution"] == "closed"
+    assert ticket["ai_result_json"]["informational_auto_close"]["policy"] == "verified_informational_result"
+
+    order = client.get(
+        f"/api/v1/platform/orders/{order_id}",
+        headers=auth_headers["platform"],
+    ).json()
+    assert order["after_sale_status"] == "completed"
+
+
+def test_urge_shipment_auto_closes_after_verify(client, auth_headers):
+    order_id = _create_order("69.00", unshipped=True)
+    ticket_id = _create_ticket(
+        client,
+        auth_headers,
+        order_id,
+        "麻烦尽快发货，着急用。",
+        "催发货",
+    )
+    ticket = client.get(
+        f"/api/v1/platform/tickets/{ticket_id}",
+        headers=auth_headers["platform"],
+    ).json()
+    assert ticket["status"] == "resolved"
+    assert ticket["resolution"] == "closed"
+
+
+def test_logistics_still_waits_for_buyer_confirmation(client, auth_headers):
+    order_id = _create_order("69.00", in_transit=True)
+    ticket_id = _create_ticket(
+        client,
+        auth_headers,
+        order_id,
+        "物流一直不动，帮我看看。",
+        "查询物流",
+    )
+    ticket = client.get(
+        f"/api/v1/platform/tickets/{ticket_id}",
+        headers=auth_headers["platform"],
+    ).json()
+    assert ticket["status"] == "awaiting_feedback"
+    assert ticket["ticket_type"] == "logistics"
+
+
+def test_gate_reject_uses_knowledge_script(client, auth_headers):
+    order_id = _create_order("68.00", unpaid=True)
+    ticket_id = _create_ticket(
+        client,
+        auth_headers,
+        order_id,
+        "怎么还没发货，帮我催一下。",
+        "催发货",
+    )
+    ticket = client.get(
+        f"/api/v1/platform/tickets/{ticket_id}",
+        headers=auth_headers["platform"],
+    ).json()
+    assert ticket["status"] == "resolved"
+    assert ticket["resolution"] == "rejected"
+    assert ticket["ticket_type"] == "reject"
+    assert ticket["ai_result_json"]["verify"]["passed"] is True
+
+    knowledge = ticket["ai_result_json"]["knowledge"]
+    assert knowledge["script_id"] == "SCR-GATE-STATE-REJECT-001"
+    assert knowledge["policy"]["policy_ref"] == "订单状态不允许"
+    assert knowledge["citations"]["policy_ref"] == "订单状态不允许"
+    assert "当前订单状态不支持该售后申请" in ticket["ai_reply"]
+    assert "订单未付款，无法发货" in ticket["ai_reply"]
+
+
+def test_gibberish_requests_one_clarification_then_rejects(client, auth_headers, recent_order_id):
+    ticket_id = _create_ticket(
+        client,
+        auth_headers,
+        recent_order_id,
+        "asdfghjkl qwerty",
+        "",
+    )
+    ticket = client.get(
+        f"/api/v1/buyer/tickets/{ticket_id}",
+        headers=auth_headers["consumer"],
+    ).json()
+    assert ticket["status"] == "awaiting_clarification"
+    assert ticket["ticket_type"] == "clarify"
+    assert ticket["ai_result_json"]["classification"]["intent"] == "gibberish"
+    assert "无法识别" in ticket["ai_reply"] or "误输入" in ticket["ai_reply"]
+
+    clarified = client.post(
+        f"/api/v1/buyer/tickets/{ticket_id}/clarify",
+        headers=auth_headers["consumer"],
+        json={"message": "zxcvbnm hjkl"},
+    )
+    assert clarified.status_code == 202, clarified.text
+
+    ticket = client.get(
+        f"/api/v1/buyer/tickets/{ticket_id}",
+        headers=auth_headers["consumer"],
+    ).json()
+    assert ticket["status"] == "resolved"
+    assert ticket["ticket_type"] == "reject"
+    assert ticket["resolution"] == "rejected"
+    assert ticket["conversation_id"] is None
+    assert ticket["ai_result_json"]["classification"]["intent"] == "gibberish"
+
+    order = client.get(
+        f"/api/v1/platform/orders/{recent_order_id}",
+        headers=auth_headers["platform"],
+    ).json()
+    assert order["after_sale_status"] == "rejected"
+
+
+def test_gibberish_can_be_corrected_by_clarification(client, auth_headers, recent_order_id):
+    ticket_id = _create_ticket(
+        client,
+        auth_headers,
+        recent_order_id,
+        "asdfghjkl qwerty",
+        "",
+    )
+    clarified = client.post(
+        f"/api/v1/buyer/tickets/{ticket_id}/clarify",
+        headers=auth_headers["consumer"],
+        json={"message": "商品屏幕碎了，开不了机，完全不能用，希望换货处理。"},
+    )
+    assert clarified.status_code == 202, clarified.text
+
+    ticket = client.get(
+        f"/api/v1/buyer/tickets/{ticket_id}",
+        headers=auth_headers["consumer"],
+    ).json()
+    assert ticket["status"] == "awaiting_feedback"
+    assert ticket["problem_type"] == "质量问题"
+    assert ticket["ticket_type"] == "exchange"
+    assert ticket["ai_result_json"]["classification"]["intent"] == "after_sale"
+
+
+def test_explicit_human_request_hands_off(client, auth_headers, recent_order_id):
+    ticket_id = _create_ticket(
+        client,
+        auth_headers,
+        recent_order_id,
+        "不要 AI，帮我转人工客服处理。",
+        "",
+    )
+    ticket = client.get(
+        f"/api/v1/buyer/tickets/{ticket_id}",
+        headers=auth_headers["consumer"],
+    ).json()
+    assert ticket["status"] in {"waiting_human", "human_processing"}
+    assert ticket["ticket_type"] == "other"
+    assert ticket["conversation_id"] is not None
+    assert ticket["ai_result_json"]["classification"]["intent"] == "human_request"
+    assert "转接人工客服" in ticket["ai_reply"]
+    assert "如仍有疑问" not in ticket["ai_reply"]
+
+    knowledge = ticket["ai_result_json"]["knowledge"]
+    assert knowledge["script_id"] == "SCR-REJ-USER-REQUEST-001"
+    assert knowledge["policy"]["policy_ref"] == "用户主动要求转人工"

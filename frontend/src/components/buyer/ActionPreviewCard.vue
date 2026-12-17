@@ -17,7 +17,7 @@ defineEmits<{
   <section class="action-preview">
     <div class="preview-head">
       <div>
-        <p class="eyebrow">CONFIRM ACTION</p>
+        <p class="eyebrow">STEP 2 · CONFIRM</p>
         <h3>确认执行方案</h3>
       </div>
       <span class="preview-chip">待确认</span>
@@ -60,6 +60,8 @@ defineEmits<{
     <p v-if="preview.expires_at" class="preview-expiry">
       请在 {{ formatDateTime(preview.expires_at) }} 前确认，超时自动关闭。
     </p>
+
+    <p class="preview-note">确认前不会修改订单；点击“确认执行”后系统才会处理。</p>
 
     <div class="preview-actions">
       <el-button @click="$emit('back')">返回重选</el-button>
@@ -194,6 +196,13 @@ defineEmits<{
   margin-top: 10px;
   color: #a17c5f;
   font-size: 11px;
+}
+
+.preview-note {
+  margin-top: 10px;
+  color: #8b8b93;
+  font-size: 12px;
+  line-height: 1.6;
 }
 
 .preview-actions {

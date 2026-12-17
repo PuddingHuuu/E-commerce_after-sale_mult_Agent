@@ -19,13 +19,14 @@ from app.execution.service import (
     create_direct_execution,
     create_execution_for_confirmation,
 )
-from app.models import Order, Ticket, User
+from app.models import Order, Ticket, TicketOrderItem, User
 from app.order_ops import (
     apply_after_sale_result,
     apply_confirmed_order_update,
     default_resolution_for_ticket_type,
     mark_after_sale_completed,
     ticket_selected_item_ids,
+    ticket_selected_item_quantities,
 )
 from app.order_ops.confirmation import extract_order_update_plan
 from app.order_ops.ticket_status import ACTIVE_TICKET_STATUSES, refresh_order_after_sale_status
@@ -80,22 +81,52 @@ def create_ticket(db: Session, customer_id: int, payload: TicketCreateRequest) -
     if order.order_status not in BUYER_ELIGIBLE_ORDER_STATUSES:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="当前订单状态不可申请售后")
 
-    requested_items = list(dict.fromkeys(payload.order_item_ids or []))
     items_by_id = {item.id: item for item in order.items}
-    if requested_items:
-        if any(item_id not in items_by_id for item_id in requested_items):
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="所选商品不属于该订单",
-            )
-        if any(
-            items_by_id[item_id].refund_quantity >= items_by_id[item_id].quantity
-            for item_id in requested_items
-        ):
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="所选商品已退款",
-            )
+    selections: list[tuple[int, int]] = []
+    if payload.items:
+        seen: set[int] = set()
+        for selection in payload.items:
+            item_id = int(selection.order_item_id)
+            if item_id in seen:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="所选商品重复",
+                )
+            seen.add(item_id)
+            item = items_by_id.get(item_id)
+            if item is None:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="所选商品不属于该订单",
+                )
+            remaining = max(0, int(item.quantity or 0) - int(item.refund_quantity or 0))
+            if remaining <= 0:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="所选商品已退款",
+                )
+            if int(selection.quantity) > remaining:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=f"退款数量超过可退数量（最多 {remaining} 件）",
+                )
+            selections.append((item_id, int(selection.quantity)))
+    else:
+        requested_items = list(dict.fromkeys(payload.order_item_ids or []))
+        for item_id in requested_items:
+            item = items_by_id.get(item_id)
+            if item is None:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="所选商品不属于该订单",
+                )
+            remaining = max(0, int(item.quantity or 0) - int(item.refund_quantity or 0))
+            if remaining <= 0:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="所选商品已退款",
+                )
+            selections.append((item_id, remaining))
 
     ticket = Ticket(
         ticket_no=f"TMP-{uuid4().hex[:12]}",
@@ -110,8 +141,11 @@ def create_ticket(db: Session, customer_id: int, payload: TicketCreateRequest) -
     db.add(ticket)
     db.flush()
     ticket.ticket_no = _new_ticket_no(ticket, db)
-    if requested_items:
-        ticket.selected_items = [items_by_id[item_id] for item_id in requested_items]
+    if selections:
+        ticket.item_selections = [
+            TicketOrderItem(order_item_id=item_id, quantity=quantity)
+            for item_id, quantity in selections
+        ]
     order.after_sale_status = "processing"
     db.commit()
     db.refresh(ticket)
@@ -320,15 +354,16 @@ def apply_confirmed_satisfied_plan(db: Session, ticket: Ticket) -> int | None:
                 }
 
         if update_result.get("applied"):
-            try:
-                create_direct_execution(
-                    db,
-                    ticket,
-                    extract_order_update_plan(ticket),
-                    update_result,
-                )
-            except Exception:
-                logger.exception("记录直接执行失败 ticket=%s", ticket.id)
+            if not update_result.get("already_refunded"):
+                try:
+                    create_direct_execution(
+                        db,
+                        ticket,
+                        extract_order_update_plan(ticket),
+                        update_result,
+                    )
+                except Exception:
+                    logger.exception("记录直接执行失败 ticket=%s", ticket.id)
             ticket.status = TicketStatus.RESOLVED.value
             ticket.resolved_at = datetime.now()
             ticket.resolution = TICKET_TYPE_RESOLUTION.get(ticket.ticket_type or "")
@@ -336,6 +371,7 @@ def apply_confirmed_satisfied_plan(db: Session, ticket: Ticket) -> int | None:
                 mark_after_sale_completed(db, ticket.order)
         elif update_result.get("reason") == "no_plan":
             ticket.status = TicketStatus.RESOLVED.value
+            ticket.resolution = "closed"
             ticket.resolved_at = datetime.now()
             if ticket.order is not None:
                 mark_after_sale_completed(db, ticket.order)
@@ -487,6 +523,7 @@ def platform_tickets_page(
     page_size: int,
 ) -> Page[TicketAdminOut]:
     expire_due_action_proposals(db)
+    expire_due_confirmations(db)
     base = (
         select(Ticket)
         .options(
@@ -539,6 +576,7 @@ def platform_tickets_page(
 
 def get_platform_ticket(db: Session, ticket_id: int) -> TicketAdminOut:
     expire_due_action_proposals(db, ticket_id=ticket_id)
+    expire_due_confirmations(db, ticket_id=ticket_id)
     ticket = db.get(Ticket, ticket_id)
     if ticket is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="工单不存在")
@@ -582,6 +620,7 @@ def update_platform_ticket(
             ticket.order,
             resolution=ticket.resolution,
             order_item_ids=ticket_selected_item_ids(ticket) or None,
+            item_quantities=ticket_selected_item_quantities(ticket) or None,
         )
     db.commit()
     db.refresh(ticket)
@@ -616,6 +655,7 @@ def resolve_ticket(db: Session, ticket_id: int, payload, operator: User) -> Tick
             resolution=payload.resolution,
             refund_amount=payload.refund_amount,
             order_item_ids=ticket_selected_item_ids(ticket) or None,
+            item_quantities=ticket_selected_item_quantities(ticket) or None,
         )
 
     db.commit()
@@ -679,6 +719,7 @@ def advance_workflow(db: Session, ticket_id: int, note: str | None, operator: Us
                 order,
                 resolution=ticket.resolution,
                 order_item_ids=ticket_selected_item_ids(ticket) or None,
+                item_quantities=ticket_selected_item_quantities(ticket) or None,
             )
 
     db.commit()

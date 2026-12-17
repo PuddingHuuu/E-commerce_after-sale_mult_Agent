@@ -20,8 +20,13 @@ def _iso(value: datetime | None) -> str | None:
     return value.isoformat() if value else None
 
 
-def _item_snapshot(item: Any) -> dict[str, Any]:
-    return {
+def _item_snapshot(
+    item: Any,
+    *,
+    selected: bool | None = None,
+    selected_quantity: int | None = None,
+) -> dict[str, Any]:
+    data = {
         "id": item.id,
         "product_id": item.product_id,
         "sku_id": item.sku_id,
@@ -33,6 +38,11 @@ def _item_snapshot(item: Any) -> dict[str, Any]:
         "refund_quantity": item.refund_quantity,
         "refund_amount": _money(item.refund_amount),
     }
+    if selected is not None:
+        data["selected"] = selected
+    if selected_quantity is not None:
+        data["selected_quantity"] = selected_quantity
+    return data
 
 
 def _ticket_summary(ticket: Ticket) -> dict[str, Any]:
@@ -51,10 +61,12 @@ def get_order_snapshot(
     db: Session,
     order_id: int,
     order_item_ids: list[int] | None = None,
+    order_item_quantities: dict[int, int] | None = None,
 ) -> dict[str, Any] | None:
     """按订单 ID 返回 AI 可用的订单事实快照。
 
-    order_item_ids 非空时只返回所选订单项，未指定时返回整单（兼容旧工单）。
+    items 只包含本次勾选范围（兼容旧 AI 事实）；all_items 包含整单商品，
+    用于让 AI 核对文本中提到的商品/数量，避免看不到未勾选商品。
     """
     order = db.get(Order, order_id)
     if order is None:
@@ -66,6 +78,30 @@ def get_order_snapshot(
         .order_by(Ticket.created_at.desc())
     ).all()
     scope_items = resolve_target_items(order, order_item_ids)
+    scope_ids = {item.id for item in scope_items}
+    quantities = order_item_quantities or {}
+
+    def _selected_qty(item: Any) -> int:
+        total = int(item.quantity or 0)
+        qty = int(quantities.get(item.id, total) or 0)
+        return max(1, min(qty, total)) if total > 0 and item.id in scope_ids else 0
+
+    selected_items = [
+        _item_snapshot(
+            item,
+            selected=True,
+            selected_quantity=_selected_qty(item),
+        )
+        for item in scope_items
+    ]
+    all_items = [
+        _item_snapshot(
+            item,
+            selected=item.id in scope_ids,
+            selected_quantity=_selected_qty(item),
+        )
+        for item in order.items
+    ]
 
     return {
         "order_id": order.id,
@@ -92,9 +128,17 @@ def get_order_snapshot(
         "received_at": _iso(order.received_at),
         "completed_at": _iso(order.completed_at),
         "cancelled_at": _iso(order.cancelled_at),
-        "items": [_item_snapshot(item) for item in scope_items],
+        "items": selected_items,
+        "all_items": all_items,
         "selected_item_ids": [item.id for item in scope_items],
-        "scope_pay_amount": _money(scope_pay_amount(scope_items)),
+        "selected_item_quantities": {
+            str(item_id): qty
+            for item_id, qty in ((item["id"], item["selected_quantity"]) for item in selected_items)
+            if qty
+        },
+        "scope_pay_amount": _money(
+            scope_pay_amount(scope_items, order_item_quantities if order_item_quantities else None)
+        ),
         "after_sale_tickets": [_ticket_summary(ticket) for ticket in tickets],
     }
 

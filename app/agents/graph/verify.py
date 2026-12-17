@@ -92,10 +92,16 @@ def route_after_verify(state: AfterSaleState) -> str:
     return "retry_reply"
 
 
+def route_after_retry(state: AfterSaleState) -> str:
+    """重试时回到产生当前回复的渲染器，避免门禁方案选项丢失。"""
+    return "gate_reply" if state.get("reply_mode") == "gate" else "reply"
+
+
 __all__ = [
     "verify_node",
     "retry_node",
     "route_after_verify",
+    "route_after_retry",
     "FORBIDDEN_PHRASES",
     "PREMATURE_EXECUTION_PHRASES",
 ]

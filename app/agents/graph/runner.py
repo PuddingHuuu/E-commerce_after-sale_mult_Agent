@@ -12,6 +12,7 @@ from app.agents.graph.tracing import configure_langsmith
 from app.core.constants import TicketStatus
 from app.db.session import SessionLocal
 from app.models import Ticket
+from app.order_ops.selection import ticket_requested_scope
 from app.services.conversation_service import transfer_ticket_to_human
 
 logger = logging.getLogger(__name__)
@@ -58,11 +59,15 @@ def process_ticket(ticket_id: int) -> None:
         ticket = db.get(Ticket, ticket_id)
         if ticket is None or ticket.status != TicketStatus.AI_PROCESSING.value:
             return
+        requested_scope = ticket_requested_scope(ticket)
         state: dict[str, Any] = {
             "ticket_id": ticket.id,
             "ticket_no": ticket.ticket_no,
             "order_id": ticket.order_id,
-            "order_item_ids": [item.id for item in ticket.selected_items],
+            "order_item_ids": [item_id for item_id, _ in requested_scope],
+            "order_item_quantities": {
+                item_id: qty for item_id, qty in requested_scope
+            },
             "customer_id": ticket.customer_id,
             "description": ticket.description,
             "expected_resolution": ticket.expected_resolution,

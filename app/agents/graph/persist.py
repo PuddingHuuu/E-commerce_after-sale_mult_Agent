@@ -12,13 +12,20 @@ from app.core.config import settings
 from app.core.constants import TicketStatus
 from app.db.session import SessionLocal
 from app.models import Order, Ticket, TicketAgentRun
-from app.core.taxonomy import AUTO_EXECUTE_TICKET_TYPES, TICKET_TYPE_RESOLUTION
+from app.core.taxonomy import (
+    AUTO_EXECUTE_TICKET_TYPES,
+    INFORMATIONAL_AUTO_CLOSE_TICKET_TYPES,
+    TICKET_TYPE_RESOLUTION,
+)
 from app.order_ops import (
     apply_after_sale_result,
     apply_confirmed_order_update,
     mark_after_sale_completed,
+    ticket_effective_items,
     ticket_selected_item_ids,
+    ticket_selected_item_quantities,
 )
+from app.order_ops.ticket_status import refresh_order_after_sale_status
 from app.services.conversation_service import transfer_ticket_to_human
 from app.services.merchant_confirmation_service import (
     create_address_confirmation_for_ticket,
@@ -125,12 +132,15 @@ def persist_node(state: AfterSaleState) -> dict[str, Any]:
         old_data = ticket.ai_result_json or {}
         clarifications = list(old_data.get("clarifications") or [])
         original_description = old_data.get("original_description")
-        clarify_exhausted = ticket_type == "clarify" and len(clarifications) >= 2
+        intent = str(classification.get("intent") or "")
+        clarify_limit = 1 if intent == "gibberish" else 2
+        clarify_exhausted = ticket_type == "clarify" and len(clarifications) >= clarify_limit
         confidence = classification.get("confidence")
         review_required = bool(
             isinstance(confidence, (int, float))
             and confidence < settings.ai_confidence_threshold
             and not decision.get("need_human")
+            and intent in {"after_sale", ""}
         )
         review_reason = classification.get("reason") if review_required else None
 
@@ -191,6 +201,7 @@ def persist_node(state: AfterSaleState) -> dict[str, Any]:
                 }
                 for product in (state.get("products") or [])
             ],
+            "effective_scope": classification.get("effective_scope") or [],
             "decision": decision,
             "knowledge": _knowledge_summary(knowledge),
             "order_phase": state.get("order_phase"),
@@ -223,7 +234,7 @@ def persist_node(state: AfterSaleState) -> dict[str, Any]:
             and order.shipping_status == "unshipped"
         )
         # 买家未勾选商品时，仅单商品订单可以无歧义地定位要修改的商品项
-        selected_items = list(ticket.selected_items or [])
+        selected_items = ticket_effective_items(ticket)
         if not selected_items and order is not None and len(order.items) == 1:
             selected_items = list(order.items)
         merchant_spec_eligible = (
@@ -260,6 +271,16 @@ def persist_node(state: AfterSaleState) -> dict[str, Any]:
         ):
             manual_modify_reason = "未发货订单修改缺少明确目标规格/地址或仅支持单件商品修改，需人工确认"
 
+        informational_auto_close = bool(
+            ticket_type in INFORMATIONAL_AUTO_CLOSE_TICKET_TYPES
+            and order is not None
+            and verify_passed
+            and not state.get("errors")
+            and not decision.get("need_human")
+            and (state.get("gate") or {}).get("verdict") == "allow"
+            and not proposed_actions
+        )
+
         if decision.get("ticket_type") == "reject":
             ticket.status = TicketStatus.RESOLVED.value
             ticket.resolution = "rejected"
@@ -271,6 +292,7 @@ def persist_node(state: AfterSaleState) -> dict[str, Any]:
                         order,
                         resolution="rejected",
                         order_item_ids=ticket_selected_item_ids(ticket) or None,
+                        item_quantities=ticket_selected_item_quantities(ticket) or None,
                     )
                 except Exception:
                     logger.exception("打回后回写订单失败 ticket=%s", ticket.id)
@@ -279,6 +301,64 @@ def persist_node(state: AfterSaleState) -> dict[str, Any]:
             ticket.resolution = None
             if order is not None:
                 order.after_sale_status = "processing"
+        elif ticket_type == "clarify" and clarify_exhausted and intent == "gibberish":
+            # 乱码/误输入给一次澄清机会；仍无法识别则驳回，不再转人工。
+            now = datetime.now()
+            ticket.status = TicketStatus.RESOLVED.value
+            ticket.ticket_type = "reject"
+            ticket.resolution = "rejected"
+            ticket.resolved_at = now
+            ticket.updated_at = now
+            ticket.escalation_reason = None
+            ticket.ai_reply = (
+                "您补充的内容仍无法识别为有效售后申请，本次申请已驳回。"
+                "如确有售后问题，请重新提交并描述商品问题、发生时间或期望处理方式。"
+            )
+            classification.update(
+                {
+                    "ticket_type": "reject",
+                    "policy_ref": "申请不合规",
+                    "need_human": False,
+                }
+            )
+            decision.update(
+                {
+                    "ticket_type": "reject",
+                    "policy_ref": "申请不合规",
+                    "need_human": False,
+                    "reason": "多次补充后仍无法识别有效售后申请",
+                }
+            )
+            ticket_result.update(
+                {
+                    "reply": ticket.ai_reply,
+                    "resolution": "rejected",
+                    "need_human": False,
+                    "reason": decision["reason"],
+                }
+            )
+            data = dict(ticket.ai_result_json or {})
+            data["classification"] = classification
+            data["decision"] = decision
+            data["ticket_result"] = ticket_result
+            data["clarify_exhausted"] = {
+                "intent": intent,
+                "rounds": len(clarifications),
+                "result": "rejected",
+            }
+            ticket.ai_result_json = data
+            if order is not None:
+                try:
+                    apply_after_sale_result(
+                        db,
+                        order,
+                        resolution="rejected",
+                        order_item_ids=ticket_selected_item_ids(ticket) or None,
+                        item_quantities=ticket_selected_item_quantities(ticket) or None,
+                    )
+                    refresh_order_after_sale_status(db, order)
+                except Exception:
+                    logger.exception("乱码澄清耗尽后回写订单失败 ticket=%s", ticket.id)
         elif merchant_modify_eligible and order is not None:
             # 已付款未发货换货/改地址：发给商家确认，商家确认后再改订单
             if merchant_address_eligible:
@@ -310,6 +390,21 @@ def persist_node(state: AfterSaleState) -> dict[str, Any]:
             ticket.status = TicketStatus.WAITING_MERCHANT.value
             ticket.escalation_reason = None
             order.after_sale_status = "processing"
+        elif informational_auto_close:
+            # 开票/催发货等信息型工单不涉及订单变更，校验通过后直接结案。
+            now = datetime.now()
+            ticket.status = TicketStatus.RESOLVED.value
+            ticket.resolution = "closed"
+            ticket.resolved_at = now
+            ticket.updated_at = now
+            ticket.escalation_reason = None
+            data = dict(ticket.ai_result_json or {})
+            data["informational_auto_close"] = {
+                "closed_at": now.isoformat(timespec="seconds"),
+                "policy": "verified_informational_result",
+            }
+            ticket.ai_result_json = data
+            refresh_order_after_sale_status(db, order)
         elif proposed_actions and verify_passed and not state.get("errors"):
             # 不可直接执行的诉求：等待买家选择替代方案，不自动执行
             ticket.status = TicketStatus.AWAITING_FEEDBACK.value
@@ -335,7 +430,9 @@ def persist_node(state: AfterSaleState) -> dict[str, Any]:
                 ticket.escalation_reason = reason[:500]
                 # 保留 AI 已生成的结果，再追加转接提示；不要用通用文案覆盖
                 ai_reply = str(ticket_result.get("reply") or "").strip()
-                if ai_reply and verify.get("passed") and not clarify_exhausted:
+                if classification.get("intent") == "human_request" and ai_reply:
+                    ticket.ai_reply = ai_reply
+                elif ai_reply and verify.get("passed") and not clarify_exhausted:
                     ticket.ai_reply = ai_reply + "\n\n如仍有疑问，这边可以为您转接人工客服进一步处理。"
                 else:
                     ticket.ai_reply = HANDOFF_REPLY

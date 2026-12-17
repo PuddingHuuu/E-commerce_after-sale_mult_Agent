@@ -8,6 +8,15 @@ from typing import Any
 from app.knowledge.loader import KnowledgeData, load_knowledge
 from app.knowledge.models import CompensationRule, PolicyDoc, ScriptDoc
 
+RESOLUTION_STAGE_LABELS = {
+    "rejected": "已驳回",
+    "refunded": "已退款",
+    "exchanged": "已换货",
+    "repaired": "已维修",
+    "cancelled": "已取消",
+    "closed": "已关闭",
+}
+
 
 def _text_score(query: str, text: str) -> int:
     query = query.strip()
@@ -79,6 +88,7 @@ class KnowledgeRetriever:
         resolution: str | None = None,
         emotion: str | None = None,
         policy_ref: str | None = None,
+        gate_verdict: str | None = None,
     ) -> dict[str, Any] | None:
         best: tuple[int, ScriptDoc] | None = None
         for script in self.data.scripts:
@@ -88,6 +98,13 @@ class KnowledgeRetriever:
             scene_stage = parts[2] if len(parts) > 2 else ""
 
             score = 0
+            script_gate = str(script.metadata.get("gate_verdict") or "").strip()
+            if gate_verdict:
+                if script_gate and script_gate not in {gate_verdict, "any", "通用"}:
+                    continue
+                if script_gate == gate_verdict:
+                    score += 30
+
             if policy_ref and str(script.metadata.get("policy_ref", "")).strip() == policy_ref:
                 score += 6
             if scene_problem == problem_type:
@@ -114,9 +131,14 @@ class KnowledgeRetriever:
             elif "any" in emotions:
                 score += 1
 
-            if resolution and resolution in scene_stage:
-                score += 3
-            elif not resolution and "建议阶段" in scene_stage:
+            script_resolution = str(script.metadata.get("resolution") or "").strip()
+            if resolution:
+                if script_resolution:
+                    score += 6 if script_resolution == resolution else -4
+                stage_label = RESOLUTION_STAGE_LABELS.get(resolution, "")
+                if resolution in scene_stage or (stage_label and stage_label in scene_stage):
+                    score += 3
+            elif "建议阶段" in scene_stage:
                 score += 1
 
             if script.script_id.startswith("SCR-COM-") and score < 6:

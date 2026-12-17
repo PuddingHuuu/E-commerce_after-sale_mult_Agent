@@ -121,12 +121,35 @@ def _human_option() -> AlternativeOption:
 def _is_full_selection(
     order_items: list[dict[str, Any]],
     selected_item_ids: list[int] | None,
+    selected_quantities: dict[int, int] | None = None,
 ) -> bool:
-    all_ids = {int(item["id"]) for item in order_items if item.get("id") is not None}
-    selected = {int(item_id) for item_id in (selected_item_ids or [])}
-    if not all_ids:
+    items = [item for item in order_items if item.get("id") is not None]
+    if not items:
         return False
-    return not selected or selected == all_ids
+    qmap = {
+        int(item_id): int(quantity)
+        for item_id, quantity in (selected_quantities or {}).items()
+        if int(quantity or 0) > 0
+    }
+    selected = {int(item_id) for item_id in (selected_item_ids or [])}
+    if not selected and not qmap:
+        return True
+    selected |= set(qmap.keys())
+    for item in items:
+        remaining = max(
+            0,
+            int(item.get("quantity") or 0) - int(item.get("refund_quantity") or 0),
+        )
+        if remaining <= 0:
+            continue
+        item_id = int(item["id"])
+        if item_id not in selected:
+            return False
+        if qmap:
+            qty = qmap.get(item_id, int(item.get("quantity") or 0))
+            if qty < remaining:
+                return False
+    return True
 
 
 def build_alternative_proposal(
@@ -138,6 +161,7 @@ def build_alternative_proposal(
     allowed_ticket_types: list[str] | tuple[str, ...],
     order_items: list[dict[str, Any]],
     selected_item_ids: list[int] | None,
+    selected_quantities: dict[int, int] | None = None,
     policy_ref: str | None = None,
 ) -> AlternativeProposal | None:
     """根据订单阶段与用户诉求生成替代方案；没有安全替代时返回 None。"""
@@ -151,7 +175,11 @@ def build_alternative_proposal(
     intro = ""
 
     if phase == "in_transit":
-        full_selection = _is_full_selection(order_items, selected_item_ids)
+        full_selection = _is_full_selection(
+            order_items,
+            selected_item_ids,
+            selected_quantities,
+        )
         is_quality_issue = problem_type in {"质量问题", "发错货"}
         is_return_intent = problem_type == "退换货申请" or (
             problem_type == "订单履约" and action == "取消"

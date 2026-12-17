@@ -32,6 +32,7 @@ const orders = ref<Order[]>([])
 const form = reactive({
   order_id: null as number | null,
   order_item_ids: [] as number[],
+  item_quantities: {} as Record<number, number>,
   description: '',
   expected_resolution: '',
 })
@@ -52,12 +53,49 @@ const selectableItems = computed(() =>
 const allSelected = computed(
   () =>
     selectableItems.value.length > 0 &&
-    selectableItems.value.every((item) => form.order_item_ids.includes(item.id)),
+    selectableItems.value.every(
+      (item) =>
+        form.order_item_ids.includes(item.id) &&
+        selectedQuantity(item) >= maxQuantity(item),
+    ),
 )
-const partiallySelected = computed(() => form.order_item_ids.length > 0 && !allSelected.value)
+const partiallySelected = computed(
+  () => form.order_item_ids.length > 0 && !allSelected.value,
+)
+const selectedUnitCount = computed(() =>
+  form.order_item_ids.reduce((total, itemId) => {
+    const item = selectedOrderItems.value.find((entry) => entry.id === itemId)
+    return total + (item ? selectedQuantity(item) : 0)
+  }, 0),
+)
+const selectedEstimatedAmount = computed(() => {
+  let total = 0
+  for (const item of selectedOrderItems.value) {
+    if (!form.order_item_ids.includes(item.id)) continue
+    const totalQty = Number(item.quantity || 0)
+    if (totalQty <= 0) continue
+    total += (Number(item.pay_amount || 0) * selectedQuantity(item)) / totalQty
+  }
+  return total
+})
 
 function isRefunded(item: { refund_quantity: number; quantity: number }): boolean {
   return item.refund_quantity >= item.quantity
+}
+
+function maxQuantity(item: { refund_quantity: number; quantity: number }): number {
+  return Math.max(0, Number(item.quantity || 0) - Number(item.refund_quantity || 0))
+}
+
+function selectedQuantity(item: { id: number; refund_quantity: number; quantity: number }): number {
+  const max = maxQuantity(item)
+  if (max <= 0) return 0
+  const value = Number(form.item_quantities[item.id] ?? max)
+  return Math.min(max, Math.max(1, Number.isFinite(value) ? value : max))
+}
+
+function isItemSelected(itemId: number): boolean {
+  return form.order_item_ids.includes(itemId)
 }
 
 function orderOptionLabel(order: Order): string {
@@ -83,11 +121,59 @@ function initialItemIdsFor(order: Order | null): number[] {
 }
 
 function applyOrderItemSelection(order: Order | null): void {
-  form.order_item_ids = initialItemIdsFor(order)
+  const ids = initialItemIdsFor(order)
+  form.order_item_ids = ids
+  const quantities: Record<number, number> = {}
+  for (const item of order?.items ?? []) {
+    if (ids.includes(item.id)) {
+      quantities[item.id] = maxQuantity(item)
+    }
+  }
+  form.item_quantities = quantities
 }
 
 function toggleAll(value: boolean | string | number): void {
-  form.order_item_ids = Boolean(value) ? selectableItems.value.map((item) => item.id) : []
+  if (Boolean(value)) {
+    form.order_item_ids = selectableItems.value.map((item) => item.id)
+    const quantities: Record<number, number> = {}
+    for (const item of selectableItems.value) {
+      quantities[item.id] = maxQuantity(item)
+    }
+    form.item_quantities = quantities
+  } else {
+    form.order_item_ids = []
+    form.item_quantities = {}
+  }
+}
+
+function toggleItem(
+  item: { id: number; refund_quantity: number; quantity: number },
+  checked: boolean,
+): void {
+  if (isRefunded(item)) return
+  if (checked) {
+    if (!form.order_item_ids.includes(item.id)) {
+      form.order_item_ids = [...form.order_item_ids, item.id]
+    }
+    form.item_quantities = {
+      ...form.item_quantities,
+      [item.id]: form.item_quantities[item.id] ?? maxQuantity(item),
+    }
+  } else {
+    form.order_item_ids = form.order_item_ids.filter((id) => id !== item.id)
+    const next = { ...form.item_quantities }
+    delete next[item.id]
+    form.item_quantities = next
+  }
+}
+
+function updateQuantity(item: { id: number }, value: number | undefined): void {
+  const quantity = Number(value ?? 1)
+  if (!Number.isFinite(quantity) || quantity < 1) return
+  form.item_quantities = {
+    ...form.item_quantities,
+    [item.id]: quantity,
+  }
 }
 
 async function loadOrders(): Promise<void> {
@@ -130,6 +216,7 @@ watch(
     form.expected_resolution = ''
     form.order_id = props.initialOrderId ?? null
     form.order_item_ids = []
+    form.item_quantities = {}
     void loadOrders()
   },
 )
@@ -159,6 +246,24 @@ async function submit(): Promise<void> {
     ElMessage.warning('请至少选择一个需要售后的商品')
     return
   }
+  const items = form.order_item_ids
+    .map((itemId) => selectedOrderItems.value.find((item) => item.id === itemId))
+    .filter((item): item is NonNullable<typeof item> => Boolean(item))
+    .map((item) => ({
+      order_item_id: item.id,
+      quantity: selectedQuantity(item),
+    }))
+  if (items.some((item) => item.quantity <= 0)) {
+    ElMessage.warning('请检查所选商品的退货数量')
+    return
+  }
+  if (items.some((item) => {
+    const orderItem = selectedOrderItems.value.find((entry) => entry.id === item.order_item_id)
+    return orderItem ? item.quantity > maxQuantity(orderItem) : true
+  })) {
+    ElMessage.warning('退货数量不能超过可退数量')
+    return
+  }
   if (form.description.trim().length < 10) {
     ElMessage.warning('请至少用 10 个字描述问题')
     return
@@ -168,6 +273,7 @@ async function submit(): Promise<void> {
     const ticket = await buyerApi.createTicket({
       order_id: form.order_id,
       order_item_ids: form.order_item_ids,
+      items,
       description: form.description.trim(),
       expected_resolution: form.expected_resolution.trim() || null,
     })
@@ -274,20 +380,46 @@ async function submit(): Promise<void> {
             </el-checkbox>
             <span>仅可选择当前订单中的商品</span>
           </div>
-          <el-checkbox-group v-model="form.order_item_ids" class="item-picker__list">
-            <el-checkbox
+          <div class="item-picker__list">
+            <div
               v-for="item in selectedOrderItems"
               :key="item.id"
-              :value="item.id"
-              :disabled="isRefunded(item)"
               class="item-picker__row"
+              :class="{ 'is-selected': isItemSelected(item.id), 'is-refunded': isRefunded(item) }"
             >
-              <span class="item-picker__name">{{ item.product_name }}</span>
-              <span class="item-picker__spec">{{ item.sku_spec || '默认规格' }}</span>
-              <span class="item-picker__amount">×{{ item.quantity }} · {{ formatAmount(item.pay_amount) }}</span>
+              <el-checkbox
+                :model-value="isItemSelected(item.id)"
+                :disabled="isRefunded(item)"
+                @change="(value: string | number | boolean) => toggleItem(item, Boolean(value))"
+              />
+              <div class="item-picker__main">
+                <div class="item-picker__title">
+                  <span class="item-picker__name">{{ item.product_name }}</span>
+                  <span class="item-picker__spec">{{ item.sku_spec || '默认规格' }}</span>
+                </div>
+                <div class="item-picker__meta">
+                  <span>共 {{ item.quantity }} 件</span>
+                  <span>可退 {{ maxQuantity(item) }} 件</span>
+                  <span>{{ formatAmount(item.pay_amount) }}</span>
+                </div>
+              </div>
+              <div v-if="isItemSelected(item.id)" class="item-picker__qty">
+                <span>本次退</span>
+                <el-input-number
+                  :model-value="selectedQuantity(item)"
+                  :min="1"
+                  :max="maxQuantity(item)"
+                  :step="1"
+                  step-strictly
+                  size="small"
+                  controls-position="right"
+                  @change="(value: number | undefined) => updateQuantity(item, value)"
+                />
+                <span>件</span>
+              </div>
               <span v-if="isRefunded(item)" class="item-picker__refunded">已退款</span>
-            </el-checkbox>
-          </el-checkbox-group>
+            </div>
+          </div>
           <p v-if="!selectedOrder" class="warning">请先选择关联订单。</p>
           <p v-else-if="selectedOrderItems.length === 0" class="warning">当前订单暂无商品。</p>
           <p v-else-if="selectableItems.length === 0" class="warning">当前订单商品均已退款。</p>
@@ -319,8 +451,8 @@ async function submit(): Promise<void> {
     </p>
 
     <p v-if="selectedOrder" class="selected-note">
-      当前选择：{{ selectedOrder.order_no }} · 已选 {{ form.order_item_ids.length }} 件商品 ·
-      {{ formatAmount(selectedOrder.payable_amount) }}
+      当前选择：{{ selectedOrder.order_no }} · 已选 {{ form.order_item_ids.length }} 个商品项，共
+      {{ selectedUnitCount }} 件 · 预计商品金额 {{ formatAmount(selectedEstimatedAmount) }}
     </p>
 
     <template #footer>
@@ -573,23 +705,41 @@ async function submit(): Promise<void> {
 
 .item-picker__row {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
+  gap: 10px;
   width: 100%;
+  padding: 8px 4px;
+  border-radius: 8px;
+  transition: background 0.2s ease;
+}
+
+.item-picker__row.is-selected {
+  background: #fff9f4;
+}
+
+.item-picker__row.is-refunded {
+  opacity: 0.65;
+}
+
+.item-picker__row > :deep(.el-checkbox) {
+  flex: none;
   height: auto;
   margin-right: 0;
-  padding: 6px 0;
 }
 
-.item-picker__row :deep(.el-checkbox__input) {
-  margin-top: 1px;
+.item-picker__main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
 }
 
-.item-picker__row :deep(.el-checkbox__label) {
+.item-picker__title {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 4px 8px;
-  width: 100%;
   min-width: 0;
 }
 
@@ -604,13 +754,30 @@ async function submit(): Promise<void> {
   font-size: 11px;
 }
 
-.item-picker__amount {
-  margin-left: auto;
+.item-picker__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
   color: #8a8a93;
   font-size: 11px;
 }
 
+.item-picker__qty {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  color: #8a8a93;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.item-picker__qty :deep(.el-input-number) {
+  width: 84px;
+}
+
 .item-picker__refunded {
+  flex: none;
   color: #b07d62;
   font-size: 11px;
 }

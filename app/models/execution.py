@@ -28,6 +28,7 @@ class TicketExecution(Base):
     status: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
     plan_hash: Mapped[str] = mapped_column(String(64), nullable=False)
     selected_item_ids: Mapped[list[int] | None] = mapped_column(JSON, nullable=True)
+    selected_item_quantities: Mapped[dict[str, int] | None] = mapped_column(JSON, nullable=True)
     planned_refund_amount: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
     actual_refund_amount: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
     return_tracking_no: Mapped[str | None] = mapped_column(String(64), nullable=True)

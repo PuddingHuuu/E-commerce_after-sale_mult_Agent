@@ -9,10 +9,15 @@ from app.agents.graph.persist import persist_node
 from app.agents.graph.state import AfterSaleState
 from app.agents.graph.state_gate import (
     gate_reply_node,
-    route_after_gate,
+    route_after_retrieval,
     state_gate_node,
 )
-from app.agents.graph.verify import retry_node, route_after_verify, verify_node
+from app.agents.graph.verify import (
+    retry_node,
+    route_after_retry,
+    route_after_verify,
+    verify_node,
+)
 from app.agents.reply.agent import reply_node
 from app.agents.retrieval.graph import build_knowledge_retrieval_graph
 
@@ -31,15 +36,15 @@ def build_after_sale_graph():
 
     graph.add_edge(START, "classification")
     graph.add_edge("classification", "state_gate")
+    graph.add_edge("state_gate", "knowledge_retrieval")
     graph.add_conditional_edges(
-        "state_gate",
-        route_after_gate,
+        "knowledge_retrieval",
+        route_after_retrieval,
         {
-            "knowledge_retrieval": "knowledge_retrieval",
+            "reply": "reply",
             "gate_reply": "gate_reply",
         },
     )
-    graph.add_edge("knowledge_retrieval", "reply")
     graph.add_edge("gate_reply", "verify")
     graph.add_edge("reply", "verify")
     graph.add_conditional_edges(
@@ -50,7 +55,14 @@ def build_after_sale_graph():
             "persist": "persist",
         },
     )
-    graph.add_edge("retry_reply", "reply")
+    graph.add_conditional_edges(
+        "retry_reply",
+        route_after_retry,
+        {
+            "reply": "reply",
+            "gate_reply": "gate_reply",
+        },
+    )
     graph.add_edge("persist", END)
     return graph.compile()
 

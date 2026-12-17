@@ -11,6 +11,7 @@ from typing import Any
 from langgraph.graph import END, START, StateGraph
 
 from app.agents.graph.state import AfterSaleState
+from app.core.taxonomy import TICKET_TYPE_RESOLUTION
 from app.knowledge import get_retriever
 
 
@@ -20,18 +21,42 @@ def _knowledge(state: AfterSaleState) -> dict[str, Any]:
 
 def policy_node(state: AfterSaleState) -> dict[str, Any]:
     classification = state.get("classification") or {}
-    policy = get_retriever().get_policy(classification.get("policy_ref"))
-    return {"knowledge": {**_knowledge(state), "policy": policy}}
+    retriever = get_retriever()
+    primary_ref = classification.get("policy_ref")
+    policy = retriever.get_policy(primary_ref)
+
+    option_policies: dict[str, dict[str, Any]] = {}
+    proposal = state.get("proposed_actions") or {}
+    for option in proposal.get("options") or []:
+        ref = str(option.get("policy_ref") or "").strip()
+        if not ref or ref == primary_ref or ref in option_policies:
+            continue
+        doc = retriever.get_policy(ref)
+        if doc:
+            option_policies[ref] = doc
+
+    knowledge = {**_knowledge(state), "policy": policy}
+    if option_policies:
+        knowledge["option_policies"] = option_policies
+    return {"knowledge": knowledge}
 
 
 def scripts_node(state: AfterSaleState) -> dict[str, Any]:
     classification = state.get("classification") or {}
+    gate = state.get("gate") or {}
+    gate_verdict = gate.get("verdict")
+    if gate_verdict == "allow":
+        gate_verdict = None
+    resolution = classification.get("resolution")
+    if gate_verdict and resolution is None:
+        resolution = TICKET_TYPE_RESOLUTION.get(classification.get("ticket_type") or "")
     script = get_retriever().get_script(
         classification.get("problem_type"),
         classification.get("ticket_type"),
-        resolution=classification.get("resolution"),
+        resolution=resolution,
         emotion=state.get("emotion"),
         policy_ref=classification.get("policy_ref"),
+        gate_verdict=gate_verdict,
     )
     return {
         "knowledge": {
@@ -79,6 +104,15 @@ def finalize_node(state: AfterSaleState) -> dict[str, Any]:
         warnings.append(
             f"未找到场景话术：{classification.get('problem_type')} / {classification.get('ticket_type')}"
         )
+    option_policies = knowledge.get("option_policies") or {}
+    proposal = state.get("proposed_actions") or {}
+    missing_option_refs: list[str] = []
+    for option in proposal.get("options") or []:
+        ref = str(option.get("policy_ref") or "").strip()
+        if ref and ref != classification.get("policy_ref") and ref not in option_policies:
+            missing_option_refs.append(ref)
+    for ref in dict.fromkeys(missing_option_refs):
+        warnings.append(f"未找到方案政策条款：{ref}")
 
     citations = {
         "policy_ref": classification.get("policy_ref"),
@@ -87,6 +121,10 @@ def finalize_node(state: AfterSaleState) -> dict[str, Any]:
         "compensation_rule_id": compensation.get("rule_id") if compensation else None,
         "product_ids": product_ids,
     }
+    if option_policies:
+        citations["option_policy_refs"] = {
+            ref: doc.get("path") for ref, doc in option_policies.items()
+        }
     return {"knowledge": {**knowledge, "citations": citations, "warnings": warnings}}
 
 

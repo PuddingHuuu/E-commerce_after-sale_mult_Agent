@@ -63,26 +63,42 @@ def _mask_pii(text: str | None) -> str | None:
     return _PHONE_RE.sub(r"\1****\3", text)
 
 
-def _transfer_after_expiry(db: Session, ticket: Ticket, reason: str) -> None:
-    ticket.ai_reply = "商家未在约定时限内确认本次修改请求，已转平台人工客服继续处理。"
-    try:
-        transfer_ticket_to_human(db, ticket, reason)
-    except Exception:  # noqa: BLE001
-        logger.exception("商家确认超时转人工失败 ticket=%s", ticket.id)
-        ticket.status = TicketStatus.WAITING_HUMAN.value
-        ticket.escalation_reason = reason[:500]
-        ticket.updated_at = datetime.now()
+def _reject_after_expiry(db: Session, ticket: Ticket, now: datetime) -> None:
+    """商家超时未确认：自动结束本次修改申请，不再转平台人工。"""
+    ticket.status = TicketStatus.RESOLVED.value
+    ticket.resolution = "rejected"
+    ticket.resolved_at = now
+    ticket.updated_at = now
+    ticket.escalation_reason = None
+    ticket.ai_reply = (
+        "商家未在约定时限内确认本次修改申请，本次售后申请已超时结束。"
+        "如需继续修改，请重新提交售后申请或直接联系商家。"
+    )
+    data = dict(ticket.ai_result_json or {})
+    confirmation_data = dict(data.get("merchant_confirmation") or {})
+    confirmation_data.update(
+        {
+            "status": CONFIRMATION_EXPIRED,
+            "expired_at": now.isoformat(timespec="seconds"),
+        }
+    )
+    data["merchant_confirmation"] = confirmation_data
+    data["auto_rejected_reason"] = "merchant_confirmation_timeout"
+    ticket.ai_result_json = data
+    order = ticket.order or db.get(Order, ticket.order_id)
+    if order is not None:
+        refresh_order_after_sale_status(db, order)
 
 
 def _expire_one(db: Session, confirmation: MerchantConfirmation, now: datetime) -> None:
+    if confirmation.status != CONFIRMATION_PENDING:
+        return
     confirmation.status = CONFIRMATION_EXPIRED
     ticket = db.get(Ticket, confirmation.ticket_id)
     if ticket is None:
         return
     if ticket.status == TicketStatus.WAITING_MERCHANT.value:
-        _transfer_after_expiry(db, ticket, "商家确认超时，已转平台人工处理")
-        if ticket.order is not None:
-            ticket.order.after_sale_status = "processing"
+        _reject_after_expiry(db, ticket, now)
 
 
 def expire_due_confirmations(
