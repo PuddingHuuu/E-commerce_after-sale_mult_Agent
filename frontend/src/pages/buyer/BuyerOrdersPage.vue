@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { Plus, Search, ShoppingBag } from '@element-plus/icons-vue'
+import { ArrowDown, Plus, Search, ShoppingBag } from '@element-plus/icons-vue'
 import type { Order, Page } from '@/types/api'
 import type { Ticket } from '@/types/api'
 import { buyerApi } from '@/api/buyer'
@@ -13,7 +13,15 @@ import EmptyState from '@/components/common/EmptyState.vue'
 
 const router = useRouter()
 
-const activeTab = ref('all')
+const defaultSelectedTabs = buyerOrderTabs
+  .filter((tab) => tab.key !== 'all' && tab.key !== 'cancelled')
+  .map((tab) => tab.key)
+const selectedTabs = ref<string[]>([...defaultSelectedTabs])
+const activeTab = computed(() => {
+  if (selectedTabs.value.length === 0) return 'all'
+  if (selectedTabs.value.length === 1) return selectedTabs.value[0]
+  return ''
+})
 const keyword = ref('')
 const appliedKeyword = ref('')
 const page = ref(1)
@@ -38,11 +46,25 @@ const tabs = computed(() =>
   })),
 )
 
+const filterOptions = computed(() =>
+  buyerOrderTabs.filter((tab) => tab.key !== 'all'),
+)
+
+const filterTriggerLabel = computed(() => {
+  if (selectedTabs.value.length === 0) return '订单状态'
+  if (selectedTabs.value.length === 1) {
+    const current = buyerOrderTabs.find((tab) => tab.key === selectedTabs.value[0])
+    return current?.label ?? '订单状态'
+  }
+  return `已选 ${selectedTabs.value.length} 项`
+})
+
 async function loadOrders(): Promise<void> {
   loading.value = true
   try {
     result.value = await buyerApi.getOrders({
-      tab: activeTab.value,
+      tab: activeTab.value || 'all',
+      tabs: selectedTabs.value.length ? selectedTabs.value.join(',') : undefined,
       keyword: appliedKeyword.value || undefined,
       page: page.value,
       page_size: pageSize,
@@ -55,8 +77,27 @@ async function loadOrders(): Promise<void> {
 }
 
 function switchTab(key: string): void {
-  if (activeTab.value === key) return
-  activeTab.value = key
+  const next = key === 'all' ? [] : [key]
+  if (
+    next.length === selectedTabs.value.length &&
+    next.every((value, index) => value === selectedTabs.value[index])
+  ) {
+    return
+  }
+  selectedTabs.value = next
+  page.value = 1
+  void loadOrders()
+}
+
+function handleStatusFilterChange(value: Array<string | number | boolean>): void {
+  selectedTabs.value = value.map(String)
+  page.value = 1
+  void loadOrders()
+}
+
+function clearStatusFilter(): void {
+  if (selectedTabs.value.length === 0) return
+  selectedTabs.value = []
   page.value = 1
   void loadOrders()
 }
@@ -113,6 +154,49 @@ onMounted(loadOrders)
       </div>
 
       <div class="order-search">
+        <el-popover
+          placement="bottom-start"
+          :width="200"
+          trigger="click"
+          :teleported="false"
+        >
+          <template #reference>
+            <button
+              type="button"
+              class="order-filter-trigger"
+              :class="{ 'is-active': selectedTabs.length > 0 }"
+            >
+              <span>{{ filterTriggerLabel }}</span>
+              <el-icon><ArrowDown /></el-icon>
+            </button>
+          </template>
+          <div class="order-filter-panel">
+            <div class="order-filter-head">
+              <span>订单状态（可多选）</span>
+              <button
+                type="button"
+                class="order-filter-clear"
+                :disabled="!selectedTabs.length"
+                @click="clearStatusFilter"
+              >
+                清空
+              </button>
+            </div>
+            <el-checkbox-group
+              class="order-filter-options"
+              :model-value="selectedTabs"
+              @change="handleStatusFilterChange"
+            >
+              <el-checkbox
+                v-for="tab in filterOptions"
+                :key="tab.key"
+                :value="tab.key"
+              >
+                {{ tab.label }}
+              </el-checkbox>
+            </el-checkbox-group>
+          </div>
+        </el-popover>
         <el-input
           v-model="keyword"
           :prefix-icon="Search"
@@ -263,8 +347,108 @@ onMounted(loadOrders)
   display: flex;
   align-items: center;
   gap: 8px;
-  max-width: 430px;
+  max-width: 580px;
   padding: 10px 0;
+}
+
+.order-filter-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+  height: 38px;
+  padding: 0 12px;
+  border-radius: 8px;
+  color: #55555f;
+  background: #fafafb;
+  box-shadow: 0 0 0 1px #ececf1 inset;
+  font-size: 13px;
+  cursor: pointer;
+  transition:
+    color 0.2s ease,
+    background 0.2s ease,
+    box-shadow 0.2s ease;
+}
+
+.order-filter-trigger:hover {
+  color: #99664f;
+}
+
+.order-filter-trigger.is-active {
+  color: #99664f;
+  background: #fdf9f6;
+  box-shadow: 0 0 0 1px #d8b8a6 inset;
+}
+
+.order-filter-trigger .el-icon {
+  font-size: 12px;
+  color: #a0a0a8;
+}
+
+.order-filter-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.order-filter-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  color: #92929c;
+}
+
+.order-filter-clear {
+  padding: 0;
+  border: none;
+  color: #b07d62;
+  background: transparent;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.order-filter-clear:disabled {
+  color: #c9c9d1;
+  cursor: not-allowed;
+}
+
+.order-filter-options {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.order-filter-options :deep(.el-checkbox) {
+  height: 30px;
+  margin-right: 0;
+}
+
+.order-filter-options :deep(.el-checkbox__inner) {
+  border-radius: 4px;
+}
+
+.order-filter-options :deep(.el-checkbox__inner:hover) {
+  border-color: #b07d62;
+}
+
+.order-filter-options :deep(.el-checkbox__input.is-checked .el-checkbox__inner) {
+  border-color: #b07d62;
+  background-color: #b07d62;
+}
+
+.order-filter-options :deep(.el-checkbox__label) {
+  font-size: 13px;
+  color: #4b4b55;
+}
+
+.order-filter-options :deep(.el-checkbox__input.is-checked + .el-checkbox__label) {
+  color: #99664f;
+}
+
+.order-search :deep(.el-input) {
+  flex: 1;
+  min-width: 0;
 }
 
 .order-search :deep(.el-input__wrapper) {

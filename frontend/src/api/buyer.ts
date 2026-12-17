@@ -11,6 +11,7 @@ import { apiRequest } from './client'
 
 export interface BuyerOrderQuery {
   tab?: string
+  tabs?: string
   keyword?: string
   page?: number
   page_size?: number

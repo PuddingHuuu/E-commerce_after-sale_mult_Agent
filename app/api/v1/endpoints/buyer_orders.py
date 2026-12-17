@@ -15,6 +15,7 @@ buyer_only = require_roles(Role.CONSUMER)
 @router.get("", response_model=Page[OrderOut])
 def list_orders(
     tab: str = Query(default="all"),
+    tabs: str | None = Query(default=None, description="多个状态分组，逗号分隔"),
     keyword: str | None = Query(default=None),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=10, ge=1, le=50),
@@ -25,6 +26,7 @@ def list_orders(
         db,
         auth.user.id,
         tab=tab,
+        tabs=tabs,
         keyword=keyword,
         page=page,
         page_size=page_size,

@@ -1,5 +1,5 @@
 from fastapi import HTTPException, status
-from sqlalchemy import exists, func, or_, select
+from sqlalchemy import and_, exists, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.constants import ORDER_TABS
@@ -27,11 +27,30 @@ def _buyer_ticket_exists():
     return exists().where(Ticket.order_id == Order.id)
 
 
+def _tab_condition(tab_key: str):
+    if tab_key == "after_sale":
+        return and_(
+            Order.order_status != "cancelled",
+            or_(Order.order_status == "refunding", _buyer_ticket_exists()),
+        )
+    if tab_key in ORDER_TABS:
+        return Order.order_status.in_(ORDER_TABS[tab_key])
+    return None
+
+
+def _parse_selected_tabs(tab: str, tabs: str | None) -> list[str]:
+    selected = [key.strip() for key in (tabs or "").split(",") if key.strip()]
+    if not selected and tab and tab != "all":
+        selected = [tab]
+    return selected
+
+
 def buyer_orders_page(
     db: Session,
     user_id: int,
     *,
     tab: str,
+    tabs: str | None = None,
     keyword: str | None,
     page: int,
     page_size: int,
@@ -51,6 +70,7 @@ def buyer_orders_page(
                 .select_from(Order)
                 .where(
                     Order.user_id == user_id,
+                    Order.order_status != "cancelled",
                     or_(Order.order_status == "refunding", _buyer_ticket_exists()),
                 )
             )
@@ -59,13 +79,13 @@ def buyer_orders_page(
         select(func.count()).select_from(Order).where(Order.user_id == user_id)
     ) or 0
 
-    if tab and tab != "all":
-        if tab == "after_sale":
-            base = base.where(
-                or_(Order.order_status == "refunding", _buyer_ticket_exists())
-            )
-        elif tab in ORDER_TABS:
-            base = base.where(Order.order_status.in_(ORDER_TABS[tab]))
+    conditions = [
+        condition
+        for tab_key in _parse_selected_tabs(tab, tabs)
+        if (condition := _tab_condition(tab_key)) is not None
+    ]
+    if conditions:
+        base = base.where(or_(*conditions))
 
     total = db.scalar(select(func.count()).select_from(base.subquery())) or 0
     orders = db.scalars(
