@@ -81,6 +81,27 @@ const clarifySpecOptions = computed<string[]>(() => {
   const options = ticket.value?.ai_result_json?.classification?.available_specs
   return Array.isArray(options) ? options.filter((item): item is string => Boolean(item)) : []
 })
+const clarifyNeededInfo = computed<string>(() => {
+  const data = ticket.value?.ai_result_json
+  const info = data?.clarification?.needed_info
+  if (typeof info === 'string' && info.trim()) return info.trim()
+  const reason = data?.decision?.reason
+  if (typeof reason === 'string') {
+    const trimmed = reason.trim()
+    if (trimmed && !['需补充信息', '需补充换货规格'].includes(trimmed)) return trimmed
+  }
+  return ''
+})
+const clarifyHint = computed(() =>
+  clarifyNeededInfo.value
+    ? `请补充说明：${clarifyNeededInfo.value}。`
+    : 'AI 还需要一些信息才能继续处理，请补充商品问题、发生时间或期望的处理方式。',
+)
+const clarifyPlaceholder = computed(() =>
+  clarifyNeededInfo.value
+    ? '请在本框中填写上述需要补充的信息，填写后点击“提交补充信息”'
+    : '例如：商品屏幕碎了，开不了机，希望换货',
+)
 const canCancelTicket = computed(() => {
   const status = ticket.value?.status || ''
   if (
@@ -221,7 +242,10 @@ const statusDescription = computed(() => {
     return '系统正在依次执行分类、数据检索和回复生成，通常只需要几秒钟。'
   }
   if (status === 'awaiting_clarification') {
-    return 'AI 暂时无法判断具体处理方式，请补充商品问题、发生时间或期望的处理方式。'
+    if (clarifyNeededInfo.value) {
+      return `AI 还需要您补充说明：${clarifyNeededInfo.value}。请在下方填写后点击“提交补充信息”，AI 会继续为您处理。`
+    }
+    return 'AI 暂时无法判断具体处理方式，请在下方补充商品问题、发生时间或期望的处理方式，填写后点击“提交补充信息”。'
   }
   if (status === 'awaiting_feedback') {
     if (hasPendingSelection.value) {
@@ -681,7 +705,10 @@ onMounted(() => void loadTicket())
               </div>
             </div>
             <p class="clarify-hint">
-              AI 还需要一些信息才能继续处理，请补充商品问题、发生时间或期望的处理方式。
+              {{ clarifyHint }}
+            </p>
+            <p class="clarify-subhint">
+              请在下方输入框中填写需要补充说明的内容，填写后点击“提交补充信息”，AI 会继续为您处理。
             </p>
             <div v-if="clarifySpecOptions.length" class="clarify-options">
               <span>可直接选择目标规格：</span>
@@ -702,7 +729,7 @@ onMounted(() => void loadTicket())
               :rows="3"
               maxlength="1000"
               show-word-limit
-              placeholder="例如：商品屏幕碎了，开不了机，希望换货"
+              :placeholder="clarifyPlaceholder"
             />
             <div class="clarify-actions">
               <el-button
@@ -1227,9 +1254,17 @@ onMounted(() => void loadTicket())
 }
 
 .clarify-hint {
-  margin: 4px 0 12px;
-  color: #6b7280;
+  margin: 4px 0 6px;
+  color: #3f3a42;
+  font-weight: 500;
   line-height: 1.7;
+}
+
+.clarify-subhint {
+  margin: 0 0 12px;
+  color: #8b8b93;
+  font-size: 12px;
+  line-height: 1.6;
 }
 
 .clarify-card {

@@ -167,10 +167,16 @@ def test_vague_ticket_requests_clarification(client, auth_headers, recent_order_
         headers=auth_headers["consumer"],
     )
     assert ticket.status_code == 200
-    assert ticket.json()["conversation_id"] is None
-    assert ticket.json()["status"] == "awaiting_clarification"
-    assert ticket.json()["ticket_type"] == "clarify"
-    assert ticket.json()["resolution"] is None
+    payload = ticket.json()
+    assert payload["conversation_id"] is None
+    assert payload["status"] == "awaiting_clarification"
+    assert payload["ticket_type"] == "clarify"
+    assert payload["resolution"] is None
+    assert "补充信息" in payload["ai_reply"]
+    assert "提交补充信息" in payload["ai_reply"]
+    clarification = payload["ai_result_json"]["clarification"]
+    assert clarification["needed_info"]
+    assert clarification["needed_info"] in payload["ai_reply"]
 
     order = client.get(
         f"/api/v1/platform/orders/{recent_order_id}",

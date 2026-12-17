@@ -6,6 +6,7 @@ import logging
 from datetime import datetime, timedelta
 from typing import Any
 
+from app.agents.clarify import build_clarification_payload
 from app.agents.graph.state import GRAPH_VERSION, AfterSaleState
 from app.agents.graph.tracing import add_run_metadata, current_run_id
 from app.core.config import settings
@@ -135,6 +136,13 @@ def persist_node(state: AfterSaleState) -> dict[str, Any]:
         intent = str(classification.get("intent") or "")
         clarify_limit = 1 if intent == "gibberish" else 2
         clarify_exhausted = ticket_type == "clarify" and len(clarifications) >= clarify_limit
+        clarification = (
+            build_clarification_payload(decision, classification)
+            if ticket_type == "clarify" and not clarify_exhausted
+            else None
+        )
+        if clarification is not None:
+            clarification["round"] = len(clarifications)
         confidence = classification.get("confidence")
         review_required = bool(
             isinstance(confidence, (int, float))
@@ -214,6 +222,7 @@ def persist_node(state: AfterSaleState) -> dict[str, Any]:
             "verify": verify,
             "errors": state.get("errors") or [],
             "emotion": state.get("emotion"),
+            "clarification": clarification,
             "clarifications": clarifications,
             "clarification_round": len(clarifications),
             "original_description": original_description,

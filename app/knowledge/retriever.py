@@ -80,6 +80,15 @@ class KnowledgeRetriever:
     def _scene_parts(script: ScriptDoc) -> list[str]:
         return [part.strip() for part in script.scene.split("/")]
 
+    def get_script_by_id(self, script_id: str | None) -> dict[str, Any] | None:
+        target = str(script_id or "").strip()
+        if not target:
+            return None
+        for script in self.data.scripts:
+            if script.script_id == target:
+                return script.as_dict()
+        return None
+
     def get_script(
         self,
         problem_type: str | None,

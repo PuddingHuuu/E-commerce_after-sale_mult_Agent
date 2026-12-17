@@ -71,6 +71,14 @@ def verify_node(state: AfterSaleState) -> dict[str, Any]:
                 errors.append(f"回复声称已执行，但当前仍处于方案确认阶段：{phrase}")
                 break
 
+    if decision.get("ticket_type") == "clarify":
+        if "补充信息" not in reply or "提交" not in reply:
+            errors.append("澄清回复未明确指引用户在补充信息中填写并提交")
+        needed_info = str(decision.get("reason") or "").strip().rstrip("。；;，,？? ")
+        if needed_info and needed_info not in {"需补充信息", "需补充换货规格"}:
+            if needed_info not in reply:
+                errors.append("澄清回复未包含具体需要补充的信息")
+
     retry_allowed = bool(errors) and int(state.get("retry_count") or 0) < 1
     return {
         "verify": {

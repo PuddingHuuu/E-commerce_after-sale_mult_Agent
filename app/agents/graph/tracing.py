@@ -25,6 +25,14 @@ def configure_langsmith() -> bool:
     os.environ["LANGCHAIN_TRACING_V2"] = "true"
     os.environ["LANGCHAIN_API_KEY"] = settings.langsmith_api_key
     os.environ["LANGCHAIN_PROJECT"] = settings.langsmith_project
+    # langsmith.utils.get_env_var 带 lru_cache；若在设置环境变量前已被调用，
+    # 会缓存“未启用”的结果，这里清空缓存确保本次配置立即生效。
+    try:
+        from langsmith import utils as langsmith_utils
+
+        langsmith_utils.get_env_var.cache_clear()
+    except Exception:
+        pass
     logger.info("LangSmith tracing 已启用，project=%s", settings.langsmith_project)
     return True
 

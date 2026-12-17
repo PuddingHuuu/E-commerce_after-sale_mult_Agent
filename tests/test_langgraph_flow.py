@@ -904,55 +904,69 @@ def test_gate_reject_uses_knowledge_script(client, auth_headers):
     assert "订单未付款，无法发货" in ticket["ai_reply"]
 
 
-def test_gibberish_requests_one_clarification_then_rejects(client, auth_headers, recent_order_id):
+def test_gibberish_submission_rejected_before_classifier(client, auth_headers, recent_order_id):
+    before = client.get(
+        "/api/v1/buyer/tickets",
+        headers=auth_headers["consumer"],
+        params={"page": 1, "page_size": 50},
+    ).json()
+    order_before = client.get(
+        f"/api/v1/platform/orders/{recent_order_id}",
+        headers=auth_headers["platform"],
+    ).json()
+
+    response = client.post(
+        "/api/v1/buyer/tickets",
+        headers=auth_headers["consumer"],
+        json={
+            "order_id": recent_order_id,
+            "description": "asdfghjkl qwerty",
+            "expected_resolution": "",
+        },
+    )
+    assert response.status_code == 422, response.text
+    detail = response.json()["detail"]
+    assert "乱码" in detail or "重新填写" in detail
+
+    after = client.get(
+        "/api/v1/buyer/tickets",
+        headers=auth_headers["consumer"],
+        params={"page": 1, "page_size": 50},
+    ).json()
+    assert after["total"] == before["total"]
+    order_after = client.get(
+        f"/api/v1/platform/orders/{recent_order_id}",
+        headers=auth_headers["platform"],
+    ).json()
+    assert order_after["after_sale_status"] == order_before["after_sale_status"]
+
+
+def test_gibberish_clarification_rejected_and_ticket_can_retry(
+    client, auth_headers, recent_order_id
+):
     ticket_id = _create_ticket(
         client,
         auth_headers,
         recent_order_id,
-        "asdfghjkl qwerty",
-        "",
+        "这个订单有点问题，帮我看看怎么处理比较好。",
+        "帮我看看",
     )
+    rejected = client.post(
+        f"/api/v1/buyer/tickets/{ticket_id}/clarify",
+        headers=auth_headers["consumer"],
+        json={"message": "zxcvbnm hjkl"},
+    )
+    assert rejected.status_code == 422, rejected.text
+    assert "乱码" in rejected.json()["detail"] or "重新填写" in rejected.json()["detail"]
+
     ticket = client.get(
         f"/api/v1/buyer/tickets/{ticket_id}",
         headers=auth_headers["consumer"],
     ).json()
     assert ticket["status"] == "awaiting_clarification"
-    assert ticket["ticket_type"] == "clarify"
-    assert ticket["ai_result_json"]["classification"]["intent"] == "gibberish"
-    assert "无法识别" in ticket["ai_reply"] or "误输入" in ticket["ai_reply"]
+    assert ticket["ai_result_json"]["clarification_round"] == 0
+    assert ticket["ai_result_json"]["clarifications"] == []
 
-    clarified = client.post(
-        f"/api/v1/buyer/tickets/{ticket_id}/clarify",
-        headers=auth_headers["consumer"],
-        json={"message": "zxcvbnm hjkl"},
-    )
-    assert clarified.status_code == 202, clarified.text
-
-    ticket = client.get(
-        f"/api/v1/buyer/tickets/{ticket_id}",
-        headers=auth_headers["consumer"],
-    ).json()
-    assert ticket["status"] == "resolved"
-    assert ticket["ticket_type"] == "reject"
-    assert ticket["resolution"] == "rejected"
-    assert ticket["conversation_id"] is None
-    assert ticket["ai_result_json"]["classification"]["intent"] == "gibberish"
-
-    order = client.get(
-        f"/api/v1/platform/orders/{recent_order_id}",
-        headers=auth_headers["platform"],
-    ).json()
-    assert order["after_sale_status"] == "rejected"
-
-
-def test_gibberish_can_be_corrected_by_clarification(client, auth_headers, recent_order_id):
-    ticket_id = _create_ticket(
-        client,
-        auth_headers,
-        recent_order_id,
-        "asdfghjkl qwerty",
-        "",
-    )
     clarified = client.post(
         f"/api/v1/buyer/tickets/{ticket_id}/clarify",
         headers=auth_headers["consumer"],
@@ -968,6 +982,7 @@ def test_gibberish_can_be_corrected_by_clarification(client, auth_headers, recen
     assert ticket["problem_type"] == "质量问题"
     assert ticket["ticket_type"] == "exchange"
     assert ticket["ai_result_json"]["classification"]["intent"] == "after_sale"
+    assert ticket["ai_result_json"]["clarification_round"] == 1
 
 
 def test_explicit_human_request_hands_off(client, auth_headers, recent_order_id):

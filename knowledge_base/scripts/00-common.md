@@ -75,13 +75,13 @@ effective_date: 2026-12-08
 - gate_verdict: clarify
 - variables: needed_info
 - tone: 礼貌、具体
-- max_length: 100
-- forbidden: 一次索要过多信息
+- max_length: 160
+- forbidden: 一次索要过多信息；只给模糊提示不说明补充方式
 
 **模板**
 
 ```text
-为了更准确地帮您处理，还需要您补充一下：{needed_info}。收到后我们会尽快为您跟进。
+为了更准确地帮您处理，请在页面下方「补充信息」中补充说明：{needed_info}。填写后点击「提交补充信息」，系统会继续为您处理。
 ```
 
 ## 结束语与满意确认

@@ -13,6 +13,7 @@ from app.core.constants import (
     TicketGroup,
     TicketStatus,
 )
+from app.core.input_gate import check_submission
 from app.core.taxonomy import TICKET_TYPE_RESOLUTION
 from app.execution.service import (
     cancel_execution_for_ticket,
@@ -127,6 +128,13 @@ def create_ticket(db: Session, customer_id: int, payload: TicketCreateRequest) -
                     detail="所选商品已退款",
                 )
             selections.append((item_id, remaining))
+
+    submission = check_submission(payload.description, payload.expected_resolution)
+    if not submission.allowed:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=submission.message or "提交内容无效，请重新填写",
+        )
 
     ticket = Ticket(
         ticket_no=f"TMP-{uuid4().hex[:12]}",
@@ -474,6 +482,13 @@ def clarify_ticket(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="售后单不存在")
     if ticket.status != TicketStatus.AWAITING_CLARIFICATION.value:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="当前售后单不需要补充信息")
+
+    submission = check_submission(payload.message)
+    if not submission.allowed:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=submission.message or "提交内容无效，请重新填写",
+        )
 
     data = dict(ticket.ai_result_json or {})
     clarifications = list(data.get("clarifications") or [])

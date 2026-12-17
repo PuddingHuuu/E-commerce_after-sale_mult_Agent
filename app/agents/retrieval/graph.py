@@ -10,6 +10,7 @@ from typing import Any
 
 from langgraph.graph import END, START, StateGraph
 
+from app.agents.clarify import CLARIFY_SCRIPT_ID
 from app.agents.graph.state import AfterSaleState
 from app.core.taxonomy import TICKET_TYPE_RESOLUTION
 from app.knowledge import get_retriever
@@ -50,14 +51,19 @@ def scripts_node(state: AfterSaleState) -> dict[str, Any]:
     resolution = classification.get("resolution")
     if gate_verdict and resolution is None:
         resolution = TICKET_TYPE_RESOLUTION.get(classification.get("ticket_type") or "")
-    script = get_retriever().get_script(
-        classification.get("problem_type"),
-        classification.get("ticket_type"),
-        resolution=resolution,
-        emotion=state.get("emotion"),
-        policy_ref=classification.get("policy_ref"),
-        gate_verdict=gate_verdict,
-    )
+    retriever = get_retriever()
+    if classification.get("ticket_type") == "clarify":
+        # 通用澄清固定使用统一模板，避免地址/规格澄清误命中未付款专属话术。
+        script = retriever.get_script_by_id(CLARIFY_SCRIPT_ID)
+    else:
+        script = retriever.get_script(
+            classification.get("problem_type"),
+            classification.get("ticket_type"),
+            resolution=resolution,
+            emotion=state.get("emotion"),
+            policy_ref=classification.get("policy_ref"),
+            gate_verdict=gate_verdict,
+        )
     return {
         "knowledge": {
             **_knowledge(state),

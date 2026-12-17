@@ -247,7 +247,8 @@ def evaluate_state_gate(
 
     if problem_type == "其他" and normalized_action != "拒绝":
         return GateResult(
-            "clarify", phase, "需补充信息", "当前信息不足，需要用户补充具体诉求",
+            "clarify", phase, "需补充信息",
+            "请写明商品/订单遇到的问题、发生时间，以及期望的处理方式（如退货、换货或维修）",
             tuple(sorted(rule.allowed_ticket_types)),
             tuple(sorted(rule.allowed_resolutions)),
         )

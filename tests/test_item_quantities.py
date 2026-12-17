@@ -359,3 +359,8 @@ def test_text_scope_conflict_requests_clarification(client, auth_headers):
     assert ticket["status"] == "awaiting_clarification"
     assert ticket["ticket_type"] == "clarify"
     assert "勾选" in ticket["ai_reply"] or "数量" in ticket["ai_reply"]
+    assert "测试商品甲" in ticket["ai_reply"]
+    assert "补充说明" in ticket["ai_reply"]
+    assert "提交补充信息" in ticket["ai_reply"]
+    clarification = ticket["ai_result_json"]["clarification"]
+    assert "测试商品甲" in clarification["needed_info"]

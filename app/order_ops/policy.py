@@ -186,7 +186,10 @@ def decide(
 
     # 信息不足时先追问，而不是直接转人工或打回
     if user_wants == "澄清":
-        return Decision("clarify", "none", 0, False, "需补充信息", "请补充问题细节或相关凭证。")
+        return Decision(
+            "clarify", "none", 0, False, "需补充信息",
+            "请写明商品/订单遇到的问题、发生时间，以及期望的处理方式（如退货、换货或维修）",
+        )
 
     # 未付款订单优先按“取消/修改”处理，不进入退款或售后实物流程
     if facts.payment_status == "unpaid" or facts.order_status == "pending_payment":
@@ -331,7 +334,9 @@ def decide(
             return _reject("合规底线", "申请原因不合规，例如索要他人信息、超额索赔或要求违规操作")
         return Decision(
             "clarify", "none", 0, False,
-            "需补充信息", "暂时无法识别具体诉求，请补充问题描述或相关凭证。",
+            "需补充信息",
+            "暂时无法识别您的具体诉求，请写明商品/订单遇到的问题、发生时间，"
+            "以及希望如何处理（如退货、换货或维修）",
         )
 
     # ---------- 8. 兜底 ----------

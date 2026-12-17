@@ -8,11 +8,11 @@
 """
 from __future__ import annotations
 
-import re
 import time
 from typing import Any
 
 from app.core.config import settings
+from app.core.input_gate import looks_like_gibberish
 
 PROBLEM_TYPES = (
     "质量问题",
@@ -58,15 +58,6 @@ HUMAN_REQUEST_HINTS = (
     "不要 AI",
 )
 
-GIBBERISH_KEYBOARD_PATTERNS = (
-    "asdf",
-    "qwer",
-    "zxcv",
-    "hjkl",
-    "uiop",
-    "123456",
-)
-
 
 def _is_human_request(text: str) -> bool:
     lowered = text.lower()
@@ -92,28 +83,6 @@ def _normalize_scope_items(raw: Any) -> list[dict[str, int]]:
         result.append({"order_item_id": item_id, "quantity": quantity})
     return result
 
-
-def _looks_like_gibberish(text: str) -> bool:
-    """规则兜底的明显乱码检测：只拦明显无意义文本，普通短句交给澄清。"""
-    cleaned = re.sub(r"用户补充[（(]\d+[）)]：", " ", text)
-    compact = re.sub(r"\s+", "", cleaned)
-    if not compact:
-        return True
-    meaningful = re.findall(r"[一-鿿A-Za-z0-9]", compact)
-    if not meaningful:
-        return True
-    if len(meaningful) / len(compact) < 0.5:
-        return True
-    if len(compact) >= 4 and len(set(compact)) / len(compact) <= 0.35:
-        return True
-    lowered = compact.lower()
-    if (
-        len(compact) >= 4
-        and not re.search(r"[一-鿿]", compact)
-        and any(pattern in lowered for pattern in GIBBERISH_KEYBOARD_PATTERNS)
-    ):
-        return True
-    return False
 
 # 关键词规则：模型不可用时的兜底
 KEYWORDS: dict[str, tuple[str, ...]] = {
@@ -190,7 +159,7 @@ def _classify_by_rules(text: str) -> dict[str, Any]:
         second = max((v for k, v in scores.items() if k != "订单履约"), default=0)
 
     if top_score == 0:
-        gibberish = _looks_like_gibberish(text)
+        gibberish = looks_like_gibberish(text)
         return {
             "intent": "gibberish" if gibberish else "unclear",
             "problem_type": "其他",

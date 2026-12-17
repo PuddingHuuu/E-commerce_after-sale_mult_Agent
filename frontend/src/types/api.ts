@@ -327,6 +327,11 @@ export interface Ticket {
     }
     proposed_actions?: ProposedActions | null
     selected_action?: SelectedAction | null
+    clarification?: {
+      needed_info?: string
+      source?: string
+      round?: number
+    } | null
     review_required?: boolean
     review_reason?: string | null
     emotion?: string

@@ -4,6 +4,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.agents.graph.tracing import configure_langsmith
 from app.api.v1.router import api_router
 from app.core.config import settings
 from app.db.session import init_db
@@ -13,6 +14,9 @@ logging.basicConfig(
     format="%(asctime)s %(levelname)s %(name)s: %(message)s",
 )
 logger = logging.getLogger(__name__)
+
+# 在服务启动阶段就注入 LangSmith 环境变量，避免运行期首次调用时才配置。
+configure_langsmith()
 
 
 @asynccontextmanager

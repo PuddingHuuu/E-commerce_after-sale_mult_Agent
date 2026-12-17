@@ -225,6 +225,12 @@ def test_unshipped_address_without_target_asks_for_clarification_then_dispatches
     payload = _ticket(client, auth_headers, ticket_id)
     assert payload["status"] == "awaiting_clarification"
     assert "收货地址" in payload["ai_reply"]
+    assert "补充信息" in payload["ai_reply"]
+    assert "提交补充信息" in payload["ai_reply"]
+    assert payload["ai_result_json"]["knowledge"]["script_id"] == "SCR-COM-CLARIFY-001"
+    clarification = payload["ai_result_json"]["clarification"]
+    assert "收货地址" in clarification["needed_info"]
+    assert clarification["needed_info"] in payload["ai_reply"]
     assert payload["merchant_confirmation"] is None
 
     clarified = client.post(

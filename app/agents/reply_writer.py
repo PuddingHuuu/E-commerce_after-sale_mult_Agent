@@ -9,6 +9,10 @@ from __future__ import annotations
 
 from typing import Any
 
+from app.agents.clarify import (
+    CLARIFY_SCRIPT_ID,
+    build_clarify_reply,
+)
 from app.agents.llm_client import llm_client
 from app.core.constants import TICKET_TYPE_LABELS
 
@@ -64,10 +68,7 @@ def _template_reply(problem: dict[str, Any], facts: dict[str, Any], decision: di
             body += f"{freight}。"
         body += "如果您愿意，我们也可以帮您转接人工客服进一步沟通。"
     elif decision["ticket_type"] == "clarify":
-        prompt = str(decision.get("reason") or "").strip()
-        if prompt in {"", "需补充信息", "需补充换货规格"}:
-            prompt = "请描述商品/订单遇到的问题、发生时间，并尽量提供照片或视频。"
-        body = prompt
+        body = build_clarify_reply(decision.get("reason"))
     elif decision["ticket_type"] == "cancel_order":
         body = (
             "已核实该订单尚未付款，尚未进入发货流程。"
@@ -108,6 +109,20 @@ def write_reply(
 
     knowledge 只作为表达参考，不得改变 decision 的结论。
     """
+    # 澄清：固定使用统一模板，明确说明需要补充什么以及在哪里提交，
+    # 不让 LLM 因“禁止要求用户回话”的通用提示漏掉补充说明指引。
+    if decision.get("ticket_type") == "clarify":
+        scripts = (knowledge or {}).get("scripts") or []
+        script = scripts[0] if scripts else {}
+        template = str(script.get("template") or "").strip()
+        if script and script.get("script_id") != CLARIFY_SCRIPT_ID and "{needed_info}" not in template:
+            template = ""
+        return {
+            "reply": build_clarify_reply(decision.get("reason"), template),
+            "source": "template",
+            "model": "clarify-template",
+        }
+
     # 不予受理：直接给打回结论，不要咨询式对话
     if decision.get("ticket_type") == "reject":
         reason = decision.get("reason") or "申请原因不合规"

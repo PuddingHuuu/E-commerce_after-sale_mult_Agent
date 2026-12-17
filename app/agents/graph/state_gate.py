@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from app.agents.clarify import build_clarify_reply
 from app.agents.graph.state import AfterSaleState
 from app.core.taxonomy import TICKET_TYPE_RESOLUTION
 from app.order_ops.alternatives import build_alternative_proposal
@@ -114,7 +115,8 @@ def state_gate_node(state: AfterSaleState) -> dict[str, Any]:
             policy_ref="需补充信息",
             reason=(
                 "您刚才提交的内容似乎无法识别，可能是误输入或乱码。"
-                "请补充商品问题、发生时间或期望的处理方式"
+                "请写明商品/订单遇到的问题、发生时间，以及期望的处理方式"
+                "（如退货、换货或维修）"
             ),
             allowed_ticket_types=gate.allowed_ticket_types,
             allowed_resolutions=gate.allowed_resolutions,
@@ -124,7 +126,10 @@ def state_gate_node(state: AfterSaleState) -> dict[str, Any]:
             verdict="clarify",
             phase=gate.phase,
             policy_ref="需补充信息",
-            reason="请补充具体的商品问题、发生时间或期望的处理方式",
+            reason=(
+                "请写明商品/订单遇到的问题、发生时间，以及期望的处理方式"
+                "（如退货、换货、维修或修改订单）"
+            ),
             allowed_ticket_types=gate.allowed_ticket_types,
             allowed_resolutions=gate.allowed_resolutions,
         )
@@ -346,13 +351,7 @@ def gate_reply_node(state: AfterSaleState) -> dict[str, Any]:
         need_human = False
         resolution = None
         reason = gate_reason
-        if template:
-            reply = _render_template(
-                template,
-                {"needed_info": gate_reason, "reason": gate_reason},
-            )
-        else:
-            reply = f"还需要先确认一下：{gate_reason}。请补充信息后我们再继续处理。"
+        reply = build_clarify_reply(gate_reason, template)
     else:
         ticket_type = "other"
         need_human = True

@@ -122,20 +122,44 @@ def _as_scope_list(scope: dict[int, int]) -> list[dict[str, int]]:
     ]
 
 
+def _item_name(item: dict[str, Any] | None, item_id: int) -> str:
+    name = str((item or {}).get("product_name") or "").strip()
+    return name or f"商品#{item_id}"
+
+
+def _selected_summary(user_scope: dict[int, int], all_items: list[dict[str, Any]]) -> str:
+    by_id = {int(item["id"]): item for item in all_items if item.get("id") is not None}
+    parts = [
+        f"「{_item_name(by_id.get(item_id), item_id)}」×{qty}"
+        for item_id, qty in user_scope.items()
+    ]
+    return "、".join(parts) or "无"
+
+
 def _validate_narrowed(
     scope_items: list[dict[str, int]],
     user_scope: dict[int, int],
+    all_items: list[dict[str, Any]],
 ) -> tuple[dict[int, int] | None, str | None]:
     if not scope_items:
         return None, None
+    by_id = {int(item["id"]): item for item in all_items if item.get("id") is not None}
+    summary = _selected_summary(user_scope, all_items)
     narrowed: dict[int, int] = {}
     for entry in scope_items:
         item_id = int(entry["order_item_id"])
         qty = int(entry["quantity"])
         if item_id not in user_scope:
-            return None, "描述中包含本次未勾选的商品，请先调整勾选范围或补充说明"
+            name = _item_name(by_id.get(item_id), item_id)
+            return None, (
+                f"描述中提到的「{name}」不在本次勾选范围内（已勾选：{summary}）。"
+                "请在补充说明中确认要处理的商品，或重新发起售后调整勾选范围"
+            )
         if qty <= 0 or qty > user_scope[item_id]:
-            return None, "描述中的数量超过本次勾选数量，请确认后再提交"
+            return None, (
+                f"描述中的数量超过本次勾选数量（已勾选：{summary}）。"
+                "请在补充说明中写明实际要退的数量"
+            )
         narrowed[item_id] = qty
     return narrowed or None, None
 
@@ -169,38 +193,56 @@ def _rule_scope_from_text(
             matched_unselected.append(int(item_id))
 
     if matched_unselected and not matched_selected:
-        return None, True, "描述中的商品不在本次勾选范围内，请重新勾选后再提交"
+        unselected_names = "、".join(
+            f"「{_item_name(by_id.get(item_id), item_id)}」" for item_id in matched_unselected
+        )
+        summary = _selected_summary(user_scope, all_items)
+        return None, True, (
+            f"描述中提到的{unselected_names}不在本次勾选范围内（已勾选：{summary}）。"
+            "请在补充说明中确认要处理的商品，或重新发起售后调整勾选范围"
+        )
     if matched_selected and matched_unselected:
-        return None, True, "描述中的商品和勾选范围不一致，请确认后再提交"
+        summary = _selected_summary(user_scope, all_items)
+        unselected_names = "、".join(
+            f"「{_item_name(by_id.get(item_id), item_id)}」" for item_id in matched_unselected
+        )
+        return None, True, (
+            f"描述中同时提到已勾选的商品和未勾选的{unselected_names}（已勾选：{summary}）。"
+            "请在补充说明中写明要处理的商品和数量"
+        )
 
+    summary = _selected_summary(user_scope, all_items)
     quantity = _parse_quantity(text)
     if quantity is None and ("一部分" in text or "部分" in text):
         return None, True, "请说明具体要退哪个商品、退几件"
     if quantity is not None:
         # 单纯提到“退1件”但未指定商品（且勾选了多个）时，需要澄清。
         if not matched_selected and len(selected_ids) > 1:
-            return None, True, "请说明要退哪个商品以及具体数量"
+            return None, True, f"已勾选：{summary}。请说明要退哪个商品以及具体几件"
         targets = matched_selected or sorted(selected_ids)
         if len(targets) > 1 and "各" not in text:
-            return None, True, "无法确定每个商品的数量，请分别说明"
+            return None, True, f"无法确定每个商品的数量（已勾选：{summary}）。请在补充说明中分别写明每个商品退几件"
         result: dict[int, int] = {}
         for item_id in targets:
             max_qty = user_scope[item_id]
             if quantity == "half":
                 qty = max_qty // 2
                 if qty < 1 or max_qty % 2 != 0:
-                    return None, True, "无法按一半拆分数量，请说明具体件数"
+                    return None, True, "无法按一半拆分数量，请在补充说明中写明具体件数"
             else:
                 qty = int(quantity)
             if qty <= 0 or qty > max_qty:
-                return None, True, f"描述中的数量超过勾选数量（最多 {max_qty} 件）"
+                return None, True, (
+                    f"描述中的数量超过本次勾选数量（{_item_name(by_id.get(item_id), item_id)}"
+                    f" 最多可退 {max_qty} 件）。请在补充说明中确认实际要退的数量"
+                )
             result[item_id] = qty
         return result, False, None
 
     if matched_selected:
         return {item_id: user_scope[item_id] for item_id in matched_selected}, False, None
     if "只退" in text or "只要" in text:
-        return None, True, "请说明具体要退哪个商品"
+        return None, True, f"已勾选：{summary}。请说明具体要退哪个商品和数量"
     return None, False, None
 
 
@@ -229,12 +271,16 @@ def resolve_effective_scope(
     )
     if source not in {"llm", "rules"}:
         source = "rules"
+    summary = _selected_summary(user_scope, all_items)
     if source == "llm":
         if classification.get("scope_conflict"):
             return ScopeResolution(
                 effective_scope=_as_scope_list(user_scope),
                 conflict=True,
-                reason="描述中的商品或数量与当前勾选不一致，请确认后再提交",
+                reason=(
+                    f"您本次勾选了{summary}，但描述中的商品或数量与此不一致。"
+                    "请在补充说明中写明要处理的商品名称和件数（如：只退某商品 1 件）"
+                ),
                 source="llm",
             )
         if scope_items:
@@ -243,10 +289,13 @@ def resolve_effective_scope(
                 return ScopeResolution(
                     effective_scope=_as_scope_list(user_scope),
                     conflict=True,
-                    reason="AI 无法确定本次要处理的商品范围，请补充说明具体商品和数量",
+                    reason=(
+                        f"您本次勾选了{summary}，但暂时无法确定描述要处理的具体商品和数量。"
+                        "请在补充说明中写明商品名称和件数"
+                    ),
                     source="llm",
                 )
-            narrowed, error = _validate_narrowed(scope_items, user_scope)
+            narrowed, error = _validate_narrowed(scope_items, user_scope, all_items)
             if error:
                 return ScopeResolution(
                     effective_scope=_as_scope_list(user_scope),

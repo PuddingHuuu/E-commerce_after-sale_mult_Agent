@@ -264,8 +264,8 @@ async function submit(): Promise<void> {
     ElMessage.warning('退货数量不能超过可退数量')
     return
   }
-  if (form.description.trim().length < 10) {
-    ElMessage.warning('请至少用 10 个字描述问题')
+  if (form.description.trim().length < 2) {
+    ElMessage.warning('请至少用 2 个字描述问题')
     return
   }
   submitting.value = true
@@ -433,7 +433,7 @@ async function submit(): Promise<void> {
           :rows="5"
           maxlength="1200"
           show-word-limit
-          placeholder="请描述商品问题、发生时间、当前状态和期望的处理方式，至少 10 个字；换货请写明希望更换的颜色/尺码/型号"
+          placeholder="请描述商品问题、发生时间、当前状态和期望的处理方式，至少 2 个字；换货请写明希望更换的颜色/尺码/型号"
         />
       </el-form-item>
 

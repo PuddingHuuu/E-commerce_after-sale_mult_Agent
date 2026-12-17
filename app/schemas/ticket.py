@@ -16,7 +16,7 @@ class TicketCreateRequest(BaseModel):
     order_id: int
     order_item_ids: list[int] | None = None
     items: list[TicketCreateItem] | None = None
-    description: str = Field(min_length=10, max_length=2000)
+    description: str = Field(min_length=2, max_length=2000)
     expected_resolution: str | None = Field(default=None, max_length=500)
 
 
