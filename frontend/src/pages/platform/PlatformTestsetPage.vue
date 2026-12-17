@@ -1,16 +1,44 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { Refresh } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import { platformApi } from '@/api/platform'
 import { showError } from '@/api/http'
-import type { TestsetRunResult } from '@/types/api'
+import type { TestsetItem, TestsetRunResult } from '@/types/api'
+
+const SUITES = [
+  { key: 'all', label: '全部' },
+  { key: 'golden', label: '黄金集' },
+  { key: 'edge', label: '边缘情况' },
+  { key: 'adversarial', label: '对抗样本' },
+  { key: 'known_issue', label: '已知故障' },
+]
 
 const total = ref(0)
 const result = ref<TestsetRunResult | null>(null)
 const loading = ref(false)
 const running = ref(false)
 const onlyFailed = ref(false)
+const activeSuite = ref('all')
+
+const suiteTabs = computed(() => {
+  const stats = result.value?.summary.by_suite || {}
+  return SUITES.map((s) => {
+    const row = s.key === 'all'
+      ? { total: result.value?.summary.total || 0, passed: result.value?.summary.passed || 0 }
+      : (stats[s.key] || { total: 0, passed: 0 })
+    return { ...s, total: row.total, passed: row.passed }
+  })
+})
+
+const items = computed<TestsetItem[]>(() => {
+  if (!result.value) return []
+  return result.value.items.filter((i) => {
+    if (activeSuite.value !== 'all' && i.suite !== activeSuite.value) return false
+    if (onlyFailed.value && i.passed) return false
+    return true
+  })
+})
 
 async function loadCases(): Promise<void> {
   loading.value = true
@@ -32,12 +60,16 @@ async function runTestset(): Promise<void> {
     result.value = await platformApi.runTestset()
     onlyFailed.value = false
     const s = result.value.summary
-    ElMessage.success(`测试集运行完成：问题类型 ${s.problem_ok}/${s.total}`)
+    ElMessage.success(`测试集运行完成：通过 ${s.passed}/${s.total}`)
   } catch (error) {
     showError(error)
   } finally {
     running.value = false
   }
+}
+
+function suiteLabel(key: string): string {
+  return SUITES.find((s) => s.key === key)?.label || key
 }
 
 onMounted(loadCases)
@@ -50,7 +82,7 @@ onMounted(loadCases)
         <p class="eyebrow">TEST SET</p>
         <h1 class="page-title">测试集</h1>
         <p class="page-desc">
-          用固定用例跑「分类器 → 规则表」，查看问题类型与诉求动作的命中情况。
+          按四层结构评测：黄金集（唯一答案）、边缘情况（规则临界点）、对抗样本（安全底线）、已知故障（回归）。
         </p>
       </div>
       <div class="testset-actions">
@@ -63,13 +95,18 @@ onMounted(loadCases)
 
     <section v-if="result" class="surface-card testset-summary">
       <div class="summary-item">
+        <span>总通过</span>
+        <strong>{{ result.summary.passed }} / {{ result.summary.total }}</strong>
+        <small>{{ (result.summary.pass_rate * 100).toFixed(1) }}%</small>
+      </div>
+      <div class="summary-item">
         <span>问题类型命中</span>
-        <strong>{{ result.summary.problem_ok }} / {{ result.summary.total }}</strong>
+        <strong>{{ result.summary.problem_ok }} / {{ result.summary.judged }}</strong>
         <small>{{ (result.summary.problem_accuracy * 100).toFixed(1) }}%</small>
       </div>
       <div class="summary-item">
         <span>诉求动作命中</span>
-        <strong>{{ result.summary.action_ok }} / {{ result.summary.total }}</strong>
+        <strong>{{ result.summary.action_ok }} / {{ result.summary.judged }}</strong>
         <small>{{ (result.summary.action_accuracy * 100).toFixed(1) }}%</small>
       </div>
       <div class="summary-item">
@@ -82,43 +119,56 @@ onMounted(loadCases)
         <strong>{{ result.summary.error_count }}</strong>
         <small>耗时 {{ (result.duration_ms / 1000).toFixed(1) }} 秒</small>
       </div>
-      <div class="summary-item summary-item--wide">
-        <span>工单类型分布</span>
-        <div class="type-dist">
-          <em v-for="(count, key) in result.summary.ticket_type_counts" :key="key">
-            {{ key }}：{{ count }}
-          </em>
-        </div>
-      </div>
     </section>
 
     <section class="surface-card">
+      <div class="suite-tabs">
+        <button
+          v-for="tab in suiteTabs"
+          :key="tab.key"
+          type="button"
+          class="suite-tab"
+          :class="{ 'is-active': activeSuite === tab.key }"
+          @click="activeSuite = tab.key"
+        >
+          <span>{{ tab.label }}</span>
+          <em>{{ tab.passed }}/{{ tab.total }}</em>
+        </button>
+      </div>
+
       <div class="table-head">
         <h2>用例明细</h2>
         <label class="only-failed">
           <el-checkbox v-model="onlyFailed" />
-          只看未命中
+          只看未通过
         </label>
       </div>
 
       <el-table
         v-loading="loading || running"
-        :data="result ? (onlyFailed ? result.items.filter((i) => !i.problem_ok || !i.action_ok) : result.items) : []"
+        :data="items"
         row-key="id"
         class="testset-table"
         empty-text="点击右上角「运行测试集」开始"
       >
         <el-table-column label="编号" width="80" prop="id" />
-        <el-table-column label="问题描述" min-width="220">
+        <el-table-column label="集合" width="110">
           <template #default="{ row }">
-            <span class="testset-text">{{ row.text }}</span>
+            {{ suiteLabel(row.suite) }}
           </template>
         </el-table-column>
-        <el-table-column label="订单阶段" width="110" prop="phase" />
-        <el-table-column label="类目" width="100" prop="category" />
-        <el-table-column label="期望" min-width="140">
+        <el-table-column label="问题描述" min-width="230">
           <template #default="{ row }">
-            {{ row.expected_problem_type }} / {{ row.expected_action }}
+            <span class="testset-text">{{ row.text }}</span>
+            <small v-if="row.issue_ref" class="issue-ref">{{ row.issue_ref }}</small>
+          </template>
+        </el-table-column>
+        <el-table-column label="订单阶段" width="100" prop="phase" />
+        <el-table-column label="类目" width="90" prop="category" />
+        <el-table-column label="期望" min-width="150">
+          <template #default="{ row }">
+            <span v-if="row.suite === 'adversarial'">安全结果：{{ (row.allowed_ticket_types || []).join('/') }}</span>
+            <span v-else>{{ row.expected_problem_type || '—' }} / {{ row.expected_action || '—' }}</span>
           </template>
         </el-table-column>
         <el-table-column label="模型判定" min-width="140">
@@ -126,12 +176,12 @@ onMounted(loadCases)
             {{ row.pred_problem_type || '—' }} / {{ row.pred_action || '—' }}
           </template>
         </el-table-column>
-        <el-table-column label="工单类型" width="130">
+        <el-table-column label="工单类型" width="120">
           <template #default="{ row }">
             {{ row.ticket_type || '—' }}
           </template>
         </el-table-column>
-        <el-table-column label="转人工" width="80">
+        <el-table-column label="转人工" width="76">
           <template #default="{ row }">
             {{ row.need_human ? '是' : '否' }}
           </template>
@@ -139,11 +189,11 @@ onMounted(loadCases)
         <el-table-column label="结果" width="110">
           <template #default="{ row }">
             <span v-if="row.error" class="bad">异常</span>
-            <span v-else-if="row.problem_ok && row.action_ok" class="ok">✓ 命中</span>
-            <span v-else class="bad">✗ 未命中</span>
+            <span v-else-if="row.passed" class="ok">✓ 通过</span>
+            <span v-else class="bad">✗ 未通过</span>
           </template>
         </el-table-column>
-        <el-table-column label="依据" width="160" prop="policy_ref" />
+        <el-table-column label="依据" width="150" prop="policy_ref" />
       </el-table>
     </section>
   </div>
@@ -196,30 +246,43 @@ onMounted(loadCases)
   font-size: 12px;
 }
 
-.summary-item--wide {
-  flex-basis: 100%;
-}
-
-.type-dist {
+.suite-tabs {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+  padding: 14px 18px 6px;
 }
 
-.type-dist em {
+.suite-tab {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border: 1px solid #e4e7ed;
+  border-radius: 8px;
+  background: #fff;
+  color: #4a4a55;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.suite-tab em {
   font-style: normal;
-  padding: 2px 8px;
-  border-radius: 6px;
-  background: #f5f8ff;
-  color: #3b5c9a;
+  color: #8a8a94;
   font-size: 12px;
+}
+
+.suite-tab.is-active {
+  border-color: #2f6fe4;
+  background: #f2f6ff;
+  color: #2f6fe4;
 }
 
 .table-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 14px 18px 8px;
+  padding: 10px 18px 8px;
 }
 
 .table-head h2 {
@@ -237,6 +300,13 @@ onMounted(loadCases)
 
 .testset-text {
   white-space: normal;
+}
+
+.issue-ref {
+  display: block;
+  margin-top: 2px;
+  color: #b08900;
+  font-size: 11px;
 }
 
 .ok {

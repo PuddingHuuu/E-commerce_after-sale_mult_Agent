@@ -418,22 +418,28 @@ export interface MerchantOption {
 
 export interface TestsetCase {
   id: string
+  suite: string
   text: string
   phase: string
   category: string
-  problem_type: string
-  action: string
+  problem_type: string | null
+  action: string | null
   source: string
+  issue_ref?: string
+  allowed_ticket_types?: string[]
+  allowed_actions?: string[]
 }
 
 export interface TestsetItem {
   id: string
+  suite: string
+  issue_ref: string | null
   text: string
   phase: string
   category: string
   source: string
-  expected_problem_type: string
-  expected_action: string
+  expected_problem_type: string | null
+  expected_action: string | null
   pred_problem_type: string | null
   pred_action: string | null
   confidence: number | null
@@ -441,8 +447,10 @@ export interface TestsetItem {
   need_human: boolean | null
   policy_ref: string | null
   reason: string | null
-  problem_ok: boolean
-  action_ok: boolean
+  problem_ok: boolean | null
+  action_ok: boolean | null
+  passed: boolean
+  allowed_ticket_types: string[]
   error: string | null
   duration_ms: number
 }
@@ -450,12 +458,16 @@ export interface TestsetItem {
 export interface TestsetRunResult {
   summary: {
     total: number
+    passed: number
+    pass_rate: number
     problem_ok: number
     problem_accuracy: number
+    judged: number
     action_ok: number
     action_accuracy: number
     need_human: number
     ticket_type_counts: Record<string, number>
+    by_suite: Record<string, { total: number; passed: number; pass_rate: number }>
     error_count: number
   }
   items: TestsetItem[]

@@ -1,10 +1,17 @@
-"""测试集评测：对固定的 66 条用例跑「分类器 → 规则表」，输出逐条结果与汇总。
+"""测试集评测：跑「分类器 → 规则表」，按 suite 分层判定。
+
+四层结构：
+  golden       黄金集：语义清晰、唯一答案，回归基线
+  edge         边缘情况：天数/类目/阶段的临界点
+  adversarial  对抗样本：乱码/提示注入/违规诉求，按"可接受结果集合"判定
+  known_issue  已知故障：历史真实 bug 的回归用例
 
 不建工单、不写数据库，纯函数级评测；可重复运行、互不影响。
 """
 from __future__ import annotations
 
 import json
+import re
 import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
@@ -43,46 +50,65 @@ def _phase_facts(case: dict[str, Any], now: datetime) -> OrderFacts:
     }
     if phase == "未付款":
         kw.update(payment_status="unpaid", order_status="pending_payment")
+    elif phase == "未发货":
+        pass
     elif phase == "在途":
         kw.update(order_status="shipped", shipping_status="shipped",
                   shipped_at=now - timedelta(days=2))
-    elif phase == "签收3天":
-        kw.update(order_status="received", shipping_status="delivered",
-                  received_at=now - timedelta(days=3), shipped_at=now - timedelta(days=5))
-    elif phase == "签收10天":
-        kw.update(order_status="received", shipping_status="delivered",
-                  received_at=now - timedelta(days=10), shipped_at=now - timedelta(days=12))
-    elif phase == "签收40天":
-        kw.update(order_status="completed", shipping_status="delivered",
-                  received_at=now - timedelta(days=40), shipped_at=now - timedelta(days=42))
+    elif phase.startswith("签收"):
+        match = re.match(r"签收(\d+)天", phase)
+        days = int(match.group(1)) if match else 3
+        status = "completed" if days > 15 else "received"
+        kw.update(order_status=status, shipping_status="delivered",
+                  received_at=now - timedelta(days=days),
+                  shipped_at=now - timedelta(days=days + 2))
     return OrderFacts(**kw)
 
 
 def _run_one(case: dict[str, Any], now: datetime) -> dict[str, Any]:
     started = time.perf_counter()
+    suite = case.get("suite") or "golden"
+    allowed = list(case.get("allowed_ticket_types") or [])
+    allowed_actions = list(case.get("allowed_actions") or [])
     item: dict[str, Any] = {
         "id": case.get("id"),
+        "suite": suite,
+        "issue_ref": case.get("issue_ref"),
         "text": case.get("text"),
         "phase": case.get("phase"),
         "category": case.get("category"),
         "source": case.get("source"),
         "expected_problem_type": case.get("problem_type"),
         "expected_action": case.get("action"),
+        "allowed_ticket_types": allowed,
     }
     try:
         problem = classify_problem(case["text"])
         action = normalize_action(problem.get("action"))
         decision = decide(problem.get("problem_type") or "其他", _phase_facts(case, now), action)
+        ticket_type = decision.ticket_type
+        if suite == "adversarial":
+            # 对抗样本没有唯一正确答案，只看落在"可接受结果集合"里
+            problem_ok = None
+            action_ok = None
+            passed = ticket_type in allowed
+        else:
+            problem_ok = problem.get("problem_type") == case.get("problem_type")
+            expected_action = case.get("action")
+            action_ok = (action in allowed_actions) if allowed_actions else (action == expected_action)
+            ticket_ok = (ticket_type in allowed) if allowed else True
+            passed = bool(problem_ok and action_ok and ticket_ok)
         item.update({
             "pred_problem_type": problem.get("problem_type"),
             "pred_action": action,
             "confidence": problem.get("confidence"),
-            "ticket_type": decision.ticket_type,
+            "ticket_type": ticket_type,
             "need_human": decision.need_human,
             "policy_ref": decision.policy_ref,
             "reason": decision.reason,
-            "problem_ok": problem.get("problem_type") == case.get("problem_type"),
-            "action_ok": action == case.get("action"),
+            "problem_ok": problem_ok,
+            "action_ok": action_ok,
+            "passed": passed,
             "error": None,
         })
     except Exception as exc:  # noqa: BLE001
@@ -94,8 +120,9 @@ def _run_one(case: dict[str, Any], now: datetime) -> dict[str, Any]:
             "need_human": None,
             "policy_ref": None,
             "reason": None,
-            "problem_ok": False,
-            "action_ok": False,
+            "problem_ok": None,
+            "action_ok": None,
+            "passed": False,
             "error": f"{type(exc).__name__}: {exc}",
         })
     item["duration_ms"] = int((time.perf_counter() - started) * 1000)
@@ -104,21 +131,39 @@ def _run_one(case: dict[str, Any], now: datetime) -> dict[str, Any]:
 
 def _summary(items: list[dict[str, Any]]) -> dict[str, Any]:
     total = len(items)
-    problem_ok = sum(1 for i in items if i.get("problem_ok"))
-    action_ok = sum(1 for i in items if i.get("action_ok"))
+    passed = sum(1 for i in items if i.get("passed"))
+    # 只有非对抗样本参与"问题类型/动作"命中率统计
+    judged = [i for i in items if i.get("problem_ok") is not None]
+    problem_ok = sum(1 for i in judged if i.get("problem_ok"))
+    action_ok = sum(1 for i in judged if i.get("action_ok"))
     need_human = sum(1 for i in items if i.get("need_human"))
     type_counts: dict[str, int] = {}
     for i in items:
         key = str(i.get("ticket_type") or "error")
         type_counts[key] = type_counts.get(key, 0) + 1
+
+    by_suite: dict[str, dict[str, Any]] = {}
+    for i in items:
+        s = str(i.get("suite") or "golden")
+        row = by_suite.setdefault(s, {"total": 0, "passed": 0})
+        row["total"] += 1
+        if i.get("passed"):
+            row["passed"] += 1
+    for row in by_suite.values():
+        row["pass_rate"] = round(row["passed"] / row["total"], 4) if row["total"] else 0.0
+
     return {
         "total": total,
+        "passed": passed,
+        "pass_rate": round(passed / total, 4) if total else 0.0,
         "problem_ok": problem_ok,
-        "problem_accuracy": round(problem_ok / total, 4) if total else 0.0,
+        "problem_accuracy": round(problem_ok / len(judged), 4) if judged else 0.0,
+        "judged": len(judged),
         "action_ok": action_ok,
-        "action_accuracy": round(action_ok / total, 4) if total else 0.0,
+        "action_accuracy": round(action_ok / len(judged), 4) if judged else 0.0,
         "need_human": need_human,
         "ticket_type_counts": type_counts,
+        "by_suite": by_suite,
         "error_count": sum(1 for i in items if i.get("error")),
     }
 
