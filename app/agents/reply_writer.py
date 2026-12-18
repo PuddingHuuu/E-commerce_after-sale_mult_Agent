@@ -163,15 +163,18 @@ def write_reply(
 
     policy_context = ""
     script_context = ""
+    semantic_context = ""
     if knowledge:
         policy = knowledge.get("policy") or {}
         policy_context = str(policy.get("body") or "")[:800]
         scripts = knowledge.get("scripts") or []
         if scripts:
             script_context = str(scripts[0].get("template") or "")[:600]
-        # 精确检索没拿到政策时，用语义兜底的命中补位（受开关控制）
+        # 语义检索命中的条款每次都参与；精确政策存在时作为单独补充，不覆盖精确结果
+        semantic_context = _semantic_context(knowledge.get("semantic"))
         if not policy_context:
-            policy_context = _semantic_context(knowledge.get("semantic"))
+            policy_context = semantic_context
+            semantic_context = ""
 
     if llm_client.available:
         sla_hours = decision.get("sla_hours")
@@ -206,6 +209,8 @@ def write_reply(
         )
         if policy_context:
             user_prompt += f"政策原文参考（不得改变结论）：{policy_context}\n"
+        if semantic_context:
+            user_prompt += f"知识库语义检索补充参考（不得改变结论）：{semantic_context}\n"
         if script_context:
             user_prompt += f"标准话术参考（可润色但不得改变结论）：{script_context}\n"
         try:

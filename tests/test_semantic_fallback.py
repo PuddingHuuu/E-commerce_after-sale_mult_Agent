@@ -1,10 +1,10 @@
 # -*- coding: utf-8 -*-
-"""语义兜底节点接线测试。
+"""混合检索主流程接线测试。
 
-验证三件事：
+验证：
 1. 开关关闭时节点完全不生效（保证默认行为不变）
-2. 精确检索全部命中（没有 warning）时不去打扰向量库
-3. 开关打开且确实缺条款时，语义结果写进 knowledge / citations
+2. 开关打开后每次带用户描述的工单都做语义检索（不再只在 warning 时兜底）
+3. 精确结果保留，语义结果写入 knowledge / citations
 """
 
 from __future__ import annotations
@@ -56,18 +56,30 @@ def test_disabled_by_default(monkeypatch, state_with_warning):
     assert called["n"] == 0, "开关关闭时不应该调用向量检索"
 
 
-def test_skip_when_no_warning(monkeypatch):
+def test_runs_even_when_no_warning(monkeypatch):
+    """主检索模式下，精确检索全部命中时向量检索仍然参与。"""
     monkeypatch.setattr(retrieval_graph, "semantic_enabled", lambda: True)
     called = {"n": 0}
 
-    def _boom(*args, **kwargs):
+    def _fake(*args, **kwargs):
         called["n"] += 1
         return FAKE_HITS
 
-    monkeypatch.setattr(retrieval_graph, "semantic_search", _boom)
-    state = {"description": "随便", "knowledge": {"warnings": [], "citations": {}}}
-    assert retrieval_graph.semantic_fallback_node(state) == {}
-    assert called["n"] == 0, "精确检索全命中时不该走语义"
+    monkeypatch.setattr(retrieval_graph, "semantic_search", _fake)
+    state = {
+        "description": "随便",
+        "knowledge": {
+            "policy": {"body": "精确政策"},
+            "warnings": [],
+            "citations": {"policy_ref": "7天无理由"},
+        },
+    }
+    result = retrieval_graph.semantic_fallback_node(state)["knowledge"]
+    assert called["n"] == 1
+    assert result["semantic"] == FAKE_HITS
+    assert result["policy"] == {"body": "精确政策"}
+    assert result["citations"]["policy_ref"] == "7天无理由"
+    assert result["citations"]["semantic_hits"] == [FAKE_HITS[0]["chunk_id"]]
 
 
 def test_hits_written_when_enabled(monkeypatch, state_with_warning):
@@ -133,3 +145,38 @@ def test_semantic_context_empty(monkeypatch):
     monkeypatch.setattr(reply_writer, "semantic_enabled", lambda: True)
     assert reply_writer._semantic_context([]) == ""
     assert reply_writer._semantic_context(None) == ""
+
+
+def test_reply_prompt_contains_semantic_reference_even_with_exact_policy(monkeypatch):
+    """混合检索：即使精确政策存在，语义命中也要作为补充参考进入 prompt。"""
+    from types import SimpleNamespace
+
+    from app.agents import reply_writer
+
+    monkeypatch.setattr(reply_writer, "semantic_enabled", lambda: True)
+
+    captured: dict[str, str] = {}
+
+    class _FakeLLM:
+        available = True
+
+        def chat_json(self, system_prompt, user_prompt, temperature=None):
+            captured["prompt"] = user_prompt
+            return SimpleNamespace(data={"reply": "好的"}, model="fake-llm")
+
+    monkeypatch.setattr(reply_writer, "llm_client", _FakeLLM())
+    result = reply_writer.write_reply(
+        {"problem_type": "质量问题"},
+        {"product_names": ["无线耳机"]},
+        {"ticket_type": "exchange", "freight_payer": "merchant", "policy_ref": "15天质量问题换货", "reason": "测试", "sla_hours": 48},
+        "calm",
+        knowledge={
+            "policy": {"body": "精确政策原文"},
+            "scripts": [],
+            "semantic": [{"title": "15天质量问题换货", "text": "语义命中条款正文"}],
+        },
+    )
+    assert result["source"] == "llm"
+    assert "精确政策原文" in captured["prompt"]
+    assert "知识库语义检索补充参考" in captured["prompt"]
+    assert "语义命中条款正文" in captured["prompt"]

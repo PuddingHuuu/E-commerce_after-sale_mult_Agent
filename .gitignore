@@ -49,3 +49,5 @@ knowledge_base/.index/
 
 # 测试临时目录
 tests/.tmp_knowledge/
+tests/.tmp_chroma/
+scripts/.tmp_eval_chroma/

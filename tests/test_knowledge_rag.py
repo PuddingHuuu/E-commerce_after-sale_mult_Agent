@@ -160,6 +160,7 @@ def test_semantic_search_degrades_when_index_missing(monkeypatch, tmp_dir):
     """索引不存在时必须返回空列表，而不是抛异常拖垮主流程。"""
     from app.knowledge import semantic
 
+    monkeypatch.setenv("VECTOR_STORE_BACKEND", "json")
     monkeypatch.setenv("KNOWLEDGE_INDEX_PATH", str(tmp_dir / "not_exists.json"))
     semantic.reload_index()
     try:

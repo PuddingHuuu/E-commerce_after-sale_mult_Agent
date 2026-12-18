@@ -140,36 +140,36 @@ def finalize_node(state: AfterSaleState) -> dict[str, Any]:
 
 
 def semantic_fallback_node(state: AfterSaleState) -> dict[str, Any]:
-    """语义兜底：精确检索留了 warning 时，用向量检索补位。
+    """混合检索中的向量检索节点（主检索模式下每次参与）。
 
-    触发条件（同时满足）：
-        1. 开关 SEMANTIC_RETRIEVAL_ENABLED 打开（默认关闭）；
-        2. 前一步 finalize 记录了 warning（说明精确检索没查到条款/话术）；
-        3. 工单里有用户原话。
+    触发条件：
+        1. 开关 SEMANTIC_RETRIEVAL_ENABLED 打开（默认关闭，关闭时行为完全不变）；
+        2. 工单里有用户描述。
 
-    结果写入 ``knowledge["semantic"]`` 与 ``citations["semantic_hits"]``，
-    并清掉对应的 warning。**不改动** policy/scripts 的结构，避免影响回复 Agent。
+    精确检索已经在前面完成，其结果保留在 policy/scripts/compensation 中；
+    本节点额外调用向量检索，把命中的条款写入 knowledge["semantic"] 与
+    citations["semantic_hits"]，不会覆盖精确结果，也不改变已经确定的处置结论。
     """
     if not semantic_enabled():
-        return {}
-
-    knowledge = _knowledge(state)
-    warnings: list[str] = list(knowledge.get("warnings") or [])
-    if not warnings:
         return {}
 
     query = (state.get("description") or "").strip()
     if not query:
         return {}
 
-    hits = semantic_search(query, top_k=3, doc_types=("policy", "script"))
+    knowledge = _knowledge(state)
+    hits = semantic_search(
+        query,
+        top_k=5,
+        doc_types=("policy", "script", "compensation"),
+    )
     if not hits:
         return {}
 
     citations = dict(knowledge.get("citations") or {})
     citations["semantic_hits"] = [hit["chunk_id"] for hit in hits]
     logger.info(
-        "语义兜底命中 %d 条 ticket=%s top=%s",
+        "语义检索命中 %d 条 ticket=%s top=%s",
         len(hits),
         state.get("ticket_no"),
         hits[0].get("chunk_id"),
@@ -179,8 +179,6 @@ def semantic_fallback_node(state: AfterSaleState) -> dict[str, Any]:
             **knowledge,
             "semantic": hits,
             "citations": citations,
-            # 已经用语义补到了依据，剩下没命中的 warning 保留原样
-            "warnings": warnings,
         }
     }
 
