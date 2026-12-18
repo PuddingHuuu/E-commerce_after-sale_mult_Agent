@@ -481,6 +481,11 @@ export interface TestsetSandboxExtra {
   state_errors?: string[]
   checks?: Record<string, boolean>
   flow_ok?: boolean
+  entry_gate?: string | null
+  entry_code?: string | null
+  entry_message?: string | null
+  intent?: string | null
+  comfort_options?: string[] | null
 }
 
 export interface TestsetCaseResult {
@@ -499,6 +504,8 @@ export interface TestsetCaseResult {
   allowed_actions: string[]
   pred_problem_type: string | null
   pred_action: string | null
+  pred_intent?: string | null
+  entry_gate?: string | null
   confidence: number | null
   ticket_type: string | null
   need_human: boolean | null
@@ -523,6 +530,14 @@ export interface TestsetCase {
   action: string | null
   source: string
   issue_ref?: string
+  intent?: string | null
+  policy_ref?: string | null
+  expected_entry_gate?: string | null
+  expected_need_human?: boolean | null
+  expected_script_id?: string | null
+  expected_options_contains?: string[]
+  expected_options_not_contains?: string[]
+  items?: { category?: string | null; quantity?: number; selected_quantity?: number }[]
   allowed_ticket_types?: string[]
   allowed_actions?: string[]
   latest?: TestsetCaseResult | null

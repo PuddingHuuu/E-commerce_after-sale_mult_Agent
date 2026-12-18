@@ -255,6 +255,14 @@ function formatChecks(checks: Record<string, boolean> | undefined): { key: strin
     agent_runs_complete: 'Agent 轨迹完整',
     no_state_errors: '流程无报错',
     verify_passed: '结果校验通过',
+    ticket_context_used: '静态上下文已注入',
+    entry_gate_reject: '输入门禁已拦截',
+    intent_ok: '意图判定命中',
+    policy_ok: '政策依据命中',
+    script_ok: '话术脚本命中',
+    options_ok: '安抚选项命中',
+    need_human_ok: '转人工判定命中',
+    entry_ok: '入口门禁判定命中',
   }
   return Object.entries(checks).map(([key, ok]) => ({ key: labels[key] || key, ok }))
 }
@@ -452,6 +460,9 @@ onMounted(loadCases)
             <div><dt>类目</dt><dd>{{ detailCase.category }}</dd></div>
             <div><dt>来源</dt><dd>{{ detailCase.source || '—' }}</dd></div>
             <div><dt>期望</dt><dd>{{ formatExpected(detailCase) }}</dd></div>
+            <div v-if="detailCase.intent"><dt>期望意图</dt><dd>{{ detailCase.intent }}</dd></div>
+            <div v-if="detailCase.policy_ref"><dt>期望政策</dt><dd>{{ detailCase.policy_ref }}</dd></div>
+            <div v-if="detailCase.expected_entry_gate"><dt>入口门禁</dt><dd>{{ detailCase.expected_entry_gate }}</dd></div>
           </dl>
         </section>
 
@@ -468,6 +479,8 @@ onMounted(loadCases)
             </div>
             <dl class="detail-grid">
               <div><dt>模型判定</dt><dd>{{ detailResult.pred_problem_type || '—' }} / {{ detailResult.pred_action || '—' }}</dd></div>
+              <div v-if="detailResult.pred_intent"><dt>意图识别</dt><dd>{{ detailResult.pred_intent }}</dd></div>
+              <div v-if="detailResult.entry_gate"><dt>输入门禁</dt><dd>{{ detailResult.entry_gate === 'reject' ? '入口拦截（422）' : '通过' }}</dd></div>
               <div><dt>置信度</dt><dd>{{ detailResult.confidence ?? '—' }}</dd></div>
               <div><dt>工单类型</dt><dd>{{ detailResult.ticket_type || '—' }}</dd></div>
               <div><dt>转人工</dt><dd>{{ detailResult.need_human ? '是' : '否' }}</dd></div>
@@ -479,7 +492,7 @@ onMounted(loadCases)
           </section>
 
           <template v-if="detailExtra">
-            <section class="detail-card">
+            <section v-if="detailExtra.ticket || detailExtra.order" class="detail-card">
               <h4>完整流程 · 最终工单与订单</h4>
               <dl class="detail-grid">
                 <div><dt>工单终态</dt><dd>{{ detailTicketStatus }}（{{ detailExtra.ticket?.status || '—' }}）</dd></div>
@@ -513,7 +526,7 @@ onMounted(loadCases)
               </p>
             </section>
 
-            <section class="detail-card">
+            <section v-if="detailExtra.agent_runs?.length" class="detail-card">
               <h4>Agent 轨迹</h4>
               <el-table :data="detailExtra.agent_runs || []" size="small">
                 <el-table-column label="#" width="44" prop="sequence" />

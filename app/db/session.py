@@ -147,6 +147,24 @@ def _ensure_ticket_execution_columns() -> None:
             conn.execute(text("ALTER TABLE ticket_executions ADD COLUMN selected_item_quantities JSON"))
 
 
+def _ensure_testset_columns() -> None:
+    """轻量迁移：给已存在的 testset_case_results 表补意图/入口门禁字段。"""
+    from sqlalchemy import inspect, text
+
+    inspector = inspect(engine)
+    if "testset_case_results" not in inspector.get_table_names():
+        return
+    existing = {col["name"] for col in inspector.get_columns("testset_case_results")}
+    additions = {
+        "pred_intent": "ALTER TABLE testset_case_results ADD COLUMN pred_intent VARCHAR(32)",
+        "entry_gate": "ALTER TABLE testset_case_results ADD COLUMN entry_gate VARCHAR(16)",
+    }
+    with engine.begin() as conn:
+        for column, ddl in additions.items():
+            if column not in existing:
+                conn.execute(text(ddl))
+
+
 def init_db() -> None:
     from app.db.seed import seed_demo_data
 
@@ -155,5 +173,6 @@ def init_db() -> None:
     _ensure_merchant_confirmation_columns()
     _ensure_ticket_order_item_columns()
     _ensure_ticket_execution_columns()
+    _ensure_testset_columns()
     with SessionLocal() as db:
         seed_demo_data(db)

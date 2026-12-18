@@ -170,7 +170,10 @@ def _classify_by_rules(text: str) -> dict[str, Any]:
             "model": "keyword-rules",
         }
 
-    scores = {name: sum(1 for w in words if w in text) for name, words in KEYWORDS.items()}
+    keyword_text = text
+    for phrase in ("什么破", "破玩意", "破东西", "破服务", "破客服"):
+        keyword_text = keyword_text.replace(phrase, "")
+    scores = {name: sum(1 for w in words if w in keyword_text) for name, words in KEYWORDS.items()}
     ranked = sorted(scores.items(), key=lambda kv: kv[1], reverse=True)
     top, top_score = ranked[0]
     second = ranked[1][1] if len(ranked) > 1 else 0

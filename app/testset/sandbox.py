@@ -2,6 +2,7 @@
 
 主库只读取商品主数据，其余（订单、工单、会话、商家确认、执行单、Agent 轨迹）
 全部写入该用例专属的内存库，评测结束即丢弃，不污染任何线上数据。
+入口先经过与真实建单一致的输入门禁与静态上下文构造。
 """
 from __future__ import annotations
 
@@ -19,6 +20,7 @@ from sqlalchemy.pool import StaticPool
 from app.agents.graph.runner import get_graph
 from app.agents.graph.state import GRAPH_VERSION
 from app.core.constants import TicketStatus
+from app.core.input_gate import check_submission
 from app.core.taxonomy import normalize_action
 from app.db.base import Base
 from app.db.session import SessionLocal, use_session_factory
@@ -35,17 +37,19 @@ from app.models import (
     User,
 )
 from app.order_ops import create_order
+from app.order_ops.context import build_ticket_context, hydrate_ticket_context
 from app.testset.evaluator import score_case
 
 SANDBOX_SHOP_ID = 0
 SANDBOX_USER_LOGIN = "testset-sandbox-user"
+CATEGORY_ALIASES = {"服装": "服饰"}
 
 
 def _product_snapshot() -> list[dict[str, Any]]:
     """从主库只读复制商品与 SKU 快照，用于沙箱库初始化。"""
     db = SessionLocal()
     try:
-        products = db.scalars(select(Product)).all()
+        products = db.scalars(select(Product).order_by(Product.id)).all()
         return [
             {
                 "id": product.id,
@@ -124,15 +128,45 @@ def _seed_products(db, products: list[dict[str, Any]]) -> None:
 def _pick_product(
     products: list[dict[str, Any]], category: str | None
 ) -> tuple[dict[str, Any], dict[str, Any]] | None:
+    target = CATEGORY_ALIASES.get(category or "", category)
     candidates = products
-    if category:
-        matched = [p for p in products if p["category"] == category and p["skus"]]
+    if target:
+        matched = [p for p in products if p["category"] == target and p["skus"]]
         if matched:
             candidates = matched
     for product in candidates:
         if product["skus"]:
             return product, product["skus"][0]
     return None
+
+
+def _case_items_specs(case: dict[str, Any]) -> list[dict[str, Any]]:
+    raw = case.get("items")
+    if isinstance(raw, list) and raw:
+        specs: list[dict[str, Any]] = []
+        for entry in raw:
+            if not isinstance(entry, dict):
+                continue
+            quantity = max(1, int(entry.get("quantity") or 1))
+            selected = int(entry.get("selected_quantity", quantity) or 0)
+            specs.append(
+                {
+                    "category": entry.get("category") or case.get("category"),
+                    "quantity": quantity,
+                    "selected_quantity": max(0, min(selected, quantity)),
+                }
+            )
+        if specs:
+            return specs
+    quantity = max(1, int(case.get("quantity") or 1))
+    selected = int(case.get("selected_quantity", quantity) or 0)
+    return [
+        {
+            "category": case.get("category"),
+            "quantity": quantity,
+            "selected_quantity": max(0, min(selected, quantity)),
+        }
+    ]
 
 
 def _order_fields(case: dict[str, Any], now: datetime) -> dict[str, Any]:
@@ -194,22 +228,77 @@ def _base_item(case: dict[str, Any]) -> dict[str, Any]:
         "expected_action": case.get("action"),
         "allowed_ticket_types": list(case.get("allowed_ticket_types") or []),
         "allowed_actions": list(case.get("allowed_actions") or []),
+        "pred_intent": None,
+        "entry_gate": "pass",
         "extra_json": None,
     }
+
+
+def _entry_rejected_item(case: dict[str, Any], item: dict[str, Any], gate_check, started: float) -> dict[str, Any]:
+    scored = score_case(case, None, None, "input_rejected", entry_gate="reject")
+    item.update(
+        {
+            "pred_problem_type": None,
+            "pred_action": None,
+            "pred_intent": None,
+            "entry_gate": "reject",
+            "confidence": None,
+            "ticket_type": "input_rejected",
+            "need_human": False,
+            "policy_ref": gate_check.code,
+            "reason": gate_check.message,
+            "problem_ok": scored["problem_ok"],
+            "action_ok": scored["action_ok"],
+            "passed": scored["passed"],
+            "error": None,
+            "extra_json": _jsonable(
+                {
+                    "entry_gate": "reject",
+                    "entry_code": gate_check.code,
+                    "entry_message": gate_check.message,
+                    "checks": {"entry_gate_reject": scored["passed"]},
+                }
+            ),
+        }
+    )
+    item["duration_ms"] = int((time.perf_counter() - started) * 1000)
+    return item
 
 
 def run_sandbox_case(case: dict[str, Any]) -> dict[str, Any]:
     """在独立沙箱库中运行单条用例的完整 LangGraph 流程。"""
     started = time.perf_counter()
     item = _base_item(case)
+    text = str(case.get("text") or "")
+    entry_check = check_submission(text)
+    if not entry_check.allowed:
+        return _entry_rejected_item(case, item, entry_check, started)
+
     engine = None
     try:
         now = datetime.now()
         products = _product_snapshot()
-        picked = _pick_product(products, case.get("category"))
-        if picked is None:
-            raise RuntimeError("主库没有可用的商品数据，无法构造沙箱订单")
-        product, sku = picked
+        specs = _case_items_specs(case)
+        resolved: list[tuple[dict[str, Any], dict[str, Any], int, int]] = []
+        order_payload: list[dict[str, Any]] = []
+        for spec in specs:
+            picked = _pick_product(products, spec.get("category"))
+            if picked is None:
+                raise RuntimeError("主库没有可用的商品数据，无法构造沙箱订单")
+            product, sku = picked
+            quantity = int(spec["quantity"])
+            selected_quantity = int(spec["selected_quantity"])
+            resolved.append((product, sku, quantity, selected_quantity))
+            order_payload.append(
+                {
+                    "product_id": product["id"],
+                    "sku_id": sku["sku_id"],
+                    "product_name": product["name"],
+                    "sku_spec": sku["spec"],
+                    "unit_price": sku["price"],
+                    "quantity": quantity,
+                }
+            )
 
         engine, sandbox_factory = _create_sandbox_engine()
         db = sandbox_factory()
@@ -229,16 +318,7 @@ def run_sandbox_case(case: dict[str, Any]) -> dict[str, Any]:
                 db,
                 user_id=sandbox_user.id,
                 shop_id=SANDBOX_SHOP_ID,
-                items=[
-                    {
-                        "product_id": product["id"],
-                        "sku_id": sku["sku_id"],
-                        "product_name": product["name"],
-                        "sku_spec": sku["spec"],
-                        "unit_price": sku["price"],
-                        "quantity": 1,
-                    }
-                ],
+                items=order_payload,
                 receiver_name="沙箱测试",
                 receiver_phone="13800000000",
                 receiver_province="上海市",
@@ -248,50 +328,78 @@ def run_sandbox_case(case: dict[str, Any]) -> dict[str, Any]:
                 payment_method="wechat",
                 **_order_fields(case, now),
             )
-            order_item = order.items[0]
 
             ticket = Ticket(
                 ticket_no=f"SBX{uuid4().hex[:12].upper()}",
                 customer_id=sandbox_user.id,
                 order_id=order.id,
-                subject=str(case.get("text") or "")[:60],
-                description=str(case.get("text") or ""),
+                subject=text[:60],
+                description=text,
                 expected_resolution=None,
                 status=TicketStatus.AI_PROCESSING.value,
                 priority="normal",
             )
             db.add(ticket)
             db.flush()
-            db.add(
-                TicketOrderItem(
-                    ticket_id=ticket.id,
-                    order_item_id=order_item.id,
-                    quantity=1,
+
+            selections: list[tuple[int, int]] = []
+            for order_item, (_, _, quantity, selected_quantity) in zip(order.items, resolved):
+                safe_selected = max(0, min(selected_quantity, quantity))
+                if safe_selected > 0:
+                    db.add(
+                        TicketOrderItem(
+                            ticket_id=ticket.id,
+                            order_item_id=order_item.id,
+                            quantity=safe_selected,
+                        )
+                    )
+                    selections.append((order_item.id, safe_selected))
+            if not selections and order.items:
+                first = order.items[0]
+                first_qty = max(1, int(first.quantity or 1))
+                db.add(
+                    TicketOrderItem(
+                        ticket_id=ticket.id,
+                        order_item_id=first.id,
+                        quantity=first_qty,
+                    )
                 )
-            )
+                selections = [(first.id, first_qty)]
+
+            context = build_ticket_context(db, order, selections)
+            ticket.input_context_json = context
             order.after_sale_status = "processing"
             db.commit()
+
             ticket_id = ticket.id
             ticket_no = ticket.ticket_no
             order_id = order.id
-            order_item_id = order_item.id
             user_id = sandbox_user.id
+            order_item_ids = [item_id for item_id, _ in selections]
+            order_item_quantities = {item_id: qty for item_id, qty in selections}
+            hydrated = hydrate_ticket_context(context, order)
         finally:
             db.close()
 
+        context_used = hydrated is not None
         state: dict[str, Any] = {
             "ticket_id": ticket_id,
             "ticket_no": ticket_no,
             "order_id": order_id,
-            "order_item_ids": [order_item_id],
-            "order_item_quantities": {order_item_id: 1},
+            "order_item_ids": order_item_ids,
+            "order_item_quantities": order_item_quantities,
             "customer_id": user_id,
-            "description": str(case.get("text") or ""),
+            "description": text,
             "expected_resolution": None,
             "graph_version": GRAPH_VERSION,
             "errors": [],
             "retry_count": 0,
         }
+        if hydrated is not None:
+            order_facts, products_state = hydrated
+            state["order_facts"] = order_facts
+            state["products"] = products_state
+
         config = {
             "run_name": f"testset-sandbox-{case.get('id')}",
             "tags": ["testset", "sandbox"],
@@ -331,30 +439,62 @@ def run_sandbox_case(case: dict[str, Any]) -> dict[str, Any]:
             verify = dict(final_state.get("verify") or {})
             knowledge = dict(final_state.get("knowledge") or {})
             state_errors = list(final_state.get("errors") or [])
+            knowledge_policy = knowledge.get("policy") or {}
+            knowledge_scripts = knowledge.get("scripts") or []
 
             pred_problem_type = classification.get("problem_type")
             pred_action = normalize_action(classification.get("action"))
+            pred_intent = classification.get("intent")
             ticket_type = ticket.ticket_type or decision.get("ticket_type") or classification.get("ticket_type")
             need_human = bool(
                 decision.get("need_human")
                 or ticket.status in {TicketStatus.WAITING_HUMAN.value, TicketStatus.HUMAN_PROCESSING.value}
             )
-            scored = score_case(case, pred_problem_type, pred_action, ticket_type)
+            policy_ref = (
+                decision.get("policy_ref")
+                or classification.get("policy_ref")
+                or knowledge_policy.get("policy_ref")
+            )
+            script_id = knowledge_scripts[0].get("script_id") if knowledge_scripts else None
+            ticket_result = (ticket.ai_result_json or {}).get("ticket_result") or {}
+            comfort_options = ticket_result.get("comfort_options")
+            scored = score_case(
+                case,
+                pred_problem_type,
+                pred_action,
+                ticket_type,
+                intent=pred_intent,
+                entry_gate="pass",
+                policy_ref=policy_ref,
+                script_id=script_id,
+                options=comfort_options,
+                need_human=need_human,
+                check_retrieval=True,
+                check_options=True,
+            )
 
             status_ok = ticket.status != TicketStatus.AI_PROCESSING.value
             reply_ok = bool(ticket.ai_reply)
             runs_ok = len(runs) >= 7
             errors_ok = not state_errors
-            flow_ok = bool(status_ok and reply_ok and runs_ok and errors_ok)
+            flow_ok = bool(status_ok and reply_ok and runs_ok and errors_ok and context_used)
             checks = {
                 "status_finalized": status_ok,
                 "reply_present": reply_ok,
                 "agent_runs_complete": runs_ok,
                 "no_state_errors": errors_ok,
                 "verify_passed": bool(verify.get("passed")),
+                "ticket_context_used": context_used,
+                "intent_ok": bool(scored.get("intent_ok")),
+                "policy_ok": bool(scored.get("policy_ok")),
+                "script_ok": bool(scored.get("script_ok")),
+                "options_ok": bool(scored.get("options_ok")),
+                "need_human_ok": bool(scored.get("need_human_ok")),
             }
 
             extra = {
+                "entry_gate": "pass",
+                "intent": pred_intent,
                 "ticket": {
                     "status": ticket.status,
                     "ticket_type": ticket.ticket_type,
@@ -379,13 +519,10 @@ def run_sandbox_case(case: dict[str, Any]) -> dict[str, Any]:
                 "knowledge": {
                     "citations": knowledge.get("citations"),
                     "warnings": list(knowledge.get("warnings") or []),
-                    "policy": (knowledge.get("policy") or {}).get("policy_ref")
-                    if knowledge.get("policy")
-                    else None,
-                    "script_id": (knowledge.get("scripts") or [{}])[0].get("script_id")
-                    if knowledge.get("scripts")
-                    else None,
+                    "policy": knowledge_policy.get("policy_ref") if knowledge_policy else None,
+                    "script_id": script_id,
                 },
+                "comfort_options": comfort_options,
                 "agent_runs": [
                     {
                         "agent_name": run.agent_name,
@@ -432,10 +569,12 @@ def run_sandbox_case(case: dict[str, Any]) -> dict[str, Any]:
             item.update({
                 "pred_problem_type": pred_problem_type,
                 "pred_action": pred_action,
+                "pred_intent": pred_intent,
+                "entry_gate": "pass",
                 "confidence": classification.get("confidence"),
                 "ticket_type": ticket_type,
                 "need_human": need_human,
-                "policy_ref": decision.get("policy_ref") or classification.get("policy_ref"),
+                "policy_ref": policy_ref,
                 "reason": decision.get("reason"),
                 "problem_ok": scored["problem_ok"],
                 "action_ok": scored["action_ok"],
@@ -449,6 +588,8 @@ def run_sandbox_case(case: dict[str, Any]) -> dict[str, Any]:
         item.update({
             "pred_problem_type": None,
             "pred_action": None,
+            "pred_intent": None,
+            "entry_gate": None,
             "confidence": None,
             "ticket_type": None,
             "need_human": None,

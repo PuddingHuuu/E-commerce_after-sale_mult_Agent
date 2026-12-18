@@ -381,6 +381,8 @@ CREATE TABLE IF NOT EXISTS testset_case_results (
 	allowed_actions JSON,
 	pred_problem_type VARCHAR(64),
 	pred_action VARCHAR(64),
+	pred_intent VARCHAR(32),
+	entry_gate VARCHAR(16),
 	confidence FLOAT,
 	ticket_type VARCHAR(32),
 	need_human BOOLEAN,

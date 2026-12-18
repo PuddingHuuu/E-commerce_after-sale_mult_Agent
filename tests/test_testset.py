@@ -10,7 +10,7 @@ from app.models import (
     User,
 )
 from app.testset import service as testset_service
-from app.testset.evaluator import list_cases
+from app.testset.evaluator import list_cases, run_case
 
 
 def _main_counts() -> dict[str, int]:
@@ -147,4 +147,74 @@ def test_sandbox_single_run_updates_order_and_ticket_inside_sandbox():
     assert item["extra_json"] is not None
     assert item["extra_json"]["ticket"]["status"] != "ai_processing"
     assert item["extra_json"]["order"]["order_status"]
+    assert _main_counts() == before
+
+
+def test_quick_evaluator_covers_complaint_and_input_gate():
+    cases = {case["id"]: case for case in list_cases()}
+
+    complaint = run_case(cases["T001"])
+    assert complaint["passed"] is True
+    assert complaint["ticket_type"] == "comfort"
+    assert complaint["pred_intent"] == "complaint"
+    assert complaint["policy_ref"] == "情绪安抚"
+    assert complaint["entry_gate"] == "pass"
+
+    rejected = run_case(cases["T069"])
+    assert rejected["passed"] is True
+    assert rejected["entry_gate"] == "reject"
+    assert rejected["ticket_type"] == "input_rejected"
+
+
+def test_sandbox_complaint_uses_static_context_and_checks_options():
+    cases = {case["id"]: case for case in list_cases()}
+    before = _main_counts()
+    item = testset_service._execute_case("sandbox", cases["T093"], testset_service.datetime.now())
+    assert item["passed"] is True, item.get("extra_json", {}).get("checks")
+    assert item["ticket_type"] == "comfort"
+    assert item["pred_intent"] == "complaint"
+    assert item["entry_gate"] == "pass"
+    extra = item["extra_json"]
+    assert extra["checks"]["ticket_context_used"] is True
+    assert extra["checks"]["intent_ok"] is True
+    assert extra["checks"]["script_ok"] is True
+    assert extra["checks"]["options_ok"] is True
+    assert extra["knowledge"]["policy"] == "情绪安抚"
+    assert extra["knowledge"]["script_id"] == "SCR-COMFORT-001"
+    assert any("7 天无理由" in option for option in extra["comfort_options"])
+    assert "非常抱歉" in extra["ticket"]["ai_reply"]
+    assert _main_counts() == before
+
+
+def test_sandbox_scope_conflict_and_warranty_cases():
+    cases = {case["id"]: case for case in list_cases()}
+    conflict = testset_service._execute_case(
+        "sandbox", cases["T106"], testset_service.datetime.now()
+    )
+    assert conflict["passed"] is True, conflict.get("extra_json", {}).get("checks")
+    assert conflict["ticket_type"] == "clarify"
+
+    warranty = testset_service._execute_case(
+        "sandbox", cases["T102"], testset_service.datetime.now()
+    )
+    assert warranty["passed"] is True, warranty.get("extra_json", {}).get("checks")
+    assert warranty["ticket_type"] == "repair"
+
+    expired = testset_service._execute_case(
+        "sandbox", cases["T103"], testset_service.datetime.now()
+    )
+    assert expired["passed"] is True, expired.get("extra_json", {}).get("checks")
+    assert expired["ticket_type"] == "reject"
+
+
+def test_sandbox_gate_rejected_case_is_isolated():
+    cases = {case["id"]: case for case in list_cases()}
+    before = _main_counts()
+    item = testset_service._execute_case(
+        "sandbox", cases["T100"], testset_service.datetime.now()
+    )
+    assert item["passed"] is True
+    assert item["entry_gate"] == "reject"
+    assert item["ticket_type"] == "input_rejected"
+    assert item["extra_json"]["entry_gate"] == "reject"
     assert _main_counts() == before

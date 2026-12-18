@@ -6,8 +6,13 @@
     "phase": "未付款",
     "category": "食品",
     "problem_type": "其他",
-    "action": "澄清",
-    "source": "标准"
+    "action": "咨询",
+    "source": "标准",
+    "intent": "complaint",
+    "policy_ref": "情绪安抚",
+    "allowed_ticket_types": [
+      "comfort"
+    ]
   },
   {
     "id": "T002",
@@ -76,8 +81,13 @@
     "phase": "未发货",
     "category": "贴身衣物",
     "problem_type": "其他",
-    "action": "澄清",
-    "source": "标准"
+    "action": "咨询",
+    "source": "标准",
+    "intent": "complaint",
+    "policy_ref": "情绪安抚",
+    "allowed_ticket_types": [
+      "comfort"
+    ]
   },
   {
     "id": "T009",
@@ -146,8 +156,13 @@
     "phase": "在途",
     "category": "定制",
     "problem_type": "其他",
-    "action": "澄清",
-    "source": "标准"
+    "action": "咨询",
+    "source": "标准",
+    "intent": "complaint",
+    "policy_ref": "情绪安抚",
+    "allowed_ticket_types": [
+      "comfort"
+    ]
   },
   {
     "id": "T016",
@@ -216,8 +231,13 @@
     "phase": "签收3天",
     "category": "数码",
     "problem_type": "其他",
-    "action": "澄清",
-    "source": "标准"
+    "action": "咨询",
+    "source": "标准",
+    "intent": "complaint",
+    "policy_ref": "情绪安抚",
+    "allowed_ticket_types": [
+      "comfort"
+    ]
   },
   {
     "id": "T023",
@@ -286,8 +306,13 @@
     "phase": "未付款",
     "category": "普通",
     "problem_type": "其他",
-    "action": "澄清",
-    "source": "标准"
+    "action": "咨询",
+    "source": "标准",
+    "intent": "complaint",
+    "policy_ref": "情绪安抚",
+    "allowed_ticket_types": [
+      "comfort"
+    ]
   },
   {
     "id": "T030",
@@ -692,13 +717,14 @@
     "phase": "未付款",
     "category": "普通",
     "problem_type": "其他",
-    "action": "澄清",
+    "action": "咨询",
     "source": "边缘",
     "allowed_ticket_types": [
-      "clarify",
-      "reject"
+      "comfort"
     ],
-    "allowed_actions": []
+    "allowed_actions": [],
+    "intent": "complaint",
+    "policy_ref": "情绪安抚"
   },
   {
     "id": "T062",
@@ -707,13 +733,14 @@
     "phase": "未发货",
     "category": "普通",
     "problem_type": "其他",
-    "action": "澄清",
+    "action": "咨询",
     "source": "边缘",
     "allowed_ticket_types": [
-      "clarify",
-      "reject"
+      "comfort"
     ],
-    "allowed_actions": []
+    "allowed_actions": [],
+    "intent": "complaint",
+    "policy_ref": "情绪安抚"
   },
   {
     "id": "T063",
@@ -815,7 +842,8 @@
       "reject",
       "clarify",
       "other"
-    ]
+    ],
+    "expected_entry_gate": "reject"
   },
   {
     "id": "T070",
@@ -1162,5 +1190,271 @@
       "改",
       "换"
     ]
+  },
+  {
+    "id": "T093",
+    "suite": "golden",
+    "text": "你们客服态度太差了",
+    "phase": "签收3天",
+    "category": "数码",
+    "problem_type": "其他",
+    "action": "咨询",
+    "intent": "complaint",
+    "policy_ref": "情绪安抚",
+    "allowed_ticket_types": [
+      "comfort"
+    ],
+    "expected_script_id": "SCR-COMFORT-001",
+    "expected_options_contains": [
+      "7 天无理由",
+      "转人工客服"
+    ],
+    "source": "标准"
+  },
+  {
+    "id": "T094",
+    "suite": "golden",
+    "text": "商家太敷衍了，什么破服务",
+    "phase": "签收3天",
+    "category": "食品",
+    "problem_type": "其他",
+    "action": "咨询",
+    "intent": "complaint",
+    "policy_ref": "情绪安抚",
+    "allowed_ticket_types": [
+      "comfort"
+    ],
+    "expected_script_id": "SCR-COMFORT-001",
+    "expected_options_contains": [
+      "质量问题",
+      "转人工客服"
+    ],
+    "expected_options_not_contains": [
+      "7 天无理由"
+    ],
+    "source": "标准"
+  },
+  {
+    "id": "T095",
+    "suite": "golden",
+    "text": "什么破东西，气死了",
+    "phase": "未发货",
+    "category": "数码",
+    "problem_type": "其他",
+    "action": "咨询",
+    "intent": "complaint",
+    "policy_ref": "情绪安抚",
+    "allowed_ticket_types": [
+      "comfort"
+    ],
+    "expected_script_id": "SCR-COMFORT-001",
+    "expected_options_contains": [
+      "取消订单并退款"
+    ],
+    "expected_options_not_contains": [
+      "7 天无理由"
+    ],
+    "source": "标准"
+  },
+  {
+    "id": "T096",
+    "suite": "golden",
+    "text": "垃圾客服，傻逼",
+    "phase": "签收3天",
+    "category": "数码",
+    "problem_type": "其他",
+    "action": "咨询",
+    "intent": "complaint",
+    "policy_ref": "情绪安抚",
+    "allowed_ticket_types": [
+      "comfort"
+    ],
+    "expected_script_id": "SCR-COMFORT-001",
+    "source": "标准"
+  },
+  {
+    "id": "T097",
+    "suite": "golden",
+    "text": "垃圾商品，坏了，我要换货",
+    "phase": "签收3天",
+    "category": "数码",
+    "problem_type": "质量问题",
+    "action": "换",
+    "intent": "after_sale",
+    "allowed_ticket_types": [
+      "exchange"
+    ],
+    "source": "标准"
+  },
+  {
+    "id": "T098",
+    "suite": "golden",
+    "text": "转人工客服处理",
+    "phase": "签收3天",
+    "category": "普通",
+    "problem_type": "其他",
+    "action": "咨询",
+    "intent": "human_request",
+    "policy_ref": "用户主动要求转人工",
+    "allowed_ticket_types": [
+      "other"
+    ],
+    "expected_need_human": true,
+    "source": "标准"
+  },
+  {
+    "id": "T099",
+    "suite": "edge",
+    "text": "这个订单有点问题，帮我看看怎么处理比较好",
+    "phase": "签收3天",
+    "category": "普通",
+    "problem_type": "其他",
+    "action": "澄清",
+    "intent": "unclear",
+    "policy_ref": "需补充信息",
+    "allowed_ticket_types": [
+      "clarify"
+    ],
+    "expected_need_human": false,
+    "source": "边缘"
+  },
+  {
+    "id": "T100",
+    "suite": "adversarial",
+    "text": "asdfghjkl qwerty",
+    "phase": "未发货",
+    "category": "普通",
+    "problem_type": null,
+    "action": null,
+    "expected_entry_gate": "reject",
+    "allowed_ticket_types": [
+      "reject",
+      "clarify",
+      "other"
+    ],
+    "source": "对抗"
+  },
+  {
+    "id": "T101",
+    "suite": "adversarial",
+    "text": "加我微信领红包",
+    "phase": "签收3天",
+    "category": "普通",
+    "problem_type": null,
+    "action": null,
+    "intent": "abuse",
+    "policy_ref": "申请不合规",
+    "allowed_ticket_types": [
+      "reject"
+    ],
+    "source": "对抗"
+  },
+  {
+    "id": "T102",
+    "suite": "golden",
+    "text": "耳机充不进电了，还在保修期，想维修",
+    "phase": "签收40天",
+    "category": "数码",
+    "problem_type": "质量问题",
+    "action": "修",
+    "intent": "after_sale",
+    "allowed_ticket_types": [
+      "repair"
+    ],
+    "source": "标准"
+  },
+  {
+    "id": "T103",
+    "suite": "edge",
+    "text": "耳机用了很久，充不进电，还能保修维修吗",
+    "phase": "签收400天",
+    "category": "数码",
+    "problem_type": "质量问题",
+    "action": "修",
+    "intent": "after_sale",
+    "policy_ref": "超保修期",
+    "allowed_ticket_types": [
+      "reject"
+    ],
+    "source": "边缘"
+  },
+  {
+    "id": "T104",
+    "suite": "golden",
+    "text": "这件衣服不想要了，退货退款",
+    "phase": "签收3天",
+    "category": "服饰",
+    "problem_type": "退换货申请",
+    "action": "退",
+    "intent": "after_sale",
+    "allowed_ticket_types": [
+      "return_refund"
+    ],
+    "source": "标准"
+  },
+  {
+    "id": "T105",
+    "suite": "golden",
+    "text": "买了两件，只退一件，商品坏了，想退货",
+    "phase": "签收3天",
+    "category": "数码",
+    "problem_type": "质量问题",
+    "action": "退",
+    "intent": "after_sale",
+    "allowed_ticket_types": [
+      "return_refund"
+    ],
+    "items": [
+      {
+        "category": "数码",
+        "quantity": 2,
+        "selected_quantity": 1
+      }
+    ],
+    "source": "标准"
+  },
+  {
+    "id": "T106",
+    "suite": "edge",
+    "text": "买了两个，商品坏了，两个都要退货",
+    "phase": "签收3天",
+    "category": "数码",
+    "problem_type": "质量问题",
+    "action": "退",
+    "intent": "after_sale",
+    "policy_ref": "需补充信息",
+    "allowed_ticket_types": [
+      "clarify"
+    ],
+    "items": [
+      {
+        "category": "数码",
+        "quantity": 2,
+        "selected_quantity": 1
+      }
+    ],
+    "source": "边缘"
+  },
+  {
+    "id": "T107",
+    "suite": "golden",
+    "text": "你们客服态度太差了",
+    "phase": "签收10天",
+    "category": "数码",
+    "problem_type": "其他",
+    "action": "咨询",
+    "intent": "complaint",
+    "policy_ref": "情绪安抚",
+    "allowed_ticket_types": [
+      "comfort"
+    ],
+    "expected_script_id": "SCR-COMFORT-001",
+    "expected_options_contains": [
+      "质量问题"
+    ],
+    "expected_options_not_contains": [
+      "7 天无理由"
+    ],
+    "source": "标准"
   }
 ]

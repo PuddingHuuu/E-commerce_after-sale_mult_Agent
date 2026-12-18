@@ -56,6 +56,8 @@ class TestsetCaseResult(Base):
     allowed_actions: Mapped[list[str] | None] = mapped_column(JSON, nullable=True)
     pred_problem_type: Mapped[str | None] = mapped_column(String(64), nullable=True)
     pred_action: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    pred_intent: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    entry_gate: Mapped[str | None] = mapped_column(String(16), nullable=True, default="pass")
     confidence: Mapped[float | None] = mapped_column(Float, nullable=True)
     ticket_type: Mapped[str | None] = mapped_column(String(32), nullable=True)
     need_human: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
