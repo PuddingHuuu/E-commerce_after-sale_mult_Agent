@@ -3,7 +3,8 @@ doc_type: compensation
 domain: 服务体验赔付
 version: 1.0
 effective_date: 2026-12-08
-status: draft
+owner: 平台售后
+source: 平台售后规则（课程示例）
 ---
 
 # 服务体验赔付

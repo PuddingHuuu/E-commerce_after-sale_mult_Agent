@@ -3,6 +3,8 @@ doc_type: script
 domain: 发票与凭证
 version: 1.0
 effective_date: 2026-12-08
+owner: 平台售后
+source: 平台售后规则（课程示例）
 ---
 
 # 发票话术

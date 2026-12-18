@@ -2,6 +2,8 @@
 doc_type: product_docs
 version: 1.0
 effective_date: 2026-12-08
+owner: 平台售后
+source: database/products_seed.json
 ---
 
 # 商品知识文档
@@ -13,13 +15,14 @@ effective_date: 2026-12-08
 - 结构化主数据：`products`、`product_skus` 表（价格、规格、保修、特殊类目）
 - 种子数据：`database/products_seed.json`
 - 建表与灌数脚本：`database/products_seed.sql`
+- 本目录文档生成脚本：`database/generate_product_docs.py`
 
 ## 使用约定
 
 1. 商品是否存在、当前价格、SKU 规格、保修月数、是否特殊类目，一律以数据库为准。
-2. 本目录文档补充商品描述、可选规格、使用注意和售后说明；价格与库存以数据库为准。
-3. 每个商品一个 H3 小节，元数据包含 `product_id` 和 `sku_id`；多规格商品用 `available_specs` 列出全部规格，便于检索结果回链。
-4. 商品信息变更时，先更新数据库，再同步本目录描述。
+2. 本目录文档只保留描述性内容：类目售后说明、商品描述、可选规格（SKU + 规格，不含价格）和售后提示；**不写价格、保修月数、是否特殊类目等会随主数据变化的字段**。
+3. 每个商品一个 H3 小节，元数据只包含 `doc_type`、`product_id`、`category`；检索结果按 `product_id` 回链到数据库主数据。
+4. 商品信息变更时，先更新 `database/products_seed.json` 与数据库，再执行 `python database/generate_product_docs.py` 重新生成本目录文档。
 
 ## 文件
 

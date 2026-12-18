@@ -3,6 +3,8 @@ doc_type: script
 domain: 驳回与转人工
 version: 1.0
 effective_date: 2026-12-08
+owner: 平台售后
+source: 平台售后规则（课程示例）
 ---
 
 # 驳回与转人工话术

@@ -3,6 +3,8 @@ doc_type: script
 domain: 门禁与替代方案
 version: 1.0
 effective_date: 2026-12-13
+owner: 平台售后
+source: 平台售后规则（课程示例）
 ---
 
 # 门禁与替代方案话术

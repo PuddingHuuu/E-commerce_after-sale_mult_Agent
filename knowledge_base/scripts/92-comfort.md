@@ -3,6 +3,8 @@ doc_type: script
 domain: 情绪安抚
 version: 1.0
 effective_date: 2026-12-18
+owner: 平台售后
+source: 平台售后规则（课程示例）
 ---
 
 # 情绪安抚话术

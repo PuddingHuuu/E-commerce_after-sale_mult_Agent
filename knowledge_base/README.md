@@ -1,24 +1,28 @@
 # 售后知识库
 
-供 AI 查询售后信息的统一知识源。当前以 Markdown 维护，后续接入向量检索。
+供 AI 查询售后信息的统一知识源。权威内容以 Markdown 维护并按 ID 精确解析，语义召回由独立的向量检索层承担（见文末规划）。
 
 ## 数据分层
 
 知识库只存放“静态、可解释、可检索”的知识；实时数据不进入知识库。
 
-| 数据 | 存放位置 | AI 访问方式 | 是否向量化 |
+| 数据 | 存放位置 | AI 访问方式 | 是否做语义召回 |
 | --- | --- | --- | --- |
-| 售后政策、标准话术、赔付规则 | `knowledge_base/` | 精确查询 + 语义检索 | ✅ |
-| 商品描述、商品售后说明 | `knowledge_base/products/` | 语义检索 | ✅ |
+| 售后政策 | `knowledge_base/policies/` | 按 `policy_ref` 精确查询；语义召回只用于候选定位 | ✅（仅召回） |
+| 标准话术 | `knowledge_base/scripts/` | 按 `script_id` / 场景元数据精确取模板 | ✅（仅召回） |
+| 赔付规则 | `knowledge_base/compensation/` | 按 `rule_id` / `scene` / `policy_ref` 精确取结构化规则 | ⚠️ 低优先级 |
+| 商品描述、售后提示、类目售后说明 | `knowledge_base/products/` | 按 `product_id` 精确回链；自由文本可语义召回 | ✅ |
 | 商品价格、规格、保修、特殊类目 | `products` / `product_skus` 表 | 按 product_id / SKU 精确查询 | ❌ |
 | 订单、物流、签收、金额 | 订单表 | 通过 `app/order_ops` 受控查询 | ❌ |
 
 **原则**
 
 1. 订单事实永远以实时查询为准，不写入知识库、不做 embedding。
-2. 商品主数据以数据库为准；商品文档只补充描述和售后说明。
+2. 商品主数据以数据库为准；商品文档只补充描述和售后说明，不写价格、保修月数、是否特殊类目等会变化的主数据。
 3. 政策决定“能不能办”，话术决定“怎么说”，赔付规则决定“补多少”。
-4. 所有文档都带稳定 ID 和元数据，检索结果必须能回链到具体条款/脚本/规则/商品。
+4. 向量库只返回候选 ID，最终内容、金额阈值和话术模板必须回到权威层按 ID 取用。
+5. 所有文档都带稳定 ID 和元数据，检索结果必须能回链到具体条款/脚本/规则/商品。
+6. `policy_ref` 全局唯一；`ticket_types` 只写规范工单类型 token（见 `app/order_ops/policy.py` 的 `TicketType`），不要把“转人工”或中文备注写进该字段。
 
 ## 目录结构
 
@@ -26,7 +30,7 @@
 knowledge_base/
 ├─ README.md
 ├─ catalog.md                # 人工可读索引
-├─ catalog.json              # 机器可读索引
+├─ catalog.json              # 机器可读索引（python -m app.knowledge.catalog 生成）
 ├─ policies/                 # 售后政策
 │  ├─ 00-compliance.md
 │  ├─ 10-quality.md
@@ -35,8 +39,9 @@ knowledge_base/
 │  ├─ 40-logistics.md
 │  ├─ 50-order-fulfillment.md
 │  ├─ 60-invoice.md
-│  ├─ 70-workflow-sla.md
-│  └─ 90-fallbacks.md
+│  ├─ 70-workflow-sla.md     # 流程与 SLA 参考文档，不占 policy_ref
+│  ├─ 90-fallbacks.md
+│  └─ 91-comfort.md
 ├─ scripts/                  # 标准话术
 │  ├─ 00-common.md
 │  ├─ 10-quality.md
@@ -45,7 +50,9 @@ knowledge_base/
 │  ├─ 40-logistics.md
 │  ├─ 50-order-fulfillment.md
 │  ├─ 60-invoice.md
-│  └─ 90-reject.md
+│  ├─ 90-reject.md
+│  ├─ 91-gate.md
+│  └─ 92-comfort.md
 ├─ compensation/             # 赔付规则
 │  ├─ 00-principles.md
 │  ├─ 10-logistics.md
@@ -79,16 +86,19 @@ source: 平台售后规则（课程示例）
 
 ### 1. 政策 `doc_type: policy`
 
-- 一个 H2 小节 = 一条政策
+- 一个 H2 小节 = 一条政策，`policy_ref` 全局唯一
 - 必须包含 `policy_ref`，与 `app/order_ops/policy.py` 的判定依据完全一致
-- 建议字段：`problem_types`、`ticket_types`、`freight_payer`、`sla_hours`、`need_human`
-- 正文结构：适用条件 / 处理结论 / 话术要点 / 例外边界
+- 必须字段：`policy_ref`、`problem_types`、`ticket_types`、`freight_payer`、`sla_hours`、`need_human`
+- `problem_types` 使用问题类型（`全部` 表示通配）；`ticket_types` 使用规范工单类型 token，多个用 `/` 分隔
+- 正文结构：必须包含 **适用条件**、**处理结论**；建议补充 **话术要点**、**例外边界**
+- `70-workflow-sla.md` 是流程/SLA 参考文档，不定义 `policy_ref`
 
 ### 2. 标准话术 `doc_type: script`
 
 - 一个 H2 小节 = 一个场景话术
 - 必须包含 `script_id`、`scene`、`variables`、`template`
 - 建议字段：`emotion`、`policy_ref`、`tone`、`max_length`、`forbidden`
+- 门禁/安抚类话术额外使用 `gate_verdict`、`resolution`、`comfort_role`（`skeleton` / `open` / `reassure` / `closing`）
 - 话术不得改变政策结论，不得承诺政策之外的补偿
 
 话术元数据示例：
@@ -111,6 +121,7 @@ source: 平台售后规则（课程示例）
 
 - 一条规则使用一个 YAML 代码块，字段固定，便于后续解析
 - 必须包含 `rule_id`、`scene`、`status`、`conditions`、`amount`、`approval`、`evidence`
+- 规则级 `status`（`active` / `draft`）为准，文件头不再写 `status`
 - 赔付金额不得超过订单实付金额
 - 内部审批阈值只对平台可见，不进入消费者话术
 
@@ -142,9 +153,11 @@ evidence:
 ### 4. 商品文档 `doc_type: product_category` / `product`
 
 - 商品主数据以 `products`、`product_skus` 表为准
-- 商品文档按类目组织，每个商品一个 H3 小节
-- 必须包含 `product_id`、`sku_id`、`category`、`spec`、`warranty_months`、`is_special_category`
-- 不在这里维护库存和实时价格
+- 商品文档由 `database/generate_product_docs.py` 从 `database/products_seed.json` 生成，不要手工改价格等主数据
+- 类目文件包含 `类目售后说明` + 每个商品一个 H3 小节
+- 商品 H3 元数据只保留 `doc_type`、`product_id`、`category`
+- 正文只保留 **商品描述**、**可选规格**（SKU + 规格，不含价格）、**售后提示**
+- 不维护库存、实时价格、保修月数、是否特殊类目
 
 ## ID 约定
 
@@ -159,15 +172,13 @@ evidence:
 ## 索引
 
 - `catalog.md`：人工维护的可读目录
-- `catalog.json`：机器可读索引，包含文档路径、类型和 ID，用于文档核对与一致性校验；加载器直接扫描 Markdown
+- `catalog.json`：机器可读索引，由 `python -m app.knowledge.catalog` 从 Markdown 自动生成，包含文档路径、类型、ID 与统计；测试会校验它与实际文件一致
 
-## 后续向量化计划（尚未实现）
+## 后续向量化规划（讨论中，尚未实现）
 
-1. 加载 Markdown：政策/话术按 H2 切块，商品文档按 H3 切块，保留文件级和条款级元数据。
-2. 每个块生成 embedding（模型待定，优先支持中文）。
-3. 写入向量存储，保留 `doc_type`、`policy_ref`、`script_id`、`rule_id`、`product_id`、`category` 等过滤字段。
-4. 检索链路：精确查询优先（policy_ref / script_id / product_id），语义检索作为补充。
-5. 输出必须带引用 ID，禁止无来源生成。
-6. 增加一致性测试：每个 `policy_ref` 至少对应一条政策；每个 `script_id` / `rule_id` 唯一；商品文档中的 `product_id` 必须存在于商品表。
-
-当前阶段不引入向量库依赖，保证项目可独立运行。
+1. **权威层（精确/结构化）**：Markdown 解析为按 `policy_ref` / `script_id` / `rule_id` / `product_id` 精确查询的结构化数据，后续可落 SQLite/MySQL，不依赖进程内存。
+2. **语义层（向量数据库）**：使用独立向量库（如 ChromaDB，需先验证 Python 3.14 兼容性）持久化 chunk 与 embedding，metadata 保留 `doc_type`、`policy_ref`、`script_id`、`rule_id`、`product_id`、`category`、`status` 等过滤字段。
+3. **主要用途**：为 LLM 分类与回复提供语义召回上下文（政策条款候选、商品自由文本匹配、话术场景候选）。
+4. **检索链路**：精确/结构化查询优先 → 向量召回候选 ID → 回权威层取全文/模板/规则 → 输出必须带引用 ID 与 `path`，禁止无来源生成。
+5. **不做语义召回的内容**：赔付金额与审批阈值、话术模板渲染结果、商品价格/规格/库存、订单与物流事实。
+6. **一致性测试**：`policy_ref` 唯一且覆盖 `order_ops/policy.py`；`script_id` / `rule_id` 唯一；话术与赔付引用的 `policy_ref` 必须存在；商品文档与种子数据一致；`catalog.json` 与文件一致。

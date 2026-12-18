@@ -1,18 +1,23 @@
 {
   "version": 1,
-  "effective_date": "2026-12-08",
+  "effective_date": "2026-12-18",
   "principles": {
     "order_data": "实时查询 order_ops，不进入知识库",
     "product_master": "以 products / product_skus 表为准",
-    "vectorize": [
-      "policy",
-      "script",
-      "compensation",
+    "exact_lookup": [
+      "policy_ref",
+      "script_id",
+      "rule_id",
+      "product_id"
+    ],
+    "semantic_recall": [
+      "policy_text",
+      "script_scene",
       "product_doc"
     ]
   },
   "stats": {
-    "policy_refs": 35,
+    "policy_refs": 36,
     "script_ids": 45,
     "compensation_rules": 10,
     "products": 41
@@ -69,8 +74,7 @@
         "超过7天无理由",
         "不满足完好标准",
         "在途退货退款",
-        "订单尚未签收",
-        "缺少签收时间"
+        "订单在途"
       ]
     },
     {
@@ -129,9 +133,9 @@
       "policy_refs": [
         "申请不合规",
         "规则未覆盖",
-        "需补充信息",
+        "用户主动要求转人工",
         "订单状态不允许",
-        "用户主动要求转人工"
+        "需补充信息"
       ]
     },
     {
@@ -239,14 +243,16 @@
         "SCR-FUL-URGE-001",
         "SCR-FUL-MODIFY-001",
         "SCR-FUL-CANCEL-001",
-        "SCR-FUL-HUMAN-001",
         "SCR-FUL-CANCEL-UNPAID-001",
-        "SCR-FUL-CLARIFY-UNPAID-001"
+        "SCR-FUL-CLARIFY-UNPAID-001",
+        "SCR-FUL-HUMAN-001"
       ],
       "scenes": [
         "订单履约 / urge_shipment / 建议阶段",
         "订单履约 / order_modify / 建议阶段",
         "订单履约 / refund_only / 建议阶段",
+        "订单履约 / cancel_order / 建议阶段",
+        "订单履约 / clarify / 需澄清",
         "订单履约 / other / 转人工"
       ]
     },
@@ -330,7 +336,6 @@
         "COMP-BASE-001"
       ],
       "statuses": [
-        "active",
         "active"
       ]
     },
@@ -344,7 +349,6 @@
         "COMP-FUL-DELAY-001"
       ],
       "statuses": [
-        "active",
         "active",
         "active",
         "draft"
@@ -364,7 +368,6 @@
         "active",
         "active",
         "active",
-        "active",
         "active"
       ]
     },
@@ -377,7 +380,6 @@
         "COMP-SRV-002"
       ],
       "statuses": [
-        "draft",
         "draft",
         "active"
       ]
