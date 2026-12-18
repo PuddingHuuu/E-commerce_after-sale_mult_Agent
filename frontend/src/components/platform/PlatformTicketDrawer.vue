@@ -10,7 +10,7 @@ import {
   Cpu,
   Tickets,
 } from '@element-plus/icons-vue'
-import type { Ticket } from '@/types/api'
+import type { AgentRun, Ticket } from '@/types/api'
 import { platformApi } from '@/api/platform'
 import { showError } from '@/api/http'
 import {
@@ -202,6 +202,41 @@ function runSummary(runId: number): string {
   if (!run?.output_json) return '暂无结构化输出'
   return JSON.stringify(run.output_json, null, 2)
 }
+
+const tokenUsage = computed(() => {
+  const usage = ticket.value?.token_usage
+  if (usage) return usage
+  const runs = ticket.value?.agent_runs ?? []
+  const prompt = runs.reduce((sum, run) => sum + (run.prompt_tokens ?? 0), 0)
+  const completion = runs.reduce((sum, run) => sum + (run.completion_tokens ?? 0), 0)
+  return {
+    prompt_tokens: prompt,
+    completion_tokens: completion,
+    total_tokens: prompt + completion,
+    llm_calls: 0,
+  }
+})
+
+const runRounds = computed(() => {
+  const rounds = new Map<number, AgentRun[]>()
+  for (const run of ticket.value?.agent_runs ?? []) {
+    const round = run.run_round || 1
+    if (!rounds.has(round)) rounds.set(round, [])
+    rounds.get(round)!.push(run)
+  }
+  return [...rounds.entries()]
+    .sort(([a], [b]) => a - b)
+    .map(([round, runs]) => ({
+      round,
+      runs: [...runs].sort((a, b) => a.sequence - b.sequence),
+    }))
+})
+
+const llmCalls = computed(() => ticket.value?.ai_result_json?.llm_usage?.calls ?? [])
+
+function formatTokens(value: number | null | undefined): string {
+  return (value ?? 0).toLocaleString()
+}
 </script>
 
 <template>
@@ -377,36 +412,91 @@ function runSummary(runId: number): string {
         <section class="detail-card">
           <div class="card-title">
             <h3>Agent 处理链路</h3>
-            <span>{{ ticket.agent_runs.length }} 个步骤</span>
+            <span>
+              {{ ticket.agent_runs.length }} 个步骤 · Token {{ formatTokens(tokenUsage.total_tokens) }}
+            </span>
           </div>
+          <p v-if="tokenUsage.total_tokens || tokenUsage.llm_calls" class="agent-token-summary">
+            输入 {{ formatTokens(tokenUsage.prompt_tokens) }} / 输出
+            {{ formatTokens(tokenUsage.completion_tokens) }} · {{ tokenUsage.llm_calls }} 次 LLM 调用
+          </p>
 
           <div v-if="ticket.agent_runs.length" class="agent-trace">
-            <div
-              v-for="run in ticket.agent_runs"
-              :key="run.id"
-              class="agent-run"
-              :class="{ 'is-open': expandedRuns.includes(run.id) }"
-            >
-              <button type="button" class="agent-run__head" @click="toggleRun(run.id)">
-                <span class="agent-run__dot" :class="`is-${run.status}`" />
-                <span class="agent-run__name">
-                  <el-icon><Cpu /></el-icon>
-                  {{ agentNameLabels[run.agent_name] || run.agent_name }}
-                </span>
-                <span class="agent-run__status">
-                  {{ agentStatusLabels[run.status] || run.status }}
-                </span>
-                <span class="agent-run__model">{{ run.model_name || '规则' }}</span>
-                <span v-if="run.duration_ms !== null" class="agent-run__duration">{{ run.duration_ms }}ms</span>
-                <el-icon class="agent-run__arrow"><ArrowRight /></el-icon>
-              </button>
-              <div v-if="expandedRuns.includes(run.id)" class="agent-run__body">
-                <p v-if="run.error_message" class="run-error">{{ run.error_message }}</p>
-                <pre>{{ runSummary(run.id) }}</pre>
+            <div v-for="group in runRounds" :key="group.round" class="agent-round">
+              <p v-if="runRounds.length > 1 || group.round > 1" class="agent-round__title">
+                第 {{ group.round }} 轮处理
+              </p>
+              <div
+                v-for="run in group.runs"
+                :key="run.id"
+                class="agent-run"
+                :class="{ 'is-open': expandedRuns.includes(run.id) }"
+              >
+                <button type="button" class="agent-run__head" @click="toggleRun(run.id)">
+                  <span class="agent-run__dot" :class="`is-${run.status}`" />
+                  <span class="agent-run__name">
+                    <el-icon><Cpu /></el-icon>
+                    {{ agentNameLabels[run.agent_name] || run.agent_name }}
+                  </span>
+                  <span class="agent-run__status">
+                    {{ agentStatusLabels[run.status] || run.status }}
+                  </span>
+                  <span class="agent-run__model">{{ run.model_name || '规则' }}</span>
+                  <span
+                    v-if="run.prompt_tokens || run.completion_tokens"
+                    class="agent-run__tokens"
+                  >
+                    {{ formatTokens(run.prompt_tokens) }} / {{ formatTokens(run.completion_tokens) }} tok
+                  </span>
+                  <span v-if="run.duration_ms !== null" class="agent-run__duration">{{ run.duration_ms }}ms</span>
+                  <el-icon class="agent-run__arrow"><ArrowRight /></el-icon>
+                </button>
+                <div v-if="expandedRuns.includes(run.id)" class="agent-run__body">
+                  <p v-if="run.error_message" class="run-error">{{ run.error_message }}</p>
+                  <pre>{{ runSummary(run.id) }}</pre>
+                </div>
               </div>
             </div>
           </div>
           <p v-else class="empty-text">暂无 Agent 日志</p>
+
+          <div v-if="llmCalls.length" class="llm-call-section">
+            <h4>LLM 调用明细</h4>
+            <el-table :data="llmCalls" size="small">
+              <el-table-column label="#" width="44">
+                <template #default="{ row, $index }">{{ row.attempt ?? $index + 1 }}</template>
+              </el-table-column>
+              <el-table-column label="Agent" width="98">
+                <template #default="{ row }">
+                  {{ agentNameLabels[row.agent] || row.agent }}
+                </template>
+              </el-table-column>
+              <el-table-column label="状态" width="72">
+                <template #default="{ row }">
+                  <span :class="row.status === 'success' ? 'ok-text' : 'bad-text'">
+                    {{ row.status === 'success' ? '成功' : '失败' }}
+                  </span>
+                </template>
+              </el-table-column>
+              <el-table-column label="输入" width="68">
+                <template #default="{ row }">{{ formatTokens(row.prompt_tokens) }}</template>
+              </el-table-column>
+              <el-table-column label="输出" width="64">
+                <template #default="{ row }">{{ formatTokens(row.completion_tokens) }}</template>
+              </el-table-column>
+              <el-table-column label="耗时" width="74">
+                <template #default="{ row }">
+                  {{ row.duration_ms != null ? `${row.duration_ms}ms` : '—' }}
+                </template>
+              </el-table-column>
+              <el-table-column label="错误" min-width="120">
+                <template #default="{ row }">
+                  <span v-if="row.error" class="bad-text">{{ row.error }}</span>
+                  <span v-else class="muted">—</span>
+                </template>
+              </el-table-column>
+            </el-table>
+          </div>
         </section>
 
         <section v-if="ticket.conversation_id" class="detail-card conversation-link">
@@ -911,6 +1001,52 @@ function runSummary(runId: number): string {
   margin-bottom: 7px;
   color: #c44532;
   font-size: 12px;
+}
+
+.agent-token-summary {
+  margin: 0 0 8px;
+  color: #8a8a94;
+  font-size: 11px;
+}
+
+.agent-round + .agent-round {
+  margin-top: 10px;
+}
+
+.agent-round__title {
+  margin: 0 0 6px;
+  color: #8a8a94;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.agent-run__tokens {
+  color: #238181;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.llm-call-section {
+  margin-top: 12px;
+}
+
+.llm-call-section h4 {
+  margin: 0 0 6px;
+  color: #5c5c65;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.ok-text {
+  color: #0e8f65;
+}
+
+.bad-text {
+  color: #c44532;
+}
+
+.muted {
+  color: #aaaab2;
 }
 
 .empty-text {

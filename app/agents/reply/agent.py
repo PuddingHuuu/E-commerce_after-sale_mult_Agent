@@ -71,8 +71,15 @@ def reply_node(state: AfterSaleState) -> dict[str, Any]:
         "order_update_plan": _build_update_plan(decision, resolution),
         "reply_source": result.get("source"),
         "model": result.get("model"),
+        "prompt_tokens": int(result.get("prompt_tokens") or 0),
+        "completion_tokens": int(result.get("completion_tokens") or 0),
+        "llm_calls": int(result.get("llm_calls") or 0),
+        "llm_error": result.get("llm_error"),
     }
-    return {"ticket_result": ticket_result}
+    return {
+        "ticket_result": ticket_result,
+        "llm_usage": [*(state.get("llm_usage") or []), *(result.get("llm_usage") or [])],
+    }
 
 
 __all__ = ["reply_node"]

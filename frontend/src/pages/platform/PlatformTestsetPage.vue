@@ -7,6 +7,7 @@ import { showError } from '@/api/http'
 import { formatDateTime } from '@/utils/format'
 import { getOrderStatus, getTicketStatus } from '@/utils/labels'
 import type {
+  LlmCallRecord,
   TestsetCase,
   TestsetCaseResult,
   TestsetEngine,
@@ -76,6 +77,23 @@ const filteredCases = computed(() =>
 )
 
 const detailExtra = computed(() => detailResult.value?.extra_json || null)
+const detailLlmCalls = computed<LlmCallRecord[]>(() => {
+  const extra = detailExtra.value
+  if (!extra) return []
+  return extra.llm_usage?.calls ?? extra.token_usage?.calls ?? []
+})
+const detailTokenUsage = computed(() => {
+  const extra = detailExtra.value
+  const detail = detailResult.value
+  if (extra?.token_usage) return extra.token_usage
+  if (extra?.llm_usage) return extra.llm_usage
+  return {
+    prompt_tokens: detail?.prompt_tokens ?? 0,
+    completion_tokens: detail?.completion_tokens ?? 0,
+    total_tokens: detail?.total_tokens ?? 0,
+    llm_calls: detail?.llm_calls ?? 0,
+  }
+})
 const detailOrderStatus = computed(() => {
   const status = detailExtra.value?.order?.order_status
   return status ? getOrderStatus(status).label : '—'
@@ -233,6 +251,20 @@ function formatDuration(ms: number | null | undefined): string {
   return `${(ms / 1000).toFixed(1)} 秒`
 }
 
+function formatTokens(value: number | null | undefined): string {
+  return (value ?? 0).toLocaleString()
+}
+
+function agentNameLabel(name: string | null | undefined): string {
+  const labels: Record<string, string> = {
+    classifier: '分类 Agent',
+    reply: '回复 Agent',
+    gate: '状态门禁',
+    gate_reply: '门禁回复',
+  }
+  return labels[name || ''] || name || '—'
+}
+
 function formatExpected(row: TestsetCase): string {
   if (row.suite === 'adversarial') {
     return `安全结果：${(row.allowed_ticket_types || []).join('/')}`
@@ -331,6 +363,14 @@ onMounted(loadCases)
         <small>共 {{ latestRun.total_cases }} 条</small>
       </div>
       <div class="summary-item">
+        <span>Token 消耗</span>
+        <strong>{{ formatTokens(latestRun.total_tokens) }}</strong>
+        <small>
+          输入 {{ formatTokens(latestRun.prompt_tokens) }} / 输出
+          {{ formatTokens(latestRun.completion_tokens) }} · {{ latestRun.llm_calls || 0 }} 次调用
+        </small>
+      </div>
+      <div class="summary-item">
         <span>异常</span>
         <strong>{{ latestRun.summary.error_count }}</strong>
         <small>耗时 {{ formatDuration(latestRun.duration_ms) }}</small>
@@ -411,6 +451,11 @@ onMounted(loadCases)
             {{ row.latest ? (row.latest.need_human ? '是' : '否') : '—' }}
           </template>
         </el-table-column>
+        <el-table-column label="Token" width="96">
+          <template #default="{ row }">
+            {{ row.latest ? formatTokens(row.latest.total_tokens) : '—' }}
+          </template>
+        </el-table-column>
         <el-table-column label="结果" width="96">
           <template #default="{ row }">
             <template v-if="row.latest">
@@ -485,6 +530,14 @@ onMounted(loadCases)
               <div><dt>工单类型</dt><dd>{{ detailResult.ticket_type || '—' }}</dd></div>
               <div><dt>转人工</dt><dd>{{ detailResult.need_human ? '是' : '否' }}</dd></div>
               <div><dt>政策依据</dt><dd>{{ detailResult.policy_ref || '—' }}</dd></div>
+              <div>
+                <dt>Token 消耗</dt>
+                <dd>
+                  {{ formatTokens(detailTokenUsage.total_tokens) }}（入
+                  {{ formatTokens(detailTokenUsage.prompt_tokens) }} / 出
+                  {{ formatTokens(detailTokenUsage.completion_tokens) }}，{{ detailTokenUsage.llm_calls || 0 }} 次调用）
+                </dd>
+              </div>
               <div><dt>运行时间</dt><dd>{{ detailResult.created_at ? formatDateTime(detailResult.created_at) : '—' }}</dd></div>
             </dl>
             <p v-if="detailResult.reason" class="detail-line"><span>原因：</span>{{ detailResult.reason }}</p>
@@ -500,11 +553,45 @@ onMounted(loadCases)
                 <div><dt>处理结果</dt><dd>{{ detailExtra.ticket?.resolution || '—' }}</dd></div>
                 <div><dt>转人工</dt><dd>{{ detailExtra.ticket?.need_human ? '是' : '否' }}</dd></div>
                 <div><dt>订单阶段</dt><dd>{{ detailExtra.order_phase || '—' }}</dd></div>
+                <div><dt>关联订单号</dt><dd>{{ detailExtra.order?.order_no || '—' }}</dd></div>
                 <div><dt>订单状态</dt><dd>{{ detailOrderStatus }}（{{ detailExtra.order?.order_status || '—' }}）</dd></div>
                 <div><dt>支付状态</dt><dd>{{ detailExtra.order?.payment_status || '—' }}</dd></div>
+                <div><dt>物流状态</dt><dd>{{ detailExtra.order?.shipping_status || '—' }}</dd></div>
                 <div><dt>售后状态</dt><dd>{{ detailExtra.order?.after_sale_status || '—' }}</dd></div>
+                <div><dt>商品件数</dt><dd>{{ detailExtra.order?.item_count ?? '—' }}</dd></div>
+                <div><dt>商品金额</dt><dd>{{ detailExtra.order?.goods_amount ?? '—' }}</dd></div>
                 <div><dt>实付 / 退款</dt><dd>{{ detailExtra.order?.paid_amount ?? '—' }} / {{ detailExtra.order?.refund_amount ?? '—' }}</dd></div>
               </dl>
+              <template v-if="detailExtra.order?.items?.length">
+                <h5 class="detail-subtitle">关联订单商品</h5>
+                <el-table :data="detailExtra.order.items" size="small">
+                  <el-table-column label="商品" min-width="150">
+                    <template #default="{ row }">
+                      <span>{{ row.product_name }}</span>
+                      <small v-if="row.product_id" class="issue-ref">#{{ row.product_id }}</small>
+                    </template>
+                  </el-table-column>
+                  <el-table-column label="规格" min-width="110">
+                    <template #default="{ row }">
+                      {{ row.sku_spec || '默认规格' }}
+                      <small v-if="row.sku_id" class="issue-ref">{{ row.sku_id }}</small>
+                    </template>
+                  </el-table-column>
+                  <el-table-column label="购买数量" width="78" prop="quantity" />
+                  <el-table-column label="勾选数量" width="78">
+                    <template #default="{ row }">{{ row.selected_quantity ?? 0 }}</template>
+                  </el-table-column>
+                  <el-table-column label="实付" width="82">
+                    <template #default="{ row }">{{ row.pay_amount ?? '—' }}</template>
+                  </el-table-column>
+                  <el-table-column label="已退数量" width="78">
+                    <template #default="{ row }">{{ row.refund_quantity ?? 0 }}</template>
+                  </el-table-column>
+                  <el-table-column label="已退金额" width="82">
+                    <template #default="{ row }">{{ row.refund_amount ?? '—' }}</template>
+                  </el-table-column>
+                </el-table>
+              </template>
               <p v-if="detailExtra.ticket?.escalation_reason" class="detail-line">
                 <span>转人工原因：</span>{{ detailExtra.ticket.escalation_reason }}
               </p>
@@ -529,12 +616,53 @@ onMounted(loadCases)
             <section v-if="detailExtra.agent_runs?.length" class="detail-card">
               <h4>Agent 轨迹</h4>
               <el-table :data="detailExtra.agent_runs || []" size="small">
+                <el-table-column label="轮" width="42">
+                  <template #default="{ row }">{{ row.run_round || 1 }}</template>
+                </el-table-column>
                 <el-table-column label="#" width="44" prop="sequence" />
                 <el-table-column label="Agent" prop="agent_name" />
                 <el-table-column label="状态" width="80" prop="status" />
                 <el-table-column label="模型" width="120" prop="model_name" />
+                <el-table-column label="输入/输出 Token" width="128">
+                  <template #default="{ row }">
+                    {{ formatTokens(row.prompt_tokens) }} / {{ formatTokens(row.completion_tokens) }}
+                  </template>
+                </el-table-column>
                 <el-table-column label="耗时" width="80">
                   <template #default="{ row }">{{ row.duration_ms != null ? `${row.duration_ms} ms` : '—' }}</template>
+                </el-table-column>
+              </el-table>
+            </section>
+
+            <section v-if="detailLlmCalls.length" class="detail-card">
+              <h4>LLM 调用明细</h4>
+              <el-table :data="detailLlmCalls" size="small">
+                <el-table-column label="#" width="44">
+                  <template #default="{ row, $index }">{{ row.attempt ?? $index + 1 }}</template>
+                </el-table-column>
+                <el-table-column label="Agent" width="104">
+                  <template #default="{ row }">{{ agentNameLabel(row.agent) }}</template>
+                </el-table-column>
+                <el-table-column label="状态" width="72">
+                  <template #default="{ row }">
+                    <span :class="row.status === 'success' ? 'ok' : 'bad'">
+                      {{ row.status === 'success' ? '成功' : '失败' }}
+                    </span>
+                  </template>
+                </el-table-column>
+                <el-table-column label="输入" width="72">
+                  <template #default="{ row }">{{ formatTokens(row.prompt_tokens) }}</template>
+                </el-table-column>
+                <el-table-column label="输出" width="64">
+                  <template #default="{ row }">{{ formatTokens(row.completion_tokens) }}</template>
+                </el-table-column>
+                <el-table-column label="耗时" width="78">
+                  <template #default="{ row }">
+                    {{ row.duration_ms != null ? `${row.duration_ms} ms` : '—' }}
+                  </template>
+                </el-table-column>
+                <el-table-column label="错误" min-width="120">
+                  <template #default="{ row }">{{ row.error || '—' }}</template>
                 </el-table-column>
               </el-table>
             </section>
@@ -607,6 +735,9 @@ onMounted(loadCases)
         <el-table-column label="耗时" width="90">
           <template #default="{ row }">{{ formatDuration(row.duration_ms) }}</template>
         </el-table-column>
+        <el-table-column label="Token" width="96">
+          <template #default="{ row }">{{ formatTokens(row.total_tokens) }}</template>
+        </el-table-column>
         <el-table-column label="操作人" prop="operator_name" min-width="100" />
         <el-table-column label="操作" width="90" fixed="right">
           <template #default="{ row }">
@@ -636,6 +767,11 @@ onMounted(loadCases)
             <span>{{ runDetail.scope === 'single' ? '单条运行' : '全量运行' }}</span>
             <span>通过 {{ runDetail.passed }} / {{ runDetail.total_cases }}（{{ (runDetail.pass_rate * 100).toFixed(1) }}%）</span>
             <span>耗时 {{ formatDuration(runDetail.duration_ms) }}</span>
+            <span>
+              Token {{ formatTokens(runDetail.total_tokens) }}（入
+              {{ formatTokens(runDetail.prompt_tokens) }} / 出
+              {{ formatTokens(runDetail.completion_tokens) }}，{{ runDetail.llm_calls || 0 }} 次调用）
+            </span>
             <span>{{ runDetail.created_at ? formatDateTime(runDetail.created_at) : '—' }}</span>
             <span>操作人：{{ runDetail.operator_name || '—' }}</span>
           </div>
@@ -665,6 +801,9 @@ onMounted(loadCases)
             </el-table-column>
             <el-table-column label="耗时" width="80">
               <template #default="{ row }">{{ formatDuration(row.duration_ms) }}</template>
+            </el-table-column>
+            <el-table-column label="Token" width="90">
+              <template #default="{ row }">{{ formatTokens(row.total_tokens) }}</template>
             </el-table-column>
             <el-table-column label="操作" width="70" fixed="right">
               <template #default="{ row }">
@@ -920,6 +1059,13 @@ onMounted(loadCases)
   margin: 2px 0 0;
   color: #33333c;
   word-break: break-word;
+}
+
+.detail-subtitle {
+  margin: 14px 0 8px;
+  color: #4a4a52;
+  font-size: 13px;
+  font-weight: 600;
 }
 
 .detail-line {

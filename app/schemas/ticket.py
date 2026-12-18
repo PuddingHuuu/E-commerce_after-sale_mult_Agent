@@ -43,6 +43,7 @@ class AgentRunOut(ORMModel):
     id: int
     agent_name: str
     sequence: int
+    run_round: int = 1
     status: str
     model_name: str | None = None
     prompt_version: str | None = None
@@ -153,6 +154,7 @@ class TicketOut(BaseModel):
     execution: ExecutionOut | None = None
     merchant_confirmation: MerchantConfirmationOut | None = None
     agent_runs: list[AgentRunOut] = []
+    token_usage: dict[str, Any] = {}
 
 
 class TicketAdminOut(TicketOut):

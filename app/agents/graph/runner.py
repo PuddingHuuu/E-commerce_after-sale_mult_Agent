@@ -99,7 +99,14 @@ def process_ticket(ticket_id: int) -> None:
     }
 
     try:
+        logger.info(
+            "LangGraph 开始处理 ticket=%s order=%s static_context=%s",
+            ticket_id,
+            state.get("order_id"),
+            bool(state.get("order_facts") and state.get("products") is not None),
+        )
         get_graph().invoke(state, config=config)
+        logger.info("LangGraph 处理结束 ticket=%s", ticket_id)
     except Exception as exc:
         logger.exception("LangGraph 处理异常 ticket=%s", ticket_id)
         fallback_handoff(ticket_id, f"LangGraph 处理异常：{exc}")

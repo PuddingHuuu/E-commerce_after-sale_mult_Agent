@@ -71,7 +71,7 @@ source: 平台售后规则（课程示例）
 
 - policy_ref: 用户诉求不明确
 - problem_types: 质量问题
-- ticket_types: 转人工
+- ticket_types: other
 - freight_payer: none
 - sla_hours: 0
 - need_human: true
@@ -112,7 +112,7 @@ source: 平台售后规则（课程示例）
 
 - policy_ref: 超保修期
 - problem_types: 质量问题
-- ticket_types: reject（可付费维修）
+- ticket_types: reject
 - freight_payer: buyer
 - sla_hours: 0
 - need_human: false
@@ -135,7 +135,7 @@ source: 平台售后规则（课程示例）
 
 - policy_ref: 人为损坏不予保修
 - problem_types: 质量问题
-- ticket_types: reject（可付费维修）
+- ticket_types: reject
 - freight_payer: buyer
 - sla_hours: 0
 - need_human: false
@@ -158,32 +158,42 @@ source: 平台售后规则（课程示例）
 
 - policy_ref: 订单尚未签收
 - problem_types: 质量问题 / 退换货申请
-- ticket_types: 转人工
+- ticket_types: other
 - freight_payer: none
 - sla_hours: 0
 - need_human: true
 
 **适用条件**
 
-用户描述质量问题或退换货，但订单物流状态仍不是已送达/已签收。
+用户描述质量问题或提交退换货申请，但订单物流状态仍不是已送达/已签收，无法确认商品实际状态，7 天无理由也无法起算。
 
 **处理结论**
 
-转人工核实是否提前损坏或物流异常；7 天无理由从签收日起算。
+转人工核实是否提前损坏或物流异常；提醒用户签收后再申请，或核实是否提前损坏。
+
+**话术要点**
+
+- 说明订单尚未签收，暂时无法判断商品情况或起算售后期
+- 告知签收后可再次申请，或由人工客服进一步核实
 
 ## 缺少签收时间
 
 - policy_ref: 缺少签收时间
 - problem_types: 质量问题 / 退换货申请
-- ticket_types: 转人工
+- ticket_types: other
 - freight_payer: none
 - sla_hours: 0
 - need_human: true
 
 **适用条件**
 
-订单显示已送达，但没有记录签收时间，无法判断是否在 15 天或 7 天售后期内。
+订单显示已送达，但没有记录签收时间，无法判断是否在 15 天、7 天或保修期内。
 
 **处理结论**
 
 转人工核实签收凭证和实际签收日期。
+
+**话术要点**
+
+- 说明系统缺少签收时间记录
+- 告知将由人工客服核实签收凭证，请用户配合提供

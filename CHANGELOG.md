@@ -6,6 +6,10 @@
 
 ### 新增
 
+- 工单 Agent 日志与 Token 统计：`LLMClient` 解析失败异常携带 usage；分类/回复生成器返回 `prompt_tokens/completion_tokens/llm_usage`，State 记录 `llm_usage` 与 `verify_history`；`persist` 写入分类/回复聚合 token、尝试明细、重试/降级错误与 `ai_result_json.llm_usage`
+- `ticket_agent_runs` 新增 `run_round`（补充信息后递增）并按轮次排序；新增 `gate` 与 `gate_reply` 轨迹节点；`verify` 保留历史校验记录；`AgentRunOut` 与 `TicketOut.token_usage` 暴露 token 汇总
+- 平台工单抽屉按轮次展示 Agent 链路、总 token 与逐条 token，并新增 LLM 调用明细表（尝试、状态、输入/输出、耗时、错误）
+- 测试集 quick / sandbox 增加 Token 统计：逐用例与运行汇总 `prompt_tokens/completion_tokens/total_tokens/llm_calls`；测试集表结构与轻量迁移补列，页面汇总、列表、详情与沙箱轨迹展示 token
 - 测试集引擎对齐新链路：quick 引擎加入输入门禁、`complaint/comfort` 等特殊意图与范围冲突判定；sandbox 引擎加入入口门禁检查、静态上下文 `input_context_json` 构造与实时合并注入
 - 测试集评分扩展 intent / 入口门禁 / 政策 / 话术 / 安抚选项 / 转人工断言，结果新增 `pred_intent`、`entry_gate` 字段与前端展示
 - 测试集新增 T093-T107 共 15 条用例：complaint/comfort、纯辱骂、转人工、恶意广告、入口门禁 422、维修/保修、超保修期、服饰类目、商品项数量范围收敛；T001 等 7 条“服务不满意”用例更新为 comfort 口径

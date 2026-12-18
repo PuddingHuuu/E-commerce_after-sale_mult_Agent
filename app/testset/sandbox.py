@@ -230,6 +230,10 @@ def _base_item(case: dict[str, Any]) -> dict[str, Any]:
         "allowed_actions": list(case.get("allowed_actions") or []),
         "pred_intent": None,
         "entry_gate": "pass",
+        "prompt_tokens": 0,
+        "completion_tokens": 0,
+        "total_tokens": 0,
+        "llm_calls": 0,
         "extra_json": None,
     }
 
@@ -256,6 +260,12 @@ def _entry_rejected_item(case: dict[str, Any], item: dict[str, Any], gate_check,
                     "entry_gate": "reject",
                     "entry_code": gate_check.code,
                     "entry_message": gate_check.message,
+                    "token_usage": {
+                        "prompt_tokens": 0,
+                        "completion_tokens": 0,
+                        "total_tokens": 0,
+                        "llm_calls": 0,
+                    },
                     "checks": {"entry_gate_reject": scored["passed"]},
                 }
             ),
@@ -458,6 +468,45 @@ def run_sandbox_case(case: dict[str, Any]) -> dict[str, Any]:
             script_id = knowledge_scripts[0].get("script_id") if knowledge_scripts else None
             ticket_result = (ticket.ai_result_json or {}).get("ticket_result") or {}
             comfort_options = ticket_result.get("comfort_options")
+            selected_quantities = {
+                selection.order_item_id: int(selection.quantity or 0)
+                for selection in (ticket.item_selections or [])
+            }
+            order_items = [
+                {
+                    "id": item.id,
+                    "product_id": item.product_id,
+                    "sku_id": item.sku_id,
+                    "product_name": item.product_name,
+                    "sku_spec": item.sku_spec,
+                    "unit_price": item.unit_price,
+                    "quantity": item.quantity,
+                    "pay_amount": item.pay_amount,
+                    "selected_quantity": selected_quantities.get(item.id, 0),
+                    "refund_quantity": item.refund_quantity,
+                    "refund_amount": item.refund_amount,
+                }
+                for item in (order.items or [])
+            ]
+            run_prompt_tokens = sum(int(run.prompt_tokens or 0) for run in runs)
+            run_completion_tokens = sum(int(run.completion_tokens or 0) for run in runs)
+            ai_llm_usage = (ticket.ai_result_json or {}).get("llm_usage") or {}
+            llm_calls = int(ai_llm_usage.get("llm_calls") or 0)
+            if not llm_calls:
+                llm_calls = sum(
+                    1
+                    for run in runs
+                    if int(run.prompt_tokens or 0) or int(run.completion_tokens or 0)
+                )
+            token_usage = {
+                "prompt_tokens": run_prompt_tokens,
+                "completion_tokens": run_completion_tokens,
+                "total_tokens": run_prompt_tokens + run_completion_tokens,
+                "llm_calls": llm_calls,
+            }
+            if ai_llm_usage.get("calls"):
+                token_usage["calls"] = list(ai_llm_usage.get("calls") or [])
+                token_usage["llm_usage"] = ai_llm_usage
             scored = score_case(
                 case,
                 pred_problem_type,
@@ -506,12 +555,17 @@ def run_sandbox_case(case: dict[str, Any]) -> dict[str, Any]:
                     "confidence": ticket.confidence,
                 },
                 "order": {
+                    "id": order.id,
+                    "order_no": order.order_no,
                     "order_status": order.order_status,
                     "payment_status": order.payment_status,
                     "shipping_status": order.shipping_status,
                     "after_sale_status": order.after_sale_status,
+                    "item_count": order.item_count,
+                    "goods_amount": order.goods_amount,
                     "paid_amount": order.paid_amount,
                     "refund_amount": order.refund_amount,
+                    "items": order_items,
                 },
                 "order_phase": final_state.get("order_phase"),
                 "gate": final_state.get("gate"),
@@ -523,12 +577,16 @@ def run_sandbox_case(case: dict[str, Any]) -> dict[str, Any]:
                     "script_id": script_id,
                 },
                 "comfort_options": comfort_options,
+                "token_usage": token_usage,
                 "agent_runs": [
                     {
                         "agent_name": run.agent_name,
                         "sequence": run.sequence,
+                        "run_round": int(run.run_round or 1),
                         "status": run.status,
                         "model_name": run.model_name,
+                        "prompt_tokens": int(run.prompt_tokens or 0),
+                        "completion_tokens": int(run.completion_tokens or 0),
                         "duration_ms": run.duration_ms,
                     }
                     for run in runs
@@ -580,6 +638,10 @@ def run_sandbox_case(case: dict[str, Any]) -> dict[str, Any]:
                 "action_ok": scored["action_ok"],
                 "passed": bool(scored["passed"] and flow_ok),
                 "error": None if errors_ok else "；".join(str(e) for e in state_errors),
+                "prompt_tokens": run_prompt_tokens,
+                "completion_tokens": run_completion_tokens,
+                "total_tokens": run_prompt_tokens + run_completion_tokens,
+                "llm_calls": llm_calls,
                 "extra_json": _jsonable(extra),
             })
         finally:

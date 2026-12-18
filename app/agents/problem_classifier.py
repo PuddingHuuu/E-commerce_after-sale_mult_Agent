@@ -266,12 +266,75 @@ def _classify_by_rules(text: str) -> dict[str, Any]:
     }
 
 
-def _classify_by_llm(text: str, order_context: str | None = None) -> dict[str, Any] | None:
+def _usage_tokens(result: Any) -> tuple[int | None, int | None]:
+    return (
+        getattr(result, "prompt_tokens", None),
+        getattr(result, "completion_tokens", None),
+    )
+
+
+def _usage_entry(
+    *,
+    agent: str,
+    attempt: int,
+    model: str | None,
+    status: str,
+    prompt_tokens: int | None,
+    completion_tokens: int | None,
+    duration_ms: int | None,
+    error: str | None = None,
+) -> dict[str, Any]:
+    return {
+        "agent": agent,
+        "attempt": attempt,
+        "model": model,
+        "status": status,
+        "prompt_tokens": prompt_tokens,
+        "completion_tokens": completion_tokens,
+        "duration_ms": duration_ms,
+        "error": error,
+    }
+
+
+def _usage_totals(usage_log: list[dict[str, Any]]) -> dict[str, int]:
+    prompt = sum(int(entry.get("prompt_tokens") or 0) for entry in usage_log)
+    completion = sum(int(entry.get("completion_tokens") or 0) for entry in usage_log)
+    return {
+        "prompt_tokens": prompt,
+        "completion_tokens": completion,
+        "llm_calls": len(usage_log),
+    }
+
+
+def _with_usage(
+    result: dict[str, Any],
+    usage_log: list[dict[str, Any]],
+    *,
+    llm_error: str | None = None,
+) -> dict[str, Any]:
+    totals = _usage_totals(usage_log)
+    return {
+        **result,
+        "prompt_tokens": totals["prompt_tokens"],
+        "completion_tokens": totals["completion_tokens"],
+        "llm_calls": totals["llm_calls"],
+        "llm_usage": list(usage_log),
+        "llm_error": llm_error,
+    }
+
+
+def _classify_by_llm(
+    text: str,
+    order_context: str | None = None,
+    usage_log: list[dict[str, Any]] | None = None,
+) -> dict[str, Any] | None:
     """用 OpenAI 兼容接口（DeepSeek）做分类。失败返回 None，由调用方退回规则。"""
     from app.agents.llm_client import llm_client
 
     if not llm_client.available:
         return None
+    if usage_log is None:
+        usage_log = []
 
     system_prompt = (
         "你是电商售后工单分类器。只输出 JSON，不要解释，不要 Markdown。\n\n"
@@ -375,10 +438,37 @@ def _classify_by_llm(text: str, order_context: str | None = None) -> dict[str, A
     last_exc: Exception | None = None
     result = None
     for attempt in range(2):
+        attempt_started = time.perf_counter()
         try:
             result = llm_client.chat_json(system_prompt, user_prompt, temperature=0.0)
+            prompt_tokens, completion_tokens = _usage_tokens(result)
+            usage_log.append(
+                _usage_entry(
+                    agent="classifier",
+                    attempt=attempt + 1,
+                    model=getattr(result, "model", None) or settings.llm_model,
+                    status="success",
+                    prompt_tokens=prompt_tokens,
+                    completion_tokens=completion_tokens,
+                    duration_ms=getattr(result, "duration_ms", None)
+                    or int((time.perf_counter() - attempt_started) * 1000),
+                )
+            )
             break
         except Exception as exc:  # noqa: BLE001
+            usage_log.append(
+                _usage_entry(
+                    agent="classifier",
+                    attempt=attempt + 1,
+                    model=getattr(exc, "model", None) or settings.llm_model,
+                    status="error",
+                    prompt_tokens=getattr(exc, "prompt_tokens", None),
+                    completion_tokens=getattr(exc, "completion_tokens", None),
+                    duration_ms=getattr(exc, "duration_ms", None)
+                    or int((time.perf_counter() - attempt_started) * 1000),
+                    error=f"{type(exc).__name__}: {exc}"[:300],
+                )
+            )
             last_exc = exc
             if attempt == 1:
                 raise
@@ -458,23 +548,26 @@ def _classify_by_llm(text: str, order_context: str | None = None) -> dict[str, A
         scope_confidence = 0.0
         scope_conflict = False
 
-    return {
-        "intent": intent,
-        "problem_type": problem_type,
-        "action": action,
-        "confidence": round(confidence, 4),
-        "human_damage": human_damage,
-        "damage_severity": data.get("severity") if data.get("severity") in ("严重", "轻微") else _pick_severity(text),
-        "target_spec": str(data.get("target_spec") or "").strip() or None,
-        "scope_items": scope_items,
-        "scope_confidence": round(scope_confidence, 4),
-        "scope_conflict": scope_conflict,
-        "need_human": need_human,
-        "reason": str(data.get("reason") or ""),
-        "source": "llm",
-        "duration_ms": int((time.perf_counter() - started) * 1000),
-        "model": result.model,
-    }
+    return _with_usage(
+        {
+            "intent": intent,
+            "problem_type": problem_type,
+            "action": action,
+            "confidence": round(confidence, 4),
+            "human_damage": human_damage,
+            "damage_severity": data.get("severity") if data.get("severity") in ("严重", "轻微") else _pick_severity(text),
+            "target_spec": str(data.get("target_spec") or "").strip() or None,
+            "scope_items": scope_items,
+            "scope_confidence": round(scope_confidence, 4),
+            "scope_conflict": scope_conflict,
+            "need_human": need_human,
+            "reason": str(data.get("reason") or ""),
+            "source": "llm",
+            "duration_ms": int((time.perf_counter() - started) * 1000),
+            "model": result.model,
+        },
+        usage_log,
+    )
 
 
 def classify_problem(
@@ -485,26 +578,30 @@ def classify_problem(
     """返回问题类型判定结果。优先级：明确转人工 → DeepSeek → 关键词规则，永远不抛异常。"""
     text = f"{description} {expected_resolution or ''}".strip()
     if _is_human_request(text):
-        return {
-            "intent": "human_request",
-            "problem_type": "其他",
-            "action": "咨询",
-            "confidence": 0.9,
-            "human_damage": None,
-            "damage_severity": _pick_severity(text),
-            "target_spec": None,
-            "scope_items": [],
-            "scope_confidence": 0.0,
-            "scope_conflict": False,
-            "need_human": True,
-            "reason": "用户主动要求转人工",
-            "source": "rules",
-            "duration_ms": 0,
-            "model": "keyword-rules",
-        }
+        return _with_usage(
+            {
+                "intent": "human_request",
+                "problem_type": "其他",
+                "action": "咨询",
+                "confidence": 0.9,
+                "human_damage": None,
+                "damage_severity": _pick_severity(text),
+                "target_spec": None,
+                "scope_items": [],
+                "scope_confidence": 0.0,
+                "scope_conflict": False,
+                "need_human": True,
+                "reason": "用户主动要求转人工",
+                "source": "rules",
+                "duration_ms": 0,
+                "model": "keyword-rules",
+            },
+            [],
+        )
 
+    usage_log: list[dict[str, Any]] = []
     try:
-        result = _classify_by_llm(text, order_context=order_context)
+        result = _classify_by_llm(text, order_context=order_context, usage_log=usage_log)
         if result is not None:
             return result
     except Exception as exc:
@@ -515,9 +612,13 @@ def classify_problem(
             if prefix
             else f"LLM 调用失败，已退回规则：{type(exc).__name__}"
         )
-        return fallback
+        return _with_usage(
+            fallback,
+            usage_log,
+            llm_error=f"{type(exc).__name__}: {exc}"[:300],
+        )
 
-    return _classify_by_rules(text)
+    return _with_usage(_classify_by_rules(text), usage_log)
 
 
 __all__ = ["classify_problem", "PROBLEM_TYPES", "INTENTS", "AFTER_SALE_ACTIONS"]

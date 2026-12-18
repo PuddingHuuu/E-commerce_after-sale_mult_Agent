@@ -107,7 +107,7 @@ LangGraph: 落库节点
 订单操作模块回写订单（退款、换货、维修、驳回、关闭）
 ```
 
-任何步骤异常都会转人工，工单不会卡在「处理中」。每个步骤都会写入 `ticket_agent_runs`，平台端可查看执行轨迹。用户确认满意后，再根据 `order_update_plan` 调用内部订单工具（后置实现）。
+任何步骤异常都会转人工，工单不会卡在「处理中」。每个步骤都会写入 `ticket_agent_runs`（含处理轮次 `run_round`、状态门禁/门禁回复节点、分类与回复的输入/输出 token、重试与降级错误信息），平台端可查看按轮次分组的执行轨迹与 LLM 调用明细。`tickets.ai_result_json.llm_usage` 汇总 token 与每次调用的尝试记录，详情接口同时返回 `token_usage`。用户确认满意后，再根据 `order_update_plan` 调用内部订单工具（后置实现）。
 
 ## 问题类型与工单类型
 
@@ -417,7 +417,7 @@ npm run dev
 uv run pytest -q
 ```
 
-当前共 175 个测试，覆盖：
+当前共 186 个测试，覆盖：
 
 - 三端登录和角色隔离
 - 订单列表与平台搜索
@@ -443,6 +443,8 @@ uv run pytest -q
 - 纯情绪/投诉/纯辱骂（无具体售后诉求）识别为 `complaint`，走情绪安抚：知识库模板「情绪开头 → 对象安抚 → 条件化可选操作 → 收尾」，只有订单符合条件才提示 7 天无理由；落库 `awaiting_feedback`，可确认结案或转人工
 - 安抚话术模板放在知识库 `scripts/92-comfort.md`，政策 `policies/91-comfort.md`；安抚回复由确定性渲染器拼装，不调 LLM
 - 测试集共 107 条用例：quick 引擎覆盖输入门禁、intent 与特殊意图；sandbox 引擎覆盖入口门禁、静态上下文注入、知识检索、安抚选项条件、转人工等全链路校验
+- 工单 Agent 日志增强：`ticket_agent_runs` 记录 `run_round`、`gate` / `gate_reply` 节点、校验历史 `verify_history`、分类/回复重试与降级 token、错误信息；LLM JSON 解析失败也保留 usage，`TicketOut.token_usage` 按 Agent 汇总
+- 测试集 Token 统计：quick 记录分类调用 token；sandbox 从沙箱工单 Agent 轨迹汇总 token 与 LLM 调用次数；测试运行与逐用例结果落库 `prompt_tokens/completion_tokens/total_tokens/llm_calls` 并在页面展示
 - 用户确认满意后自动执行订单结果
 - 非未发货阶段退款超过 100 元或信息不足时正确转人工
 - 未发货退款确认后直接退款并取消订单；部分商品退款只退所选商品
@@ -494,7 +496,7 @@ npm run build
 | `orders` | 订单主表 |
 | `order_items` | 订单商品明细 |
 | `tickets` | 售后工单（含问题类型、工单类型、分类置信度、流程进度、处理结果） |
-| `ticket_agent_runs` | Agent 执行记录 |
+| `ticket_agent_runs` | Agent 执行记录（轮次、门禁、token、耗时、输入输出与错误） |
 | `ticket_executions` | 售后执行单：退货物流、平台收货、退款与审计 |
 | `conversations` | 人工会话 |
 | `conversation_messages` | 会话消息 |

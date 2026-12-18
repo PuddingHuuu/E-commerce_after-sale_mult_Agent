@@ -7,6 +7,7 @@
 """
 from __future__ import annotations
 
+import time
 from typing import Any
 
 from app.agents.clarify import (
@@ -121,6 +122,11 @@ def write_reply(
             "reply": build_clarify_reply(decision.get("reason"), template),
             "source": "template",
             "model": "clarify-template",
+            "prompt_tokens": 0,
+            "completion_tokens": 0,
+            "llm_calls": 0,
+            "llm_usage": [],
+            "llm_error": None,
         }
 
     # 不予受理：直接给打回结论，不要咨询式对话
@@ -133,7 +139,16 @@ def write_reply(
         else:
             text = f"很抱歉，本次申请未通过审核（{reason}），申请已打回。"
         text += "如仍有疑问，可以联系人工客服进一步咨询。"
-        return {"reply": text, "source": "template", "model": "template"}
+        return {
+            "reply": text,
+            "source": "template",
+            "model": "template",
+            "prompt_tokens": 0,
+            "completion_tokens": 0,
+            "llm_calls": 0,
+            "llm_usage": [],
+            "llm_error": None,
+        }
 
     policy_context = ""
     script_context = ""
@@ -179,18 +194,80 @@ def write_reply(
             user_prompt += f"政策原文参考（不得改变结论）：{policy_context}\n"
         if script_context:
             user_prompt += f"标准话术参考（可润色但不得改变结论）：{script_context}\n"
+        started = time.perf_counter()
+        llm_usage: list[dict[str, Any]] = []
+        llm_error: str | None = None
         try:
             result = llm_client.chat_json(SYSTEM_PROMPT, user_prompt)
+            prompt_tokens = getattr(result, "prompt_tokens", None)
+            completion_tokens = getattr(result, "completion_tokens", None)
+            model = getattr(result, "model", None) or "unknown"
+            duration_ms = getattr(result, "duration_ms", None) or int(
+                (time.perf_counter() - started) * 1000
+            )
+            llm_usage.append(
+                {
+                    "agent": "reply",
+                    "attempt": 1,
+                    "model": model,
+                    "status": "success",
+                    "prompt_tokens": prompt_tokens,
+                    "completion_tokens": completion_tokens,
+                    "duration_ms": duration_ms,
+                    "error": None,
+                }
+            )
             reply = str(result.data.get("reply") or "").strip()
             if reply:
-                return {"reply": reply, "source": "llm", "model": result.model}
-        except Exception:
-            pass
+                return {
+                    "reply": reply,
+                    "source": "llm",
+                    "model": model,
+                    "prompt_tokens": int(prompt_tokens or 0),
+                    "completion_tokens": int(completion_tokens or 0),
+                    "llm_calls": 1,
+                    "llm_usage": llm_usage,
+                    "llm_error": None,
+                }
+            llm_error = "模型返回空回复"
+            llm_usage[-1].update({"status": "error", "error": llm_error})
+        except Exception as exc:  # noqa: BLE001
+            llm_error = f"{type(exc).__name__}: {exc}"[:300]
+            llm_usage.append(
+                {
+                    "agent": "reply",
+                    "attempt": 1,
+                    "model": getattr(exc, "model", None) or "unknown",
+                    "status": "error",
+                    "prompt_tokens": getattr(exc, "prompt_tokens", None),
+                    "completion_tokens": getattr(exc, "completion_tokens", None),
+                    "duration_ms": getattr(exc, "duration_ms", None)
+                    or int((time.perf_counter() - started) * 1000),
+                    "error": llm_error,
+                }
+            )
+        prompt_total = sum(int(entry.get("prompt_tokens") or 0) for entry in llm_usage)
+        completion_total = sum(int(entry.get("completion_tokens") or 0) for entry in llm_usage)
+        return {
+            "reply": _template_reply(problem, facts, decision),
+            "source": "template",
+            "model": "template",
+            "prompt_tokens": prompt_total,
+            "completion_tokens": completion_total,
+            "llm_calls": len(llm_usage),
+            "llm_usage": llm_usage,
+            "llm_error": llm_error,
+        }
 
     return {
         "reply": _template_reply(problem, facts, decision),
         "source": "template",
         "model": "template",
+        "prompt_tokens": 0,
+        "completion_tokens": 0,
+        "llm_calls": 0,
+        "llm_usage": [],
+        "llm_error": None,
     }
 
 

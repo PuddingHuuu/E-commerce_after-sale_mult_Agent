@@ -13,7 +13,7 @@ source: 平台售后规则（课程示例）
 
 - policy_ref: 尚未签收
 - problem_types: 发错货
-- ticket_types: 转人工
+- ticket_types: other
 - freight_payer: none
 - sla_hours: 0
 - need_human: true

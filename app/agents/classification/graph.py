@@ -86,6 +86,7 @@ def classify_node(state: AfterSaleState) -> dict[str, Any]:
     return {
         "classification": classification,
         "emotion": detect_emotion(text),
+        "llm_usage": [*(state.get("llm_usage") or []), *(problem.get("llm_usage") or [])],
     }
 
 

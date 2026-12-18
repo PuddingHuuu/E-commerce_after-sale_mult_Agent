@@ -299,6 +299,10 @@ def _run_one(case: dict[str, Any], now: datetime) -> dict[str, Any]:
         "allowed_actions": allowed_actions,
         "pred_intent": None,
         "entry_gate": "pass",
+        "prompt_tokens": 0,
+        "completion_tokens": 0,
+        "total_tokens": 0,
+        "llm_calls": 0,
     }
     try:
         gate_check = check_submission(str(case.get("text") or ""))
@@ -323,6 +327,13 @@ def _run_one(case: dict[str, Any], now: datetime) -> dict[str, Any]:
                     "entry_gate": "reject",
                     "entry_code": gate_check.code,
                     "entry_message": gate_check.message,
+                    "llm_usage": {
+                        "prompt_tokens": 0,
+                        "completion_tokens": 0,
+                        "total_tokens": 0,
+                        "llm_calls": 0,
+                        "calls": [],
+                    },
                 },
             })
             item["duration_ms"] = int((time.perf_counter() - started) * 1000)
@@ -336,6 +347,10 @@ def _run_one(case: dict[str, Any], now: datetime) -> dict[str, Any]:
             case["text"],
             order_context=order_context or None,
         )
+        llm_usage_log = list(problem.get("llm_usage") or [])
+        prompt_tokens = int(problem.get("prompt_tokens") or 0)
+        completion_tokens = int(problem.get("completion_tokens") or 0)
+        llm_calls = int(problem.get("llm_calls") or len(llm_usage_log))
         intent = problem.get("intent")
         action = normalize_action(problem.get("action") or detect_wants(case["text"]))
         problem_type = problem.get("problem_type") or "其他"
@@ -392,10 +407,21 @@ def _run_one(case: dict[str, Any], now: datetime) -> dict[str, Any]:
             "action_ok": scored["action_ok"],
             "passed": scored["passed"],
             "error": None,
+            "prompt_tokens": prompt_tokens,
+            "completion_tokens": completion_tokens,
+            "total_tokens": prompt_tokens + completion_tokens,
+            "llm_calls": llm_calls,
             "extra_json": {
                 "entry_gate": "pass",
                 "intent": intent,
                 "expected_intent": case.get("intent") or case.get("allowed_intents"),
+                "llm_usage": {
+                    "prompt_tokens": prompt_tokens,
+                    "completion_tokens": completion_tokens,
+                    "total_tokens": prompt_tokens + completion_tokens,
+                    "llm_calls": llm_calls,
+                    "calls": llm_usage_log,
+                },
                 "checks": {
                     "intent_ok": scored["intent_ok"],
                     "policy_ok": scored["policy_ok"],
@@ -430,6 +456,10 @@ def _summary(items: list[dict[str, Any]]) -> dict[str, Any]:
     problem_ok = sum(1 for i in judged if i.get("problem_ok"))
     action_ok = sum(1 for i in judged if i.get("action_ok"))
     need_human = sum(1 for i in items if i.get("need_human"))
+    prompt_tokens = sum(int(i.get("prompt_tokens") or 0) for i in items)
+    completion_tokens = sum(int(i.get("completion_tokens") or 0) for i in items)
+    total_tokens = prompt_tokens + completion_tokens
+    llm_calls = sum(int(i.get("llm_calls") or 0) for i in items)
     type_counts: dict[str, int] = {}
     for i in items:
         key = str(i.get("ticket_type") or "error")
@@ -455,6 +485,11 @@ def _summary(items: list[dict[str, Any]]) -> dict[str, Any]:
         "action_ok": action_ok,
         "action_accuracy": round(action_ok / len(judged), 4) if judged else 0.0,
         "need_human": need_human,
+        "prompt_tokens": prompt_tokens,
+        "completion_tokens": completion_tokens,
+        "total_tokens": total_tokens,
+        "llm_calls": llm_calls,
+        "avg_tokens_per_case": round(total_tokens / total, 1) if total else 0.0,
         "ticket_type_counts": type_counts,
         "by_suite": by_suite,
         "error_count": sum(1 for i in items if i.get("error")),

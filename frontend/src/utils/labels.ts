@@ -197,8 +197,10 @@ export const agentNameLabels: Record<string, string> = {
   order_query: '订单检索',
   product_query: '商品检索',
   policy: '规则判定',
+  gate: '状态门禁',
   knowledge: '知识检索',
   reply: '回复 Agent',
+  gate_reply: '门禁回复',
   verify: '结果校验',
   pipeline: '流程编排',
   // 兼容历史演示数据

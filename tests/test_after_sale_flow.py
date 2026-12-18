@@ -69,6 +69,7 @@ def test_ticket_agents_feedback_handoff_and_merchant_isolation(client, auth_head
         "order_query",
         "product_query",
         "policy",
+        "gate",
         "knowledge",
         "reply",
         "verify",

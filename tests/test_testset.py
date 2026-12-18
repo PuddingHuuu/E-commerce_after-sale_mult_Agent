@@ -85,6 +85,9 @@ def test_single_run_sandbox_isolated_and_latest_updated(client, auth_headers):
     assert extra is not None
     assert "ticket" in extra and "order" in extra
     assert extra["ticket"]["status"] != "ai_processing"
+    assert extra["order"]["order_no"]
+    assert extra["order"]["items"]
+    assert extra["order"]["items"][0]["selected_quantity"] >= 1
     assert extra["agent_runs"]
     assert _main_counts() == before
 

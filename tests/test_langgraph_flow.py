@@ -155,6 +155,7 @@ def test_langgraph_classification_and_knowledge_result(client, auth_headers, rec
         "order_query",
         "product_query",
         "policy",
+        "gate",
         "knowledge",
         "reply",
         "verify",

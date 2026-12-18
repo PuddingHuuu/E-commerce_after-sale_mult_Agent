@@ -269,7 +269,7 @@ def decide(
         if days is None:
             # 未发货：7 天无理由尚未起算，直接按取消订单处理
             if facts.shipping_status == "unshipped":
-                return Decision("refund_only", "none", 24, False, "未发货取消", "商品尚未发出，可直接取消并原路退款")
+                return Decision("refund_only", "none", 24, False, "未发货退款", "商品尚未发出，可直接取消并原路退款")
             if facts.shipping_status != "delivered":
                 return _human("订单在途", "商品已在途中，退换需先拦截包裹或签收后再申请")
             return _human("缺少签收时间", "订单已送达但未记录签收时间，需人工核实")

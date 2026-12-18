@@ -52,20 +52,23 @@ def test_product_docs_match_seed_json():
 
     assert set(docs) == {product["id"] for product in products}
     for product in products:
-        body = docs[product["id"]].body
+        doc = docs[product["id"]]
+        body = doc.body
+        assert product["description"] in body
+        assert product["after_sale_note"] in body
+        assert doc.metadata.get("category") == product["category"]
+        assert "参考价" not in body
+        for key in ("price", "warranty_months", "is_special_category", "available_specs"):
+            assert key not in doc.metadata, f"商品文档不应维护主数据字段：{key}"
         for sku in product["skus"]:
             assert sku["sku_id"] in body
             assert (sku.get("spec") or "") in body
 
 
-def test_catalog_stats_match_loaded_documents():
+def test_catalog_matches_loaded_documents():
+    from app.knowledge.catalog import build_catalog
+
     catalog = json.loads(
         (ROOT / "knowledge_base" / "catalog.json").read_text(encoding="utf-8")
     )
-    data = load_knowledge()
-    stats = catalog["stats"]
-
-    assert stats["policy_refs"] == len({doc.policy_ref for doc in data.policies})
-    assert stats["script_ids"] == len(data.scripts)
-    assert stats["compensation_rules"] == len(data.compensation)
-    assert stats["products"] == len(data.product_docs)
+    assert catalog == build_catalog(), "catalog.json 已过期，请运行 python -m app.knowledge.catalog 重新生成"

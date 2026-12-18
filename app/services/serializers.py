@@ -1,4 +1,5 @@
 from decimal import Decimal
+from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -136,6 +137,36 @@ def _ticket_order(order: Order | None) -> TicketOrderOut | None:
     )
 
 
+def _token_usage(ticket: Ticket) -> dict[str, Any]:
+    prompt = 0
+    completion = 0
+    by_agent: dict[str, dict[str, int]] = {}
+    for run in ticket.agent_runs:
+        run_prompt = int(run.prompt_tokens or 0)
+        run_completion = int(run.completion_tokens or 0)
+        prompt += run_prompt
+        completion += run_completion
+        if run_prompt or run_completion:
+            entry = by_agent.setdefault(
+                run.agent_name,
+                {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0},
+            )
+            entry["prompt_tokens"] += run_prompt
+            entry["completion_tokens"] += run_completion
+            entry["total_tokens"] += run_prompt + run_completion
+    usage = (ticket.ai_result_json or {}).get("llm_usage") or {}
+    llm_calls = int(usage.get("llm_calls") or 0)
+    if not llm_calls:
+        llm_calls = sum(1 for run in ticket.agent_runs if (run.prompt_tokens or run.completion_tokens))
+    return {
+        "prompt_tokens": prompt,
+        "completion_tokens": completion,
+        "total_tokens": prompt + completion,
+        "llm_calls": llm_calls,
+        "by_agent": by_agent,
+    }
+
+
 def serialize_ticket(ticket: Ticket, order: Order | None = None) -> TicketOut:
     target_order = order or ticket.order
     return TicketOut(
@@ -188,6 +219,7 @@ def serialize_ticket(ticket: Ticket, order: Order | None = None) -> TicketOut:
             else None
         ),
         agent_runs=[AgentRunOut.model_validate(run) for run in ticket.agent_runs],
+        token_usage=_token_usage(ticket),
     )
 
 

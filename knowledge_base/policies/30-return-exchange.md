@@ -14,7 +14,7 @@ source: 平台售后规则（课程示例）
 - policy_ref: 7天无理由
 - problem_types: 退换货申请
 - ticket_types: return_refund / exchange
-- freight_payer: buyer（有运费险走 insurance）
+- freight_payer: buyer
 - sla_hours: 48
 - need_human: false
 
@@ -114,36 +114,24 @@ source: 平台售后规则（课程示例）
 - 拦截失败时提示用户拒收
 - 特殊类目在途同样允许拦截退款；签收后仍按类目规则处理
 
-## 订单尚未签收
+## 订单在途
 
-- policy_ref: 订单尚未签收
+- policy_ref: 订单在途
 - problem_types: 退换货申请
-- ticket_types: 转人工
+- ticket_types: other
 - freight_payer: none
 - sla_hours: 0
 - need_human: true
 
 **适用条件**
 
-用户提交退换货申请，但订单尚未签收，7 天无理由无法起算。
+商品已发货、尚未签收，用户提交退换货申请但未明确是退货退款还是拒收拦截，且系统无法按在途退货退款直接处理。
 
 **处理结论**
 
-转人工核实；提醒用户签收后再申请，或核实是否提前损坏。
+转人工核实物流状态；可拦截快递的按在途拦截处理，否则提示用户签收后再申请或拒收。
 
-## 缺少签收时间
+**话术要点**
 
-- policy_ref: 缺少签收时间
-- problem_types: 退换货申请
-- ticket_types: 转人工
-- freight_payer: none
-- sla_hours: 0
-- need_human: true
-
-**适用条件**
-
-订单显示已送达，但没有签收时间，无法判断是否超过 7 天。
-
-**处理结论**
-
-转人工核实签收凭证。
+- 说明商品目前在途，需要先核实物流状态
+- 告知可尝试拦截或签收后再申请，避免承诺一定能拦截成功

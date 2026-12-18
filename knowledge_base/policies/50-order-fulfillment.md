@@ -13,7 +13,7 @@ source: 平台售后规则（课程示例）
 
 - policy_ref: 货已发出
 - problem_types: 订单履约
-- ticket_types: 转人工
+- ticket_types: other
 - freight_payer: none
 - sla_hours: 0
 - need_human: true
@@ -86,7 +86,7 @@ source: 平台售后规则（课程示例）
 
 - policy_ref: 履约诉求不明确
 - problem_types: 订单履约
-- ticket_types: 转人工
+- ticket_types: other
 - freight_payer: none
 - sla_hours: 0
 - need_human: true

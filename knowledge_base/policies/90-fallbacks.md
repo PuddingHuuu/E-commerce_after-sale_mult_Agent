@@ -31,7 +31,7 @@ source: 平台售后规则（课程示例）
 
 - policy_ref: 规则未覆盖
 - problem_types: 其他
-- ticket_types: 转人工
+- ticket_types: other
 - freight_payer: none
 - sla_hours: 0
 - need_human: true
@@ -53,11 +53,20 @@ source: 平台售后规则（课程示例）
 - sla_hours: 0
 - need_human: true
 
-用户明确说「转人工」「人工客服」「不要 AI」时：
+**适用条件**
+
+用户明确说「转人工」「人工客服」「不要 AI」，无论问题类型是什么。
+
+**处理结论**
 
 - 分类结果标记为需要人工
 - 由人工接手处理
 - 不因为置信度低而自动打回
+
+**话术要点**
+
+- 告知已为用户转接人工客服
+- 不暴露内部置信度、规则编号或分类过程
 
 ## 订单状态不允许
 

@@ -4,20 +4,21 @@
 
 ## 一、售后政策 `policies/`
 
-`policy_ref` 与 `app/order_ops/policy.py` 的判定依据一一对应。
+`policy_ref` 与 `app/order_ops/policy.py` 的判定依据一一对应，全局唯一。
+`ticket_types` 只使用规范工单类型 token（`reject` / `other` / `return_refund` 等，见 `app/order_ops/policy.py` 的 `TicketType`）。
 
 | policy_ref | 文件 | 工单类型 |
 | --- | --- | --- |
 | 合规底线 | `policies/00-compliance.md` | reject |
 | 破损·严重 | `policies/10-quality.md` | exchange / return_refund |
 | 15天质量问题换货 | `policies/10-quality.md` | exchange / return_refund |
-| 用户诉求不明确 | `policies/10-quality.md` | 转人工 |
+| 用户诉求不明确 | `policies/10-quality.md` | other |
 | 保修规则 | `policies/10-quality.md` | repair |
-| 超保修期 | `policies/10-quality.md` | reject（可付费维修） |
-| 人为损坏不予保修 | `policies/10-quality.md` | reject（可付费维修） |
-| 订单尚未签收 | `policies/10-quality.md`、`policies/30-return-exchange.md` | 转人工 |
-| 缺少签收时间 | `policies/10-quality.md`、`policies/30-return-exchange.md` | 转人工 |
-| 尚未签收 | `policies/20-wrong-item.md` | 转人工 |
+| 超保修期 | `policies/10-quality.md` | reject |
+| 人为损坏不予保修 | `policies/10-quality.md` | reject |
+| 订单尚未签收 | `policies/10-quality.md` | other |
+| 缺少签收时间 | `policies/10-quality.md` | other |
+| 尚未签收 | `policies/20-wrong-item.md` | other |
 | 发错货→退货退款 | `policies/20-wrong-item.md` | return_refund |
 | 发错货→优先补发 | `policies/20-wrong-item.md` | exchange |
 | 特殊商品不支持退换 | `policies/30-return-exchange.md` | reject |
@@ -25,23 +26,24 @@
 | 不满足完好标准 | `policies/30-return-exchange.md` | reject |
 | 7天无理由 | `policies/30-return-exchange.md` | return_refund / exchange |
 | 在途退货退款 | `policies/30-return-exchange.md` | return_refund |
-| 订单尚未发货 | `policies/40-logistics.md` | 转人工 |
-| 签收状态存疑 | `policies/40-logistics.md` | 转人工 |
+| 订单在途 | `policies/30-return-exchange.md` | other |
+| 订单尚未发货 | `policies/40-logistics.md` | other |
+| 签收状态存疑 | `policies/40-logistics.md` | other |
 | 物流停滞 | `policies/40-logistics.md` | logistics |
 | 物流异常→退款 | `policies/40-logistics.md` | return_refund |
 | 物流跟进 | `policies/40-logistics.md` | logistics |
-| 货已发出 | `policies/50-order-fulfillment.md` | 转人工 |
+| 货已发出 | `policies/50-order-fulfillment.md` | other |
 | 催发货 | `policies/50-order-fulfillment.md` | urge_shipment |
 | 订单修改 | `policies/50-order-fulfillment.md` | order_modify |
 | 未发货退款 | `policies/50-order-fulfillment.md` | refund_only |
-| 履约诉求不明确 | `policies/50-order-fulfillment.md` | 转人工 |
+| 履约诉求不明确 | `policies/50-order-fulfillment.md` | other |
 | 未付款取消 | `policies/50-order-fulfillment.md` | cancel_order |
 | 发票规则 | `policies/60-invoice.md` | invoice |
 | 申请不合规 | `policies/90-fallbacks.md` | reject |
-| 规则未覆盖 | `policies/90-fallbacks.md` | 转人工 |
+| 规则未覆盖 | `policies/90-fallbacks.md` | other |
 | 订单状态不允许 | `policies/90-fallbacks.md` | reject |
 | 需补充信息 | `policies/90-fallbacks.md` | clarify |
-| 用户主动要求转人工 | `policies/90-fallbacks.md` | 转人工 |
+| 用户主动要求转人工 | `policies/90-fallbacks.md` | other |
 | 情绪安抚 | `policies/91-comfort.md` | comfort |
 
 流程步骤与 SLA 见 `policies/70-workflow-sla.md`，不单独占用 `policy_ref`。
@@ -124,3 +126,4 @@
 | 母婴 | `products/baby.md` | 2 |
 
 商品价格、规格、保修期、特殊类目以 `products` / `product_skus` 表为准。
+本目录文档由 `database/generate_product_docs.py` 从 `database/products_seed.json` 生成，只包含类目售后说明、商品描述、可选规格（SKU + 规格）与售后提示，不写价格等会变化的主数据。

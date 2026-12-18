@@ -43,6 +43,8 @@ class AfterSaleState(TypedDict, total=False):
     retry_count: int
     graph_version: str
     langsmith_run_id: str | None
+    llm_usage: list[dict[str, Any]]
+    verify_history: list[dict[str, Any]]
 
 
 __all__ = ["AfterSaleState", "GRAPH_VERSION"]

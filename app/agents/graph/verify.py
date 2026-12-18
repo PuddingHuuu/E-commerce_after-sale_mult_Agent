@@ -80,12 +80,21 @@ def verify_node(state: AfterSaleState) -> dict[str, Any]:
                 errors.append("澄清回复未包含具体需要补充的信息")
 
     retry_allowed = bool(errors) and int(state.get("retry_count") or 0) < 1
-    return {
-        "verify": {
-            "passed": not errors,
-            "errors": errors,
-            "retry_allowed": retry_allowed,
+    verify_result = {
+        "passed": not errors,
+        "errors": errors,
+        "retry_allowed": retry_allowed,
+    }
+    history = list(state.get("verify_history") or [])
+    history.append(
+        {
+            "attempt": len(history) + 1,
+            **verify_result,
         }
+    )
+    return {
+        "verify": verify_result,
+        "verify_history": history,
     }
 
 

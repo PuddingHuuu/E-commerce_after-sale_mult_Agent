@@ -90,7 +90,7 @@ class Ticket(Base):
     agent_runs: Mapped[list["TicketAgentRun"]] = relationship(  # noqa: F821
         back_populates="ticket",
         cascade="all, delete-orphan",
-        order_by="TicketAgentRun.sequence",
+        order_by=lambda: (TicketAgentRun.run_round, TicketAgentRun.sequence),
         lazy="selectin",
     )
     execution: Mapped["TicketExecution | None"] = relationship(  # noqa: F821
@@ -119,6 +119,7 @@ class TicketAgentRun(Base):
     )
     agent_name: Mapped[str] = mapped_column(String(32), nullable=False)
     sequence: Mapped[int] = mapped_column(nullable=False)
+    run_round: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="success")
     model_name: Mapped[str | None] = mapped_column(String(80), nullable=True)
     prompt_version: Mapped[str | None] = mapped_column(String(32), nullable=True)

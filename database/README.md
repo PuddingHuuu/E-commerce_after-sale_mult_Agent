@@ -26,7 +26,7 @@ MySQL 里一个数据库也常叫 schema。
 | `orders` | 订单主表 | 订单号、状态、金额、收货信息和物流快照 |
 | `order_items` | 订单商品明细表 | 每个订单包含的商品、SKU、数量和成交价 |
 | `tickets` | 售后工单表 | AI/人工处理的售后问题记录 |
-| `ticket_agent_runs` | Agent 执行记录表 | 分类、检索、回复、转人工每个步骤的日志 |
+| `ticket_agent_runs` | Agent 执行记录表 | 分类、检索、门禁、回复、校验每个步骤的日志；含处理轮次、token 消耗、耗时与错误 |
 | `ticket_executions` | 售后执行单表 | 退货物流、平台收货、退款结果与执行审计 |
 | `conversations` | 人工会话表 | 只有转人工后才创建的聊天会话 |
 | `conversation_messages` | 会话消息表 | 消费者、平台客服、商家和系统消息 |

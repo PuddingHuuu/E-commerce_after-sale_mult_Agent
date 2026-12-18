@@ -41,6 +41,9 @@ HANDOFF_REPLY = (
     "这边已经为您转接，请稍等片刻，客服会尽快与您联系～"
 )
 
+CLASSIFIER_PROMPT_VERSION = "classifier-v3"
+REPLY_PROMPT_VERSION = "reply-v1"
+
 
 def _add_run(
     db,
@@ -53,16 +56,26 @@ def _add_run(
     status: str = "success",
     model: str | None = None,
     duration_ms: int | None = None,
+    prompt_version: str | None = None,
+    error_message: str | None = None,
+    prompt_tokens: int = 0,
+    completion_tokens: int = 0,
+    run_round: int = 1,
 ) -> None:
     db.add(
         TicketAgentRun(
             ticket_id=ticket_id,
             agent_name=agent_name,
             sequence=sequence,
+            run_round=run_round,
             status=status,
             model_name=model,
+            prompt_version=prompt_version,
             input_json=input_json,
             output_json=output_json,
+            error_message=error_message[:1000] if error_message else None,
+            prompt_tokens=prompt_tokens,
+            completion_tokens=completion_tokens,
             duration_ms=duration_ms,
         )
     )
@@ -143,6 +156,31 @@ def persist_node(state: AfterSaleState) -> dict[str, Any]:
         )
         if clarification is not None:
             clarification["round"] = len(clarifications)
+        run_round = len(clarifications) + 1
+        llm_usage_log = list(state.get("llm_usage") or [])
+        if not llm_usage_log and classification.get("llm_usage"):
+            llm_usage_log = list(classification.get("llm_usage") or [])
+        verify_history = list(state.get("verify_history") or [])
+        if not verify_history and verify:
+            verify_history = [{"attempt": 1, **verify}]
+        classifier_calls = [u for u in llm_usage_log if u.get("agent") == "classifier"]
+        reply_calls = [u for u in llm_usage_log if u.get("agent") == "reply"]
+        classifier_prompt_tokens = sum(int(u.get("prompt_tokens") or 0) for u in classifier_calls)
+        classifier_completion_tokens = sum(
+            int(u.get("completion_tokens") or 0) for u in classifier_calls
+        )
+        reply_prompt_tokens = sum(int(u.get("prompt_tokens") or 0) for u in reply_calls)
+        reply_completion_tokens = sum(int(u.get("completion_tokens") or 0) for u in reply_calls)
+        reply_duration_ms = sum(int(u.get("duration_ms") or 0) for u in reply_calls) or None
+        total_prompt_tokens = classifier_prompt_tokens + reply_prompt_tokens
+        total_completion_tokens = classifier_completion_tokens + reply_completion_tokens
+        llm_summary = {
+            "prompt_tokens": total_prompt_tokens,
+            "completion_tokens": total_completion_tokens,
+            "total_tokens": total_prompt_tokens + total_completion_tokens,
+            "llm_calls": len(llm_usage_log),
+            "calls": llm_usage_log,
+        }
         confidence = classification.get("confidence")
         review_required = bool(
             isinstance(confidence, (int, float))
@@ -220,6 +258,9 @@ def persist_node(state: AfterSaleState) -> dict[str, Any]:
             "review_reason": review_reason,
             "ticket_result": ticket_result,
             "verify": verify,
+            "verify_history": verify_history,
+            "llm_usage": llm_summary,
+            "run_round": run_round,
             "errors": state.get("errors") or [],
             "emotion": state.get("emotion"),
             "clarification": clarification,
@@ -478,48 +519,104 @@ def persist_node(state: AfterSaleState) -> dict[str, Any]:
 
         ticket.updated_at = datetime.now()
 
+        classifier_error = classification.get("llm_error")
+        reply_error = ticket_result.get("llm_error")
+        gate = state.get("gate") or {}
+        reply_run_name = "gate_reply" if state.get("reply_mode") == "gate" else "reply"
+        verify_errors = list(verify.get("errors") or [])
         _add_run(
             db, ticket.id, 1, "classifier",
             {"description": state.get("description"), "expected_resolution": state.get("expected_resolution")},
             classification,
+            status="fallback" if classifier_error else "success",
             model=classification.get("model"),
             duration_ms=classification.get("duration_ms"),
+            prompt_version=CLASSIFIER_PROMPT_VERSION,
+            error_message=classifier_error,
+            prompt_tokens=classifier_prompt_tokens,
+            completion_tokens=classifier_completion_tokens,
+            run_round=run_round,
         )
+        order_error = None if state.get("order_facts") else "关联订单不存在或缺少订单事实"
         _add_run(
             db, ticket.id, 2, "order_query",
             {"order_id": state.get("order_id")},
             state.get("facts_payload") or {},
             status="success" if state.get("order_facts") else "failed",
+            error_message=order_error,
+            run_round=run_round,
         )
         _add_run(
             db, ticket.id, 3, "product_query",
             {"product_ids": [product.get("product_id") for product in (state.get("products") or [])]},
             {"products": state.get("products") or []},
+            run_round=run_round,
         )
         _add_run(
             db, ticket.id, 4, "policy",
             {"classification": classification, "facts": state.get("facts_payload") or {}},
             decision,
+            run_round=run_round,
         )
         _add_run(
-            db, ticket.id, 5, "knowledge",
+            db, ticket.id, 5, "gate",
+            {
+                "order_phase": state.get("order_phase"),
+                "problem_type": classification.get("problem_type"),
+                "action": classification.get("action"),
+            },
+            {
+                "gate": gate,
+                "allowed_ticket_types": state.get("allowed_ticket_types") or [],
+                "reply_mode": state.get("reply_mode"),
+                "has_alternatives": bool(proposed_actions),
+            },
+            run_round=run_round,
+        )
+        _add_run(
+            db, ticket.id, 6, "knowledge",
             {"policy_ref": classification.get("policy_ref"), "ticket_type": ticket_type},
             _knowledge_summary(knowledge),
+            run_round=run_round,
         )
         _add_run(
-            db, ticket.id, 6, "reply",
+            db, ticket.id, 7, reply_run_name,
             {"decision": decision, "emotion": state.get("emotion")},
             ticket_result,
+            status="fallback" if reply_error else "success",
             model=ticket_result.get("model"),
+            duration_ms=reply_duration_ms,
+            prompt_version=REPLY_PROMPT_VERSION,
+            error_message=reply_error,
+            prompt_tokens=reply_prompt_tokens,
+            completion_tokens=reply_completion_tokens,
+            run_round=run_round,
         )
         _add_run(
-            db, ticket.id, 7, "verify",
+            db, ticket.id, 8, "verify",
             {"ticket_result": ticket_result},
-            verify,
+            {**verify, "history": verify_history},
             status="success" if verify.get("passed") else "failed",
+            error_message="；".join(verify_errors) if verify_errors else None,
+            run_round=run_round,
         )
 
         db.commit()
+        logger.info(
+            "工单落库完成 ticket=%s round=%s ticket_type=%s status=%s need_human=%s "
+            "tokens=%s/%s llm_calls=%s",
+            ticket.id,
+            run_round,
+            ticket.ticket_type,
+            ticket.status,
+            bool(
+                decision.get("need_human")
+                or ticket.status in {TicketStatus.WAITING_HUMAN.value, TicketStatus.HUMAN_PROCESSING.value}
+            ),
+            total_prompt_tokens,
+            total_completion_tokens,
+            len(llm_usage_log),
+        )
     except Exception:
         db.rollback()
         logger.exception("LangGraph 落库失败 ticket_id=%s", state.get("ticket_id"))

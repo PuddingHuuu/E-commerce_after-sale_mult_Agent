@@ -147,22 +147,58 @@ def _ensure_ticket_execution_columns() -> None:
             conn.execute(text("ALTER TABLE ticket_executions ADD COLUMN selected_item_quantities JSON"))
 
 
-def _ensure_testset_columns() -> None:
-    """轻量迁移：给已存在的 testset_case_results 表补意图/入口门禁字段。"""
+def _ensure_ticket_agent_run_columns() -> None:
+    """轻量迁移：给已存在的 ticket_agent_runs 表补处理轮次字段。"""
     from sqlalchemy import inspect, text
 
     inspector = inspect(engine)
-    if "testset_case_results" not in inspector.get_table_names():
+    if "ticket_agent_runs" not in inspector.get_table_names():
         return
-    existing = {col["name"] for col in inspector.get_columns("testset_case_results")}
-    additions = {
-        "pred_intent": "ALTER TABLE testset_case_results ADD COLUMN pred_intent VARCHAR(32)",
-        "entry_gate": "ALTER TABLE testset_case_results ADD COLUMN entry_gate VARCHAR(16)",
+    existing = {col["name"] for col in inspector.get_columns("ticket_agent_runs")}
+    if "run_round" not in existing:
+        with engine.begin() as conn:
+            conn.execute(
+                text(
+                    "ALTER TABLE ticket_agent_runs "
+                    "ADD COLUMN run_round INT NOT NULL DEFAULT 1"
+                )
+            )
+
+
+def _ensure_testset_columns() -> None:
+    """轻量迁移：给已存在的 testset 表补意图/入口门禁与 token 统计字段。"""
+    from sqlalchemy import inspect, text
+
+    inspector = inspect(engine)
+    token_columns = {
+        "prompt_tokens": "INT NOT NULL DEFAULT 0",
+        "completion_tokens": "INT NOT NULL DEFAULT 0",
+        "total_tokens": "INT NOT NULL DEFAULT 0",
+        "llm_calls": "INT NOT NULL DEFAULT 0",
     }
-    with engine.begin() as conn:
-        for column, ddl in additions.items():
-            if column not in existing:
-                conn.execute(text(ddl))
+    if "testset_case_results" in inspector.get_table_names():
+        existing = {col["name"] for col in inspector.get_columns("testset_case_results")}
+        additions = {
+            "pred_intent": "ALTER TABLE testset_case_results ADD COLUMN pred_intent VARCHAR(32)",
+            "entry_gate": "ALTER TABLE testset_case_results ADD COLUMN entry_gate VARCHAR(16)",
+        }
+        for column, ddl_type in token_columns.items():
+            additions[column] = f"ALTER TABLE testset_case_results ADD COLUMN {column} {ddl_type}"
+        with engine.begin() as conn:
+            for column, ddl in additions.items():
+                if column not in existing:
+                    conn.execute(text(ddl))
+
+    if "testset_runs" in inspector.get_table_names():
+        existing_runs = {col["name"] for col in inspector.get_columns("testset_runs")}
+        run_additions = {
+            column: f"ALTER TABLE testset_runs ADD COLUMN {column} {ddl_type}"
+            for column, ddl_type in token_columns.items()
+        }
+        with engine.begin() as conn:
+            for column, ddl in run_additions.items():
+                if column not in existing_runs:
+                    conn.execute(text(ddl))
 
 
 def init_db() -> None:
@@ -173,6 +209,7 @@ def init_db() -> None:
     _ensure_merchant_confirmation_columns()
     _ensure_ticket_order_item_columns()
     _ensure_ticket_execution_columns()
+    _ensure_ticket_agent_run_columns()
     _ensure_testset_columns()
     with SessionLocal() as db:
         seed_demo_data(db)

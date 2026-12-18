@@ -84,10 +84,22 @@ export interface Order {
   latest_ticket_status?: string | null
 }
 
+export interface LlmCallRecord {
+  agent: string
+  attempt: number
+  model: string | null
+  status: string
+  prompt_tokens: number | null
+  completion_tokens: number | null
+  duration_ms: number | null
+  error: string | null
+}
+
 export interface AgentRun {
   id: number
   agent_name: string
   sequence: number
+  run_round: number
   status: string
   model_name: string | null
   prompt_version: string | null
@@ -98,6 +110,17 @@ export interface AgentRun {
   completion_tokens: number | null
   duration_ms: number | null
   created_at: string
+}
+
+export interface TicketTokenUsage {
+  prompt_tokens: number
+  completion_tokens: number
+  total_tokens: number
+  llm_calls: number
+  by_agent?: Record<
+    string,
+    { prompt_tokens: number; completion_tokens: number; total_tokens: number }
+  >
 }
 
 export interface MerchantConfirmation {
@@ -339,6 +362,20 @@ export interface Ticket {
     facts?: Record<string, unknown>
     reply?: string
     model?: string
+    run_round?: number
+    llm_usage?: {
+      prompt_tokens?: number
+      completion_tokens?: number
+      total_tokens?: number
+      llm_calls?: number
+      calls?: LlmCallRecord[]
+    }
+    verify_history?: {
+      attempt: number
+      passed?: boolean
+      errors?: string[]
+      retry_allowed?: boolean
+    }[]
   } | null
   escalation_reason: string | null
   feedback_result: string | null
@@ -352,6 +389,7 @@ export interface Ticket {
   execution: TicketExecution | null
   merchant_confirmation: MerchantConfirmation | null
   agent_runs: AgentRun[]
+  token_usage?: TicketTokenUsage
   customer_id?: number
   customer_name?: string
   customer_phone?: string | null
@@ -430,12 +468,29 @@ export interface TestsetSandboxExtra {
     confidence: number | null
   }
   order?: {
+    id?: number | null
+    order_no?: string | null
     order_status: string | null
     payment_status: string | null
     shipping_status: string | null
     after_sale_status: string | null
+    item_count?: number | null
+    goods_amount?: string | number | null
     paid_amount: string | number | null
     refund_amount: string | number | null
+    items?: {
+      id?: number
+      product_id?: number | null
+      sku_id?: string | null
+      product_name: string
+      sku_spec?: string | null
+      unit_price?: string | number | null
+      quantity: number
+      pay_amount?: string | number | null
+      selected_quantity?: number
+      refund_quantity?: number
+      refund_amount?: string | number | null
+    }[]
   }
   order_phase?: string | null
   gate?: {
@@ -458,10 +513,27 @@ export interface TestsetSandboxExtra {
   agent_runs?: {
     agent_name: string
     sequence: number
+    run_round?: number
     status: string
     model_name: string | null
+    prompt_tokens?: number
+    completion_tokens?: number
     duration_ms: number | null
   }[]
+  token_usage?: {
+    prompt_tokens?: number
+    completion_tokens?: number
+    total_tokens?: number
+    llm_calls?: number
+    calls?: LlmCallRecord[]
+  }
+  llm_usage?: {
+    prompt_tokens?: number
+    completion_tokens?: number
+    total_tokens?: number
+    llm_calls?: number
+    calls?: LlmCallRecord[]
+  }
   merchant_confirmation?: {
     status: string
     change_type: string
@@ -516,6 +588,10 @@ export interface TestsetCaseResult {
   passed: boolean
   error: string | null
   duration_ms: number
+  prompt_tokens?: number
+  completion_tokens?: number
+  total_tokens?: number
+  llm_calls?: number
   extra_json: TestsetSandboxExtra | null
   created_at: string | null
 }
@@ -555,6 +631,11 @@ export interface TestsetRunSummaryStats {
   action_ok: number
   action_accuracy: number
   need_human: number
+  prompt_tokens?: number
+  completion_tokens?: number
+  total_tokens?: number
+  llm_calls?: number
+  avg_tokens_per_case?: number
   ticket_type_counts: Record<string, number>
   by_suite: Record<string, { total: number; passed: number; pass_rate: number }>
   error_count: number
@@ -568,6 +649,10 @@ export interface TestsetRunSummary {
   passed: number
   pass_rate: number
   duration_ms: number
+  prompt_tokens?: number
+  completion_tokens?: number
+  total_tokens?: number
+  llm_calls?: number
   summary: TestsetRunSummaryStats
   triggered_by: number | null
   operator_name: string | null
