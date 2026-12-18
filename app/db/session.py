@@ -1,4 +1,6 @@
 from collections.abc import Generator
+from contextlib import contextmanager
+from contextvars import ContextVar
 
 from sqlalchemy import create_engine, event
 from sqlalchemy.engine import Engine
@@ -47,6 +49,23 @@ SessionLocal = sessionmaker(
     expire_on_commit=False,
     class_=Session,
 )
+
+# 默认使用主库；沙箱评测在上下文内临时切换到独立的内存库。
+_session_factory_var: ContextVar = ContextVar("session_factory", default=SessionLocal)
+
+
+def open_session() -> Session:
+    """打开当前上下文绑定的数据库会话（默认是主库）。"""
+    return _session_factory_var.get()()
+
+
+@contextmanager
+def use_session_factory(factory):
+    token = _session_factory_var.set(factory)
+    try:
+        yield
+    finally:
+        _session_factory_var.reset(token)
 
 
 def get_db() -> Generator[Session, None, None]:

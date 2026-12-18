@@ -11,7 +11,7 @@ from app.agents.graph.state import GRAPH_VERSION, AfterSaleState
 from app.agents.graph.tracing import add_run_metadata, current_run_id
 from app.core.config import settings
 from app.core.constants import TicketStatus
-from app.db.session import SessionLocal
+from app.db.session import open_session
 from app.models import Order, Ticket, TicketAgentRun
 from app.core.taxonomy import (
     AUTO_EXECUTE_TICKET_TYPES,
@@ -104,7 +104,7 @@ def _handoff_reason(state: AfterSaleState) -> str:
 
 
 def persist_node(state: AfterSaleState) -> dict[str, Any]:
-    db = SessionLocal()
+    db = open_session()
     ticket: Ticket | None = None
     try:
         ticket = db.get(Ticket, int(state.get("ticket_id") or 0))

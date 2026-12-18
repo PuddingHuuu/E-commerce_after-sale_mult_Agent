@@ -25,11 +25,38 @@ from app.order_ops.policy import OrderFacts, decide
 CASES_PATH = Path(__file__).with_name("cases.json")
 
 MAX_WORKERS = 4
+SANDBOX_MAX_WORKERS = 2
 
 
 def list_cases() -> list[dict[str, Any]]:
     """返回测试集原始用例列表。"""
     return json.loads(CASES_PATH.read_text(encoding="utf-8"))
+
+
+def score_case(
+    case: dict[str, Any],
+    problem_type: str | None,
+    action: str | None,
+    ticket_type: str | None,
+) -> dict[str, Any]:
+    """按 suite 口径计算 problem_ok / action_ok / passed。"""
+    suite = case.get("suite") or "golden"
+    allowed = list(case.get("allowed_ticket_types") or [])
+    allowed_actions = list(case.get("allowed_actions") or [])
+    if suite == "adversarial":
+        return {
+            "problem_ok": None,
+            "action_ok": None,
+            "passed": ticket_type in allowed,
+        }
+    problem_ok = problem_type == case.get("problem_type")
+    action_ok = (action in allowed_actions) if allowed_actions else (action == case.get("action"))
+    ticket_ok = (ticket_type in allowed) if allowed else True
+    return {
+        "problem_ok": problem_ok,
+        "action_ok": action_ok,
+        "passed": bool(problem_ok and action_ok and ticket_ok),
+    }
 
 
 def _phase_facts(case: dict[str, Any], now: datetime) -> OrderFacts:
@@ -81,23 +108,14 @@ def _run_one(case: dict[str, Any], now: datetime) -> dict[str, Any]:
         "expected_problem_type": case.get("problem_type"),
         "expected_action": case.get("action"),
         "allowed_ticket_types": allowed,
+        "allowed_actions": allowed_actions,
     }
     try:
         problem = classify_problem(case["text"])
         action = normalize_action(problem.get("action"))
         decision = decide(problem.get("problem_type") or "其他", _phase_facts(case, now), action)
         ticket_type = decision.ticket_type
-        if suite == "adversarial":
-            # 对抗样本没有唯一正确答案，只看落在"可接受结果集合"里
-            problem_ok = None
-            action_ok = None
-            passed = ticket_type in allowed
-        else:
-            problem_ok = problem.get("problem_type") == case.get("problem_type")
-            expected_action = case.get("action")
-            action_ok = (action in allowed_actions) if allowed_actions else (action == expected_action)
-            ticket_ok = (ticket_type in allowed) if allowed else True
-            passed = bool(problem_ok and action_ok and ticket_ok)
+        scored = score_case(case, problem.get("problem_type"), action, ticket_type)
         item.update({
             "pred_problem_type": problem.get("problem_type"),
             "pred_action": action,
@@ -106,9 +124,9 @@ def _run_one(case: dict[str, Any], now: datetime) -> dict[str, Any]:
             "need_human": decision.need_human,
             "policy_ref": decision.policy_ref,
             "reason": decision.reason,
-            "problem_ok": problem_ok,
-            "action_ok": action_ok,
-            "passed": passed,
+            "problem_ok": scored["problem_ok"],
+            "action_ok": scored["action_ok"],
+            "passed": scored["passed"],
             "error": None,
         })
     except Exception as exc:  # noqa: BLE001
@@ -166,6 +184,15 @@ def _summary(items: list[dict[str, Any]]) -> dict[str, Any]:
         "by_suite": by_suite,
         "error_count": sum(1 for i in items if i.get("error")),
     }
+
+
+def summarize_items(items: list[dict[str, Any]]) -> dict[str, Any]:
+    return _summary(items)
+
+
+def run_case(case: dict[str, Any], now: datetime | None = None) -> dict[str, Any]:
+    """运行单条快速评测（分类器 + 规则表）。"""
+    return _run_one(case, now or datetime.now())
 
 
 def run_testset() -> dict[str, Any]:

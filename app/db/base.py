@@ -32,6 +32,8 @@ def load_models() -> None:
         OrderItem,
         Product,
         ProductSKU,
+        TestsetCaseResult,
+        TestsetRun,
         Ticket,
         TicketAgentRun,
         TicketExecution,

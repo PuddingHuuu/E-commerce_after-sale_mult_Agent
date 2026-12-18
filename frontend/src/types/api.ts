@@ -416,6 +416,103 @@ export interface MerchantOption {
   phone: string | null
 }
 
+export type TestsetEngine = 'quick' | 'sandbox'
+
+export interface TestsetSandboxExtra {
+  ticket?: {
+    status: string | null
+    ticket_type: string | null
+    problem_type: string | null
+    resolution: string | null
+    need_human: boolean
+    escalation_reason: string | null
+    ai_reply: string | null
+    confidence: number | null
+  }
+  order?: {
+    order_status: string | null
+    payment_status: string | null
+    shipping_status: string | null
+    after_sale_status: string | null
+    paid_amount: string | number | null
+    refund_amount: string | number | null
+  }
+  order_phase?: string | null
+  gate?: {
+    verdict?: string
+    phase?: string
+    policy_ref?: string
+    reason?: string
+  } | null
+  verify?: {
+    passed?: boolean
+    errors?: string[]
+    retry_allowed?: boolean
+  } | null
+  knowledge?: {
+    citations?: Record<string, unknown> | null
+    warnings?: string[]
+    policy?: string | null
+    script_id?: string | null
+  }
+  agent_runs?: {
+    agent_name: string
+    sequence: number
+    status: string
+    model_name: string | null
+    duration_ms: number | null
+  }[]
+  merchant_confirmation?: {
+    status: string
+    change_type: string
+    requested_spec?: string | null
+    requested_address?: string | null
+  } | null
+  conversation?: {
+    id: number
+    status: string
+    message_count: number
+  } | null
+  execution?: {
+    execution_type: string
+    status: string
+    actual_refund_amount?: string | number | null
+  } | null
+  state_errors?: string[]
+  checks?: Record<string, boolean>
+  flow_ok?: boolean
+}
+
+export interface TestsetCaseResult {
+  id: string
+  case_id: string
+  run_id: number
+  suite: string | null
+  issue_ref: string | null
+  text: string | null
+  phase: string | null
+  category: string | null
+  source: string | null
+  expected_problem_type: string | null
+  expected_action: string | null
+  allowed_ticket_types: string[]
+  allowed_actions: string[]
+  pred_problem_type: string | null
+  pred_action: string | null
+  confidence: number | null
+  ticket_type: string | null
+  need_human: boolean | null
+  policy_ref: string | null
+  reason: string | null
+  problem_ok: boolean | null
+  action_ok: boolean | null
+  passed: boolean
+  error: string | null
+  duration_ms: number
+  extra_json: TestsetSandboxExtra | null
+  created_at: string | null
+}
+
 export interface TestsetCase {
   id: string
   suite: string
@@ -428,49 +525,49 @@ export interface TestsetCase {
   issue_ref?: string
   allowed_ticket_types?: string[]
   allowed_actions?: string[]
+  latest?: TestsetCaseResult | null
 }
 
-export interface TestsetItem {
-  id: string
-  suite: string
-  issue_ref: string | null
-  text: string
-  phase: string
-  category: string
-  source: string
-  expected_problem_type: string | null
-  expected_action: string | null
-  pred_problem_type: string | null
-  pred_action: string | null
-  confidence: number | null
-  ticket_type: string | null
-  need_human: boolean | null
-  policy_ref: string | null
-  reason: string | null
-  problem_ok: boolean | null
-  action_ok: boolean | null
-  passed: boolean
-  allowed_ticket_types: string[]
-  error: string | null
+export interface TestsetItem extends TestsetCaseResult {}
+
+export interface TestsetRunSummaryStats {
+  total: number
+  passed: number
+  pass_rate: number
+  problem_ok: number
+  problem_accuracy: number
+  judged: number
+  action_ok: number
+  action_accuracy: number
+  need_human: number
+  ticket_type_counts: Record<string, number>
+  by_suite: Record<string, { total: number; passed: number; pass_rate: number }>
+  error_count: number
+}
+
+export interface TestsetRunSummary {
+  id: number
+  engine: TestsetEngine
+  scope: 'full' | 'single'
+  total_cases: number
+  passed: number
+  pass_rate: number
   duration_ms: number
+  summary: TestsetRunSummaryStats
+  triggered_by: number | null
+  operator_name: string | null
+  created_at: string | null
 }
 
-export interface TestsetRunResult {
-  summary: {
-    total: number
-    passed: number
-    pass_rate: number
-    problem_ok: number
-    problem_accuracy: number
-    judged: number
-    action_ok: number
-    action_accuracy: number
-    need_human: number
-    ticket_type_counts: Record<string, number>
-    by_suite: Record<string, { total: number; passed: number; pass_rate: number }>
-    error_count: number
-  }
+export interface TestsetRunDetail extends TestsetRunSummary {
   items: TestsetItem[]
-  duration_ms: number
-  generated_at: string
 }
+
+export interface TestsetOverview {
+  total: number
+  engine: TestsetEngine
+  latest_run: TestsetRunSummary | null
+  cases: TestsetCase[]
+}
+
+export interface TestsetRunResult extends TestsetRunDetail {}

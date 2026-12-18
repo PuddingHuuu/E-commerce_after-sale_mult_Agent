@@ -10,7 +10,7 @@ from app.agents.graph.builder import build_after_sale_graph
 from app.agents.graph.state import GRAPH_VERSION
 from app.agents.graph.tracing import configure_langsmith
 from app.core.constants import TicketStatus
-from app.db.session import SessionLocal
+from app.db.session import open_session
 from app.models import Ticket
 from app.order_ops.selection import ticket_requested_scope
 from app.services.conversation_service import transfer_ticket_to_human
@@ -29,7 +29,7 @@ def get_graph():
 
 
 def fallback_handoff(ticket_id: int, reason: str) -> None:
-    db = SessionLocal()
+    db = open_session()
     try:
         ticket = db.get(Ticket, ticket_id)
         if ticket is None or ticket.status in {
@@ -54,7 +54,7 @@ def fallback_handoff(ticket_id: int, reason: str) -> None:
 
 def process_ticket(ticket_id: int) -> None:
     configure_langsmith()
-    db = SessionLocal()
+    db = open_session()
     try:
         ticket = db.get(Ticket, ticket_id)
         if ticket is None or ticket.status != TicketStatus.AI_PROCESSING.value:

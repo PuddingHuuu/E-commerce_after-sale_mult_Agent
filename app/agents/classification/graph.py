@@ -23,7 +23,7 @@ from app.agents.graph.state import AfterSaleState
 from app.agents.problem_classifier import INTENTS, classify_problem
 from app.core.config import settings
 from app.core.taxonomy import TAXONOMY_VERSION, normalize_action, normalize_problem_type
-from app.db.session import SessionLocal
+from app.db.session import open_session
 from app.order_ops.query import get_order_snapshot
 from app.order_ops.scope import build_order_scope_context, resolve_effective_scope
 from app.product_ops import get_products_for_order_items
@@ -98,7 +98,7 @@ def order_node(state: AfterSaleState) -> dict[str, Any]:
                 "need_human": True,
             },
         }
-    db = SessionLocal()
+    db = open_session()
     try:
         snapshot = get_order_snapshot(
             db,
@@ -129,7 +129,7 @@ def products_node(state: AfterSaleState) -> dict[str, Any]:
         SimpleNamespace(product_id=item.get("product_id"), sku_id=item.get("sku_id"))
         for item in items
     ]
-    db = SessionLocal()
+    db = open_session()
     try:
         products = get_products_for_order_items(db, proxies)
     finally:

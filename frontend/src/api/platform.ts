@@ -5,8 +5,10 @@ import type {
   Message,
   Order,
   Page,
-  TestsetCase,
-  TestsetRunResult,
+  TestsetEngine,
+  TestsetOverview,
+  TestsetRunDetail,
+  TestsetRunSummary,
   Ticket,
 } from '@/types/api'
 import { apiRequest } from './client'
@@ -152,18 +154,46 @@ export const platformApi = {
     })
   },
 
-  getTestset(): Promise<{ total: number; cases: TestsetCase[] }> {
+  getTestset(engine: TestsetEngine = 'quick'): Promise<TestsetOverview> {
     return apiRequest('platform', {
       method: 'GET',
       url: '/platform/testset',
+      params: { engine },
     })
   },
 
-  runTestset(): Promise<TestsetRunResult> {
+  runTestset(engine: TestsetEngine = 'quick'): Promise<TestsetRunDetail> {
     return apiRequest('platform', {
       method: 'POST',
       url: '/platform/testset/run',
-      timeout: 300_000,
+      data: { engine },
+      timeout: engine === 'sandbox' ? 600_000 : 300_000,
+    })
+  },
+
+  runTestsetCase(caseId: string, engine: TestsetEngine = 'quick'): Promise<TestsetRunDetail> {
+    return apiRequest('platform', {
+      method: 'POST',
+      url: `/platform/testset/cases/${encodeURIComponent(caseId)}/run`,
+      data: { engine },
+      timeout: engine === 'sandbox' ? 180_000 : 60_000,
+    })
+  },
+
+  getTestsetRuns(
+    params: { engine?: TestsetEngine; page?: number; page_size?: number } = {},
+  ): Promise<Page<TestsetRunSummary>> {
+    return apiRequest('platform', {
+      method: 'GET',
+      url: '/platform/testset/runs',
+      params,
+    })
+  },
+
+  getTestsetRun(runId: number): Promise<TestsetRunDetail> {
+    return apiRequest('platform', {
+      method: 'GET',
+      url: `/platform/testset/runs/${runId}`,
     })
   },
 }
