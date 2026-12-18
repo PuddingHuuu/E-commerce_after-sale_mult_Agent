@@ -437,7 +437,8 @@ async function submit(): Promise<void> {
         />
       </el-form-item>
 
-      <el-form-item label="期望处理方式（选填）">
+      <!-- 该字段暂未参与决策，先隐藏，保留代码以便后续启用 -->
+      <el-form-item v-if="false" label="期望处理方式（选填）">
         <el-input
           v-model="form.expected_resolution"
           maxlength="200"

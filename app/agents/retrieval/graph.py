@@ -11,6 +11,7 @@ from typing import Any
 from langgraph.graph import END, START, StateGraph
 
 from app.agents.clarify import CLARIFY_SCRIPT_ID
+from app.agents.comfort import COMFORT_SCRIPT_ID
 from app.agents.graph.state import AfterSaleState
 from app.core.taxonomy import TICKET_TYPE_RESOLUTION
 from app.knowledge import get_retriever
@@ -52,9 +53,14 @@ def scripts_node(state: AfterSaleState) -> dict[str, Any]:
     if gate_verdict and resolution is None:
         resolution = TICKET_TYPE_RESOLUTION.get(classification.get("ticket_type") or "")
     retriever = get_retriever()
+    comfort_scripts: dict[str, Any] = {}
     if classification.get("ticket_type") == "clarify":
         # 通用澄清固定使用统一模板，避免地址/规格澄清误命中未付款专属话术。
         script = retriever.get_script_by_id(CLARIFY_SCRIPT_ID)
+    elif classification.get("ticket_type") == "comfort":
+        # 情绪安抚固定使用骨架模板，同时取回情绪/对象片段由确定性渲染器拼装。
+        script = retriever.get_script_by_id(COMFORT_SCRIPT_ID)
+        comfort_scripts = retriever.get_comfort_scripts()
     else:
         script = retriever.get_script(
             classification.get("problem_type"),
@@ -64,12 +70,13 @@ def scripts_node(state: AfterSaleState) -> dict[str, Any]:
             policy_ref=classification.get("policy_ref"),
             gate_verdict=gate_verdict,
         )
-    return {
-        "knowledge": {
-            **_knowledge(state),
-            "scripts": [script] if script else [],
-        }
+    knowledge = {
+        **_knowledge(state),
+        "scripts": [script] if script else [],
     }
+    if comfort_scripts:
+        knowledge["comfort_scripts"] = comfort_scripts
+    return {"knowledge": knowledge}
 
 
 def compensation_node(state: AfterSaleState) -> dict[str, Any]:

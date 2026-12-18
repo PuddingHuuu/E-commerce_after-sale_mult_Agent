@@ -778,7 +778,8 @@ onMounted(() => void loadTicket())
                 <dt>问题描述</dt>
                 <dd>{{ ticket.description }}</dd>
               </div>
-              <div v-if="ticket.expected_resolution">
+              <!-- 该字段暂未参与决策，先隐藏，保留代码以便后续启用 -->
+              <div v-if="false">
                 <dt>期望处理方式</dt>
                 <dd>{{ ticket.expected_resolution }}</dd>
               </div>

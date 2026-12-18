@@ -30,6 +30,7 @@ from app.order_ops import (
     ticket_selected_item_quantities,
 )
 from app.order_ops.confirmation import extract_order_update_plan
+from app.order_ops.context import build_ticket_context
 from app.order_ops.ticket_status import ACTIVE_TICKET_STATUSES, refresh_order_after_sale_status
 from app.schemas.common import Page
 from app.services.merchant_confirmation_service import (
@@ -136,6 +137,8 @@ def create_ticket(db: Session, customer_id: int, payload: TicketCreateRequest) -
             detail=submission.message or "提交内容无效，请重新填写",
         )
 
+    input_context = build_ticket_context(db, order, selections)
+
     ticket = Ticket(
         ticket_no=f"TMP-{uuid4().hex[:12]}",
         customer_id=customer_id,
@@ -145,6 +148,7 @@ def create_ticket(db: Session, customer_id: int, payload: TicketCreateRequest) -
         expected_resolution=payload.expected_resolution.strip() if payload.expected_resolution else None,
         status=TicketStatus.AI_PROCESSING.value,
         priority="normal",
+        input_context_json=input_context,
     )
     db.add(ticket)
     db.flush()

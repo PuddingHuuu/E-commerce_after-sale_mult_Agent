@@ -93,6 +93,7 @@ def _ensure_ticket_columns() -> None:
         "workflow_step": "ALTER TABLE tickets ADD COLUMN workflow_step INT NOT NULL DEFAULT 0",
         "workflow_history": "ALTER TABLE tickets ADD COLUMN workflow_history JSON",
         "target_spec": "ALTER TABLE tickets ADD COLUMN target_spec VARCHAR(200)",
+        "input_context_json": "ALTER TABLE tickets ADD COLUMN input_context_json JSON",
     }
     with engine.begin() as conn:
         for column, ddl in additions.items():

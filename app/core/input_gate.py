@@ -29,6 +29,51 @@ GIBBERISH_MESSAGE = (
     "例如商品问题、发生时间和期望处理方式"
 )
 
+COMPLAINT_HINTS = (
+    "投诉",
+    "态度",
+    "太差",
+    "差评",
+    "气死",
+    "什么破",
+    "破玩意",
+    "垃圾",
+    "敷衍",
+    "冷漠",
+    "不理人",
+    "没人管",
+    "推脱",
+    "甩锅",
+    "恶心",
+    "失望",
+    "无语",
+    "生气",
+    "恼火",
+    "坑人",
+    "骗人",
+    "骗子",
+    "太烂",
+    "什么服务",
+    "什么态度",
+    "不负责",
+    "傻逼",
+    "傻b",
+    "煞笔",
+    "妈的",
+    "他妈",
+    "tmd",
+    "草泥马",
+    "cnm",
+    "废物",
+    "滚蛋",
+    "混蛋",
+    "王八蛋",
+    "有病",
+    "神经病",
+    "受不了",
+    "服了",
+)
+
 
 @dataclass(frozen=True)
 class SubmissionCheck:
@@ -60,6 +105,12 @@ def looks_like_gibberish(text: str) -> bool:
     return False
 
 
+def looks_like_complaint(text: str) -> bool:
+    """是否包含不满/投诉/辱骂信号（用于放行纯情绪输入，不当作乱码拦截）。"""
+    lowered = str(text or "").lower()
+    return any(hint.lower() in lowered for hint in COMPLAINT_HINTS)
+
+
 def check_submission(
     description: str | None,
     expected_resolution: str | None = None,
@@ -69,16 +120,18 @@ def check_submission(
     if len(_WHITESPACE_RE.sub("", text)) < 2:
         return SubmissionCheck(allowed=False, code="empty", message=EMPTY_MESSAGE)
     combined = f"{text} {str(expected_resolution or '').strip()}".strip()
-    if looks_like_gibberish(combined):
+    if looks_like_gibberish(combined) and not looks_like_complaint(text):
         return SubmissionCheck(allowed=False, code="gibberish", message=GIBBERISH_MESSAGE)
     return SubmissionCheck(allowed=True)
 
 
 __all__ = [
+    "COMPLAINT_HINTS",
     "EMPTY_MESSAGE",
     "GIBBERISH_KEYBOARD_PATTERNS",
     "GIBBERISH_MESSAGE",
     "SubmissionCheck",
     "check_submission",
+    "looks_like_complaint",
     "looks_like_gibberish",
 ]

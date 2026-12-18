@@ -52,6 +52,7 @@ class Ticket(Base):
     priority: Mapped[str] = mapped_column(String(16), nullable=False, default="normal")
     ai_reply: Mapped[str | None] = mapped_column(Text, nullable=True)
     ai_result_json: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+    input_context_json: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
     escalation_reason: Mapped[str | None] = mapped_column(String(500), nullable=True)
     feedback_result: Mapped[str | None] = mapped_column(String(20), nullable=True)
     feedback_reason: Mapped[str | None] = mapped_column(String(500), nullable=True)

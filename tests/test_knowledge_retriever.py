@@ -6,7 +6,7 @@ from tests.data_counts import POLICY_REF_COUNT, PRODUCT_COUNT
 def test_knowledge_index_counts():
     data = load_knowledge()
     assert len({doc.policy_ref for doc in data.policies}) == POLICY_REF_COUNT
-    assert len(data.scripts) == 35
+    assert len(data.scripts) == 45
     assert len(data.compensation) == 10
     assert len(data.product_docs) == PRODUCT_COUNT
 
@@ -61,6 +61,14 @@ def test_exact_and_keyword_retrieval():
         gate_verdict="alternative",
     )
     assert gate_alternative["script_id"] == "SCR-GATE-ALTERNATIVE-001"
+
+    comfort = retriever.get_script_by_id("SCR-COMFORT-001")
+    assert comfort is not None
+    assert comfort["metadata"]["gate_verdict"] == "comfort"
+    comfort_scripts = retriever.get_comfort_scripts()
+    assert "SCR-COMFORT-OPEN-ANGRY-001" in comfort_scripts
+    assert "SCR-COMFORT-REASSURE-SERVICE-001" in comfort_scripts
+    assert retriever.get_policy("情绪安抚") is not None
 
     compensation = retriever.get_compensation(ticket_type="repair", policy_ref="保修规则")
     assert compensation["rule_id"] == "COMP-QLTY-REPAIR-001"

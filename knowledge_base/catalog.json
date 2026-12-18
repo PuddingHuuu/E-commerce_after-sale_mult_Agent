@@ -12,8 +12,8 @@
     ]
   },
   "stats": {
-    "policy_refs": 34,
-    "script_ids": 35,
+    "policy_refs": 35,
+    "script_ids": 45,
     "compensation_rules": 10,
     "products": 41
   },
@@ -132,6 +132,16 @@
         "需补充信息",
         "订单状态不允许",
         "用户主动要求转人工"
+      ]
+    },
+    {
+      "doc_type": "policy",
+      "path": "policies/91-comfort.md",
+      "domain": "情绪安抚",
+      "version": "1.0",
+      "effective_date": "2026-12-18",
+      "policy_refs": [
+        "情绪安抚"
       ]
     },
     {
@@ -281,6 +291,35 @@
       "scenes": [
         "通用 / reject / 已驳回",
         "通用 / any / 建议阶段"
+      ]
+    },
+    {
+      "doc_type": "script",
+      "path": "scripts/92-comfort.md",
+      "domain": "情绪安抚",
+      "script_ids": [
+        "SCR-COMFORT-001",
+        "SCR-COMFORT-OPEN-ANGRY-001",
+        "SCR-COMFORT-OPEN-ANXIOUS-001",
+        "SCR-COMFORT-OPEN-CALM-001",
+        "SCR-COMFORT-REASSURE-SERVICE-001",
+        "SCR-COMFORT-REASSURE-MERCHANT-001",
+        "SCR-COMFORT-REASSURE-PRODUCT-001",
+        "SCR-COMFORT-REASSURE-LOGISTICS-001",
+        "SCR-COMFORT-REASSURE-GENERAL-001",
+        "SCR-COMFORT-CLOSE-001"
+      ],
+      "scenes": [
+        "其他 / comfort / 安抚阶段",
+        "其他 / comfort / 安抚阶段",
+        "其他 / comfort / 安抚阶段",
+        "其他 / comfort / 安抚阶段",
+        "其他 / comfort / 安抚阶段",
+        "其他 / comfort / 安抚阶段",
+        "其他 / comfort / 安抚阶段",
+        "其他 / comfort / 安抚阶段",
+        "其他 / comfort / 安抚阶段",
+        "其他 / comfort / 安抚阶段"
       ]
     },
     {

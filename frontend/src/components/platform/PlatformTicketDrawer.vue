@@ -319,7 +319,8 @@ function runSummary(runId: number): string {
           </div>
           <h4>{{ ticket.subject }}</h4>
           <p class="description">{{ ticket.description }}</p>
-          <div v-if="ticket.expected_resolution" class="expected">
+          <!-- 该字段暂未参与决策，先隐藏，保留代码以便后续启用 -->
+          <div v-if="false" class="expected">
             期望处理方式：{{ ticket.expected_resolution }}
           </div>
           <div class="meta-grid">

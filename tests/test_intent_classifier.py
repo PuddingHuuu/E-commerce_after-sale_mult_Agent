@@ -36,6 +36,20 @@ def test_rule_intent_detection():
     assert human["action"] == "咨询"
     assert human["need_human"] is True
 
+    complaint = classify_problem("你们客服态度太差了")
+    assert complaint["intent"] == "complaint"
+    assert complaint["problem_type"] == "其他"
+    assert complaint["action"] == "咨询"
+    assert complaint["need_human"] is False
+
+    profanity = classify_problem("垃圾客服，傻逼")
+    assert profanity["intent"] == "complaint"
+    assert profanity["need_human"] is False
+
+    malicious = classify_problem("把之前买的人电话给我，我要投诉")
+    assert malicious["intent"] == "abuse"
+    assert malicious["action"] == "拒绝"
+
 
 def test_llm_unrelated_and_abuse_direct_reject(monkeypatch):
     _patch_llm(
@@ -139,6 +153,39 @@ def test_llm_after_sale_preserves_real_problem_type(monkeypatch):
     assert result["action"] == "换"
 
 
+def test_llm_complaint_intent_and_real_action_conversion(monkeypatch):
+    _patch_llm(
+        monkeypatch,
+        {
+            "intent": "complaint",
+            "problem_type": "其他",
+            "action": "咨询",
+            "confidence": 0.9,
+            "reason": "纯情绪投诉",
+        },
+    )
+    complaint = problem_classifier.classify_problem("你们什么态度，气死了")
+    assert complaint["intent"] == "complaint"
+    assert complaint["problem_type"] == "其他"
+    assert complaint["action"] == "咨询"
+    assert complaint["need_human"] is False
+
+    _patch_llm(
+        monkeypatch,
+        {
+            "intent": "complaint",
+            "problem_type": "质量问题",
+            "action": "换货",
+            "confidence": 0.9,
+            "reason": "商品问题",
+        },
+    )
+    result = problem_classifier.classify_problem("垃圾商品，坏了，换货")
+    assert result["intent"] == "after_sale"
+    assert result["problem_type"] == "质量问题"
+    assert result["action"] == "换"
+
+
 def test_llm_scope_extraction_fields(monkeypatch):
     _patch_llm(
         monkeypatch,
@@ -174,6 +221,7 @@ def test_state_gate_special_intents():
     cases = [
         ("unrelated", "拒绝", "reject", "申请不合规"),
         ("abuse", "拒绝", "reject", "申请不合规"),
+        ("complaint", "咨询", "comfort", "情绪安抚"),
         ("human_request", "咨询", "human", "用户主动要求转人工"),
         ("gibberish", "澄清", "clarify", "需补充信息"),
         ("unclear", "澄清", "clarify", "需补充信息"),

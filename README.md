@@ -68,7 +68,7 @@
         ↓
 LangGraph: 分类 Agent（子图）
    classify_problem（DeepSeek 温度 0 + 关键词兜底）
-   → 先判 intent（after_sale / unclear / gibberish / unrelated / abuse / human_request）
+   → 先判 intent（after_sale / unclear / gibberish / unrelated / complaint / abuse / human_request）
    → 订单事实（order_ops）
    → 商品信息（product_ops）
    → 规则工具 decide_ticket_type（order_ops/policy.py）
@@ -417,7 +417,7 @@ npm run dev
 uv run pytest -q
 ```
 
-当前共 154 个测试，覆盖：
+当前共 171 个测试，覆盖：
 
 - 三端登录和角色隔离
 - 订单列表与平台搜索
@@ -438,7 +438,10 @@ uv run pytest -q
 - 信息不足时进入待补充信息并可重新处理；澄清回复明确说明需补充的信息与提交方式，详情页同步展示具体 `needed_info`
 - 分类前输入门禁：建单/补充信息提交时拦截空白、乱码、纯符号、重复字符、键盘乱敲，返回 422 让用户重填；不创建工单、不改订单售后状态、不触发 AI
 - 乱码检测统一由 `app/core/input_gate.py` 提供，分类器规则兜底复用同一实现
+- 工单静态上下文 `input_context_json`：建单固化商品项/勾选范围/紧凑商品主数据，易变订单状态与退款实时查询；运行器合并注入 State，分类节点不再自行查库，旧工单回退实时查询
 - 分类器 intent 检测（兜底）：乱码/误输入澄清一次后驳回；无关/恶意直接驳回；明确转人工直接进入人工会话
+- 纯情绪/投诉/纯辱骂（无具体售后诉求）识别为 `complaint`，走情绪安抚：知识库模板「情绪开头 → 对象安抚 → 条件化可选操作 → 收尾」，只有订单符合条件才提示 7 天无理由；落库 `awaiting_feedback`，可确认结案或转人工
+- 安抚话术模板放在知识库 `scripts/92-comfort.md`，政策 `policies/91-comfort.md`；安抚回复由确定性渲染器拼装，不调 LLM
 - 用户确认满意后自动执行订单结果
 - 非未发货阶段退款超过 100 元或信息不足时正确转人工
 - 未发货退款确认后直接退款并取消订单；部分商品退款只退所选商品

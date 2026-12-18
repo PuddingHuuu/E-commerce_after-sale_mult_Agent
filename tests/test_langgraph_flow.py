@@ -1007,3 +1007,77 @@ def test_explicit_human_request_hands_off(client, auth_headers, recent_order_id)
     knowledge = ticket["ai_result_json"]["knowledge"]
     assert knowledge["script_id"] == "SCR-REJ-USER-REQUEST-001"
     assert knowledge["policy"]["policy_ref"] == "用户主动要求转人工"
+
+
+def test_complaint_gets_comfort_reply_and_can_be_confirmed(
+    client, auth_headers, recent_order_id
+):
+    ticket_id = _create_ticket(
+        client,
+        auth_headers,
+        recent_order_id,
+        "你们客服态度太差了",
+        "",
+    )
+    ticket = client.get(
+        f"/api/v1/buyer/tickets/{ticket_id}",
+        headers=auth_headers["consumer"],
+    ).json()
+    assert ticket["status"] == "awaiting_feedback"
+    assert ticket["ticket_type"] == "comfort"
+    assert ticket["resolution"] is None
+    assert ticket["conversation_id"] is None
+    assert ticket["ai_result_json"]["classification"]["intent"] == "complaint"
+    assert ticket["ai_result_json"]["decision"]["policy_ref"] == "情绪安抚"
+    assert ticket["ai_result_json"]["gate"]["verdict"] == "comfort"
+    assert ticket["ai_result_json"]["verify"]["passed"] is True
+
+    reply = ticket["ai_reply"]
+    assert "非常抱歉" in reply
+    assert "平台客服" in reply
+    assert "7 天无理由" in reply
+    assert "转人工客服" in reply
+    knowledge = ticket["ai_result_json"]["knowledge"]
+    assert knowledge["policy"]["policy_ref"] == "情绪安抚"
+    assert knowledge["script_id"] == "SCR-COMFORT-001"
+    assert ticket["ai_result_json"]["ticket_result"]["comfort_options"]
+
+    feedback = client.post(
+        f"/api/v1/buyer/tickets/{ticket_id}/feedback",
+        headers=auth_headers["consumer"],
+        json={"satisfied": True},
+    )
+    assert feedback.status_code == 200, feedback.text
+    payload = feedback.json()["ticket"]
+    assert payload["status"] == "resolved"
+    assert payload["resolution"] == "closed"
+
+
+def test_pure_insult_is_comforted_instead_of_rejected_and_can_transfer_human(
+    client, auth_headers, recent_order_id
+):
+    ticket_id = _create_ticket(
+        client,
+        auth_headers,
+        recent_order_id,
+        "垃圾客服，傻逼",
+        "",
+    )
+    ticket = client.get(
+        f"/api/v1/buyer/tickets/{ticket_id}",
+        headers=auth_headers["consumer"],
+    ).json()
+    assert ticket["ticket_type"] == "comfort"
+    assert ticket["status"] == "awaiting_feedback"
+    assert ticket["ai_result_json"]["classification"]["intent"] == "complaint"
+    assert "非常抱歉" in ticket["ai_reply"]
+
+    feedback = client.post(
+        f"/api/v1/buyer/tickets/{ticket_id}/feedback",
+        headers=auth_headers["consumer"],
+        json={"satisfied": False, "reason": "还是很生气"},
+    )
+    assert feedback.status_code == 200, feedback.text
+    payload = feedback.json()
+    assert payload["ticket"]["status"] in {"waiting_human", "human_processing"}
+    assert payload["conversation_id"] is not None

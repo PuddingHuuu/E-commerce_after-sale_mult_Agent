@@ -49,6 +49,13 @@ def test_check_submission_accepts_normal_request():
     assert result.code is None
 
 
+def test_check_submission_allows_complaint_including_repeated_profanity():
+    for text in ("你们客服态度太差了", "垃圾垃圾垃圾", "傻逼傻逼", "什么破服务"):
+        result = check_submission(text)
+        assert result.allowed is True
+        assert result.code is None
+
+
 def test_problem_classifier_reuses_shared_gibberish_detector():
     assert not hasattr(problem_classifier, "_looks_like_gibberish")
     assert problem_classifier.looks_like_gibberish("asdfghjkl qwerty") is True

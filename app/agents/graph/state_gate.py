@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from app.agents.clarify import build_clarify_reply
+from app.agents.comfort import build_comfort_reply
 from app.agents.graph.state import AfterSaleState
 from app.core.taxonomy import TICKET_TYPE_RESOLUTION
 from app.order_ops.alternatives import build_alternative_proposal
@@ -58,6 +59,12 @@ def _apply_gate_outcome(
         reason = gate.reason or "当前信息不足，需要补充具体诉求"
         need_human = False
         source = "state_gate"
+    elif gate.verdict == "comfort":
+        ticket_type = "comfort"
+        policy_ref = str(gate.policy_ref or "情绪安抚")
+        reason = gate.reason or "用户表达不满或投诉，先安抚情绪并提供可选处理方式"
+        need_human = False
+        source = "state_gate"
     else:
         ticket_type = "other"
         policy_ref = str(gate.policy_ref or "规则未覆盖")
@@ -98,13 +105,22 @@ def state_gate_node(state: AfterSaleState) -> dict[str, Any]:
     )
 
     # 分类器识别出的特殊意图优先于订单阶段矩阵：
-    # 乱码/不明确 → 澄清；无关/恶意 → 直接驳回；明确要求人工 → 转人工。
+    # 乱码/不明确 → 澄清；无关/恶意 → 直接驳回；纯情绪/投诉 → 安抚；明确要求人工 → 转人工。
     if intent == "human_request":
         gate = GateResult(
             verdict="human",
             phase=gate.phase,
             policy_ref="用户主动要求转人工",
             reason="用户明确要求转人工",
+            allowed_ticket_types=gate.allowed_ticket_types,
+            allowed_resolutions=gate.allowed_resolutions,
+        )
+    elif snapshot is not None and intent == "complaint":
+        gate = GateResult(
+            verdict="comfort",
+            phase=gate.phase,
+            policy_ref="情绪安抚",
+            reason="用户表达不满或投诉，未有明确售后动作，先安抚情绪并提供可选处理方式",
             allowed_ticket_types=gate.allowed_ticket_types,
             allowed_resolutions=gate.allowed_resolutions,
         )
@@ -155,7 +171,7 @@ def state_gate_node(state: AfterSaleState) -> dict[str, Any]:
     if (
         classification.get("scope_conflict")
         and decision.get("ticket_type") != "reject"
-        and intent not in {"human_request", "unrelated", "abuse"}
+        and intent not in {"human_request", "unrelated", "abuse", "complaint"}
     ):
         gate = GateResult(
             verdict="clarify",
@@ -187,6 +203,7 @@ def state_gate_node(state: AfterSaleState) -> dict[str, Any]:
         "unclear",
         "unrelated",
         "abuse",
+        "complaint",
         "human_request",
     } or bool(classification.get("scope_conflict"))
     if gate.verdict != "allow" and snapshot and not special_intent:
@@ -300,6 +317,8 @@ def gate_reply_node(state: AfterSaleState) -> dict[str, Any]:
         or gate.get("policy_ref")
         or "订单状态不允许"
     )
+    comfort_options: list[str] | None = None
+    comfort_target: str | None = None
 
     if options:
         primary = next(
@@ -352,6 +371,21 @@ def gate_reply_node(state: AfterSaleState) -> dict[str, Any]:
         resolution = None
         reason = gate_reason
         reply = build_clarify_reply(gate_reason, template)
+    elif verdict == "comfort":
+        ticket_type = "comfort"
+        need_human = False
+        resolution = TICKET_TYPE_RESOLUTION.get("comfort")
+        reason = gate_reason
+        comfort = build_comfort_reply(
+            description=str(state.get("description") or ""),
+            snapshot=state.get("order_facts") or {},
+            products=state.get("products") or [],
+            emotion=str(state.get("emotion") or "calm"),
+            knowledge=knowledge,
+        )
+        reply = comfort["reply"]
+        comfort_options = comfort["options"]
+        comfort_target = comfort["target"]
     else:
         ticket_type = "other"
         need_human = True
@@ -387,8 +421,11 @@ def gate_reply_node(state: AfterSaleState) -> dict[str, Any]:
         "citations": citations,
         "order_update_plan": None,
         "reply_source": "template",
-        "model": "state-gate",
+        "model": "comfort-template" if verdict == "comfort" else "state-gate",
     }
+    if comfort_options is not None:
+        ticket_result["comfort_options"] = comfort_options
+        ticket_result["comfort_target"] = comfort_target
     return {
         "classification": classification,
         "decision": decision,

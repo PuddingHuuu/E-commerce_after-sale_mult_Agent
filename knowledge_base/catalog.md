@@ -42,6 +42,7 @@
 | 订单状态不允许 | `policies/90-fallbacks.md` | reject |
 | 需补充信息 | `policies/90-fallbacks.md` | clarify |
 | 用户主动要求转人工 | `policies/90-fallbacks.md` | 转人工 |
+| 情绪安抚 | `policies/91-comfort.md` | comfort |
 
 流程步骤与 SLA 见 `policies/70-workflow-sla.md`，不单独占用 `policy_ref`。
 
@@ -84,6 +85,16 @@
 | SCR-REJ-USER-REQUEST-001 | 用户主动要求人工 | `scripts/90-reject.md` |
 | SCR-GATE-STATE-REJECT-001 | 订单状态不允许驳回 | `scripts/91-gate.md` |
 | SCR-GATE-ALTERNATIVE-001 | 替代方案引导 | `scripts/91-gate.md` |
+| SCR-COMFORT-001 | 情绪安抚回复骨架 | `scripts/92-comfort.md` |
+| SCR-COMFORT-OPEN-ANGRY-001 | 愤怒情绪安抚开头 | `scripts/92-comfort.md` |
+| SCR-COMFORT-OPEN-ANXIOUS-001 | 焦急情绪安抚开头 | `scripts/92-comfort.md` |
+| SCR-COMFORT-OPEN-CALM-001 | 平静情绪安抚开头 | `scripts/92-comfort.md` |
+| SCR-COMFORT-REASSURE-SERVICE-001 | 投诉客服安抚说明 | `scripts/92-comfort.md` |
+| SCR-COMFORT-REASSURE-MERCHANT-001 | 投诉商家安抚说明 | `scripts/92-comfort.md` |
+| SCR-COMFORT-REASSURE-PRODUCT-001 | 投诉商品/体验安抚说明 | `scripts/92-comfort.md` |
+| SCR-COMFORT-REASSURE-LOGISTICS-001 | 投诉物流安抚说明 | `scripts/92-comfort.md` |
+| SCR-COMFORT-REASSURE-GENERAL-001 | 通用安抚说明 | `scripts/92-comfort.md` |
+| SCR-COMFORT-CLOSE-001 | 安抚收尾与转人工出口 | `scripts/92-comfort.md` |
 
 ## 三、赔付规则 `compensation/`
 

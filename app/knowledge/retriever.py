@@ -89,6 +89,14 @@ class KnowledgeRetriever:
                 return script.as_dict()
         return None
 
+    def get_comfort_scripts(self) -> dict[str, dict[str, Any]]:
+        """情绪安抚片段集：骨架、情绪开头、投诉对象安抚、收尾。"""
+        return {
+            script.script_id: script.as_dict()
+            for script in self.data.scripts
+            if str(script.metadata.get("comfort_role") or "").strip()
+        }
+
     def get_script(
         self,
         problem_type: str | None,

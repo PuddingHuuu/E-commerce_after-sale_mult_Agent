@@ -11,7 +11,8 @@ from app.agents.graph.state import GRAPH_VERSION
 from app.agents.graph.tracing import configure_langsmith
 from app.core.constants import TicketStatus
 from app.db.session import open_session
-from app.models import Ticket
+from app.models import Order, Ticket
+from app.order_ops.context import hydrate_ticket_context, is_valid_ticket_context
 from app.order_ops.selection import ticket_requested_scope
 from app.services.conversation_service import transfer_ticket_to_human
 
@@ -75,6 +76,14 @@ def process_ticket(ticket_id: int) -> None:
             "errors": [],
             "retry_count": 0,
         }
+        ticket_context = ticket.input_context_json
+        if is_valid_ticket_context(ticket_context):
+            order = db.get(Order, ticket.order_id)
+            hydrated = hydrate_ticket_context(ticket_context, order)
+            if hydrated is not None:
+                order_facts, products = hydrated
+                state["order_facts"] = order_facts
+                state["products"] = products
     finally:
         db.close()
 

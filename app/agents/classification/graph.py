@@ -68,6 +68,8 @@ def classify_node(state: AfterSaleState) -> dict[str, Any]:
         action = "澄清"
     elif intent in {"unrelated", "abuse"}:
         action = "拒绝"
+    elif intent == "complaint":
+        action = "咨询"
     elif intent == "human_request":
         action = "咨询"
     classification = {
@@ -88,6 +90,10 @@ def classify_node(state: AfterSaleState) -> dict[str, Any]:
 
 
 def order_node(state: AfterSaleState) -> dict[str, Any]:
+    existing = state.get("order_facts")
+    if existing is not None:
+        # 运行器已用“工单静态上下文 + 实时订单”合并好事实，避免分类节点重复查库。
+        return {"order_facts": existing}
     order_id = state.get("order_id")
     if not order_id:
         return {
@@ -121,6 +127,8 @@ def order_node(state: AfterSaleState) -> dict[str, Any]:
 
 
 def products_node(state: AfterSaleState) -> dict[str, Any]:
+    if "products" in state:
+        return {"products": state.get("products") or []}
     snapshot = state.get("order_facts") or {}
     items = snapshot.get("items") or []
     if not items:

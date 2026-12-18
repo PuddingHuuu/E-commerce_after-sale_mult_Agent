@@ -12,7 +12,7 @@ import time
 from typing import Any
 
 from app.core.config import settings
-from app.core.input_gate import looks_like_gibberish
+from app.core.input_gate import looks_like_complaint, looks_like_gibberish
 
 PROBLEM_TYPES = (
     "质量问题",
@@ -45,6 +45,7 @@ INTENTS = (
     "unclear",
     "gibberish",
     "unrelated",
+    "complaint",
     "abuse",
     "human_request",
 )
@@ -56,6 +57,27 @@ HUMAN_REQUEST_HINTS = (
     "找人工",
     "不要ai",
     "不要 AI",
+)
+
+AFTER_SALE_ACTIONS = {"催", "改", "取消", "换", "退", "修", "开票"}
+
+MALICIOUS_HINTS = (
+    "加我微信",
+    "领红包",
+    "刷单",
+    "兼职日结",
+    "代开发票",
+    "博彩",
+    "色情",
+    "代刷",
+    "别人的电话",
+    "他人的电话",
+    "买的人电话",
+    "他人信息",
+    "别人手机号",
+    "身份证号",
+    "弄死你",
+    "砍你",
 )
 
 
@@ -159,9 +181,55 @@ def _classify_by_rules(text: str) -> dict[str, Any]:
         second = max((v for k, v in scores.items() if k != "订单履约"), default=0)
 
     if top_score == 0:
+        lowered = (text or "").lower()
+        if any(hint.lower() in lowered for hint in MALICIOUS_HINTS):
+            return {
+                "intent": "abuse",
+                "problem_type": "其他",
+                "action": "拒绝",
+                "confidence": 0.7,
+                "human_damage": None,
+                "damage_severity": _pick_severity(text),
+                "target_spec": None,
+                "need_human": False,
+                "reason": "提交内容不符合平台规则",
+                "source": "rules",
+                "duration_ms": 0,
+                "model": "keyword-rules",
+            }
         gibberish = looks_like_gibberish(text)
+        if gibberish:
+            return {
+                "intent": "gibberish",
+                "problem_type": "其他",
+                "action": "澄清",
+                "confidence": 0.35,
+                "human_damage": None,
+                "damage_severity": _pick_severity(text),
+                "target_spec": None,
+                "need_human": False,
+                "reason": "内容无法识别，疑似误输入或乱码",
+                "source": "rules",
+                "duration_ms": 0,
+                "model": "keyword-rules",
+            }
+        if looks_like_complaint(text):
+            return {
+                "intent": "complaint",
+                "problem_type": "其他",
+                "action": "咨询",
+                "confidence": 0.72,
+                "human_damage": None,
+                "damage_severity": _pick_severity(text),
+                "target_spec": None,
+                "need_human": False,
+                "reason": "表达不满或投诉，但未提出具体售后诉求",
+                "source": "rules",
+                "duration_ms": 0,
+                "model": "keyword-rules",
+            }
         return {
-            "intent": "gibberish" if gibberish else "unclear",
+            "intent": "unclear",
             "problem_type": "其他",
             "action": "澄清",
             "confidence": 0.35,
@@ -169,11 +237,7 @@ def _classify_by_rules(text: str) -> dict[str, Any]:
             "damage_severity": _pick_severity(text),
             "target_spec": None,
             "need_human": False,
-            "reason": (
-                "内容无法识别，疑似误输入或乱码"
-                if gibberish
-                else "关键词未命中任何问题类型，可能是售后信息不足"
-            ),
+            "reason": "关键词未命中任何问题类型，可能是售后信息不足",
             "source": "rules",
             "duration_ms": 0,
             "model": "keyword-rules",
@@ -208,15 +272,19 @@ def _classify_by_llm(text: str, order_context: str | None = None) -> dict[str, A
 
     system_prompt = (
         "你是电商售后工单分类器。只输出 JSON，不要解释，不要 Markdown。\n\n"
-        "## 第零步：先判断 intent（六选一）\n"
+        "## 第零步：先判断 intent（七选一）\n"
         "after_sale：明确的售后问题或诉求（商品问题、退换货、物流、履约、发票等）；语气冲或带脏字不影响。\n"
         "unclear：看起来像售后或只是在发起咨询，但缺少关键信息（如「有问题」「帮我看看」）；"
         "单纯问候「你好」「在吗」也归此类。\n"
         "gibberish：乱码、乱敲键盘、误输入、纯符号、重复无意义字符。\n"
         "unrelated：明确与售后无关的闲聊或话题（如天气、新闻、闲聊），不是单纯问候。\n"
-        "abuse：广告、引流、骚扰、辱骂、恶意刷屏、索要他人隐私等，且没有有效售后诉求。\n"
+        "complaint：对客服、商家、平台、商品或购物体验表达不满、抱怨、情绪宣泄、投诉或辱骂，"
+        "但没有明确售后动作（退货/换货/维修/取消/改地址/催发货/开票等）；"
+        "即使带脏字、纯骂人，只要不是广告引流、索要隐私、威胁或恶意刷屏，也归此类。\n"
+        "abuse：广告、引流、骚扰、恶意刷屏、索要他人隐私、威胁恐吓等恶意行为，且没有有效售后诉求。"
+        "单纯情绪化不满、抱怨或辱骂不要填 abuse。\n"
         "human_request：明确要求转人工、人工客服、不要 AI。\n"
-        "只要文本中有明确售后诉求，即使语气激烈，也必须填 after_sale，不要填 abuse。\n\n"
+        "只要文本中有明确售后诉求，即使语气激烈，也必须填 after_sale，不要填 complaint 或 abuse。\n\n"
         "## 第一步：判订单阶段，决定大类归属\n"
         "A 还没发货：对发货环节的诉求 → 归「订单履约」\n"
         "B 已发货在途：物流相关 → 归「物流未收到」\n"
@@ -238,6 +306,7 @@ def _classify_by_llm(text: str, order_context: str | None = None) -> dict[str, A
         "订单还没发货时，问「什么时候能发」「怎么还没发」属于催促，action 填「催发货」，不要填「咨询」。\n"
         "intent=unclear 或 gibberish → action 填「澄清」，problem_type 填「其他」。\n"
         "intent=unrelated 或 abuse → action 填「拒绝」，problem_type 填「其他」。\n"
+        "intent=complaint → action 填「咨询」，problem_type 填「其他」。\n"
         "intent=human_request → action 填「咨询」，problem_type 填「其他」。\n"
         "无理诉求、索要他人信息、超额索赔、要求违规操作 → 填「拒绝」。\n\n"
         "## 常见说法对照（按这些说法归类，不要按字面直觉）\n"
@@ -252,7 +321,9 @@ def _classify_by_llm(text: str, order_context: str | None = None) -> dict[str, A
         "以旧换新、想换个新的\n"
         "发票与凭证：开发票、开票、专票、补开、重开、抬头、税号、报销、开票信息、"
         "发票金额怎么开、能不能开高一点、发票开错了\n"
-        "其他：闲聊、乱码、要求转人工、纯骂人、问天气、问与售后无关的事\n\n"
+        "其他：闲聊、乱码、要求转人工、纯骂人、纯情绪不满、问天气、问与售后无关的事\n"
+        "complaint 常见说法：客服态度太差、商家太敷衍、什么破东西、垃圾服务、气死了、我要投诉、"
+        "傻逼客服、你们有病吧、太让人失望了；用户没有说退货/换货/退款/维修/取消/改地址等具体动作。\n\n"
         "## 关键边界\n"
         "- 用了一段时间才坏的，仍然算「质量问题」，不要因为用久了就改判；维修不是问题类型\n"
         "- 用户自己选错尺码或颜色，算「退换货申请」，不是「发错货」\n"
@@ -285,7 +356,7 @@ def _classify_by_llm(text: str, order_context: str | None = None) -> dict[str, A
         "scope_conflict 填 true；不要猜。\n"
         "scope_confidence 是提取 scope_items 的置信度（0~1）；没有 scope_items 时填 0。\n\n"
         "## 输出\n"
-        '{"intent":"after_sale|unclear|gibberish|unrelated|abuse|human_request",'
+        '{"intent":"after_sale|unclear|gibberish|unrelated|complaint|abuse|human_request",'
         '"problem_type":"类别","action":"动作","confidence":0到1,"human_damage":true/false/null,'
         '"severity":"严重/轻微/null","target_spec":"目标规格或null",'
         '"scope_items":[{"order_item_id":0,"quantity":1}],"scope_confidence":0到1,'
@@ -337,6 +408,13 @@ def _classify_by_llm(text: str, order_context: str | None = None) -> dict[str, A
             intent = "after_sale"
         else:
             action = "拒绝"
+    elif intent == "complaint":
+        if problem_type != "其他" or action in AFTER_SALE_ACTIONS:
+            # 有明确售后问题类型或具体动作时，不能被“安抚”吞掉。
+            intent = "after_sale"
+        else:
+            problem_type = "其他"
+            action = "咨询"
     elif intent == "human_request":
         problem_type = "其他"
         action = "咨询"
@@ -361,7 +439,7 @@ def _classify_by_llm(text: str, order_context: str | None = None) -> dict[str, A
         problem_type = "其他"
 
     need_human = confidence < settings.ai_confidence_threshold
-    if intent in {"gibberish", "unclear", "unrelated", "abuse"}:
+    if intent in {"gibberish", "unclear", "unrelated", "abuse", "complaint"}:
         need_human = False
     elif intent == "human_request":
         need_human = True
@@ -439,4 +517,4 @@ def classify_problem(
     return _classify_by_rules(text)
 
 
-__all__ = ["classify_problem", "PROBLEM_TYPES", "INTENTS"]
+__all__ = ["classify_problem", "PROBLEM_TYPES", "INTENTS", "AFTER_SALE_ACTIONS"]

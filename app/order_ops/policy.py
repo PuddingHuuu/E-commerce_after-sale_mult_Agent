@@ -23,7 +23,7 @@ from typing import Any, Literal
 TicketType = Literal[
     "refund_only", "return_refund", "exchange", "repair",
     "logistics", "urge_shipment", "order_modify", "cancel_order",
-    "invoice", "reject", "clarify", "other",
+    "invoice", "reject", "clarify", "comfort", "other",
 ]
 
 FreightPayer = Literal["merchant", "buyer", "insurance", "none"]

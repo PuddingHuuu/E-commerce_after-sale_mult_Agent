@@ -28,7 +28,7 @@ class OrderPhase(StrEnum):
     UNKNOWN = "unknown"
 
 
-Verification = str  # allow / reject / clarify / human
+Verification = str  # allow / reject / clarify / human / alternative / comfort
 
 
 @dataclass(frozen=True)

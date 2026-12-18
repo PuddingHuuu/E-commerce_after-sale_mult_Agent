@@ -52,6 +52,7 @@ class TicketType(StrEnum):
     INVOICE = "invoice"
     REJECT = "reject"
     CLARIFY = "clarify"
+    COMFORT = "comfort"
     OTHER = "other"
 
 
@@ -77,6 +78,7 @@ TICKET_TYPE_RESOLUTION: dict[str, str | None] = {
     TicketType.INVOICE.value: Resolution.CLOSED.value,
     TicketType.CANCEL_ORDER.value: Resolution.CANCELLED.value,
     TicketType.CLARIFY.value: None,
+    TicketType.COMFORT.value: Resolution.CLOSED.value,
     TicketType.OTHER.value: Resolution.CLOSED.value,
 }
 
