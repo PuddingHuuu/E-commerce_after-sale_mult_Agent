@@ -345,3 +345,55 @@ CREATE TABLE IF NOT EXISTS ticket_agent_runs (
   KEY `ix_ticket_agent_runs_ticket_id` (`ticket_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
+
+-- testset_runs
+CREATE TABLE IF NOT EXISTS testset_runs (
+	id BIGINT NOT NULL AUTO_INCREMENT,
+	engine VARCHAR(16) NOT NULL DEFAULT 'quick',
+	scope VARCHAR(16) NOT NULL DEFAULT 'full',
+	total_cases INTEGER NOT NULL DEFAULT 0,
+	passed INTEGER NOT NULL DEFAULT 0,
+	pass_rate FLOAT NOT NULL DEFAULT 0,
+	duration_ms INTEGER NOT NULL DEFAULT 0,
+	summary_json JSON,
+	triggered_by BIGINT,
+	operator_name VARCHAR(80),
+	created_at DATETIME NOT NULL,
+	PRIMARY KEY (id),
+	KEY `ix_testset_runs_engine` (`engine`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+-- testset_case_results
+CREATE TABLE IF NOT EXISTS testset_case_results (
+	id BIGINT NOT NULL AUTO_INCREMENT,
+	run_id BIGINT NOT NULL,
+	case_id VARCHAR(64) NOT NULL,
+	suite VARCHAR(32),
+	issue_ref VARCHAR(128),
+	text TEXT,
+	phase VARCHAR(32),
+	category VARCHAR(64),
+	source VARCHAR(64),
+	expected_problem_type VARCHAR(64),
+	expected_action VARCHAR(64),
+	allowed_ticket_types JSON,
+	allowed_actions JSON,
+	pred_problem_type VARCHAR(64),
+	pred_action VARCHAR(64),
+	confidence FLOAT,
+	ticket_type VARCHAR(32),
+	need_human BOOLEAN,
+	policy_ref VARCHAR(64),
+	reason TEXT,
+	problem_ok BOOLEAN,
+	action_ok BOOLEAN,
+	passed BOOLEAN NOT NULL DEFAULT FALSE,
+	error TEXT,
+	duration_ms INTEGER NOT NULL DEFAULT 0,
+	extra_json JSON,
+	created_at DATETIME NOT NULL,
+	PRIMARY KEY (id),
+	KEY `ix_testset_case_results_run_id` (`run_id`),
+	KEY `ix_testset_case_results_case_id` (`case_id`),
+	FOREIGN KEY(run_id) REFERENCES testset_runs (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
