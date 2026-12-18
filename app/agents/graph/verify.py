@@ -2,9 +2,11 @@
 """回复结果校验节点（确定性）。"""
 from __future__ import annotations
 
+import time
 from typing import Any
 
 from app.agents.graph.state import AfterSaleState
+from app.agents.graph.timings import add_timing
 from app.core.taxonomy import AUTO_EXECUTE_TICKET_TYPES, TICKET_TYPE_RESOLUTION
 
 FORBIDDEN_PHRASES = (
@@ -36,6 +38,7 @@ PREMATURE_EXECUTION_PHRASES = (
 
 
 def verify_node(state: AfterSaleState) -> dict[str, Any]:
+    started = time.perf_counter()
     errors: list[str] = []
     classification = state.get("classification") or {}
     decision = state.get("decision") or {}
@@ -86,15 +89,18 @@ def verify_node(state: AfterSaleState) -> dict[str, Any]:
         "retry_allowed": retry_allowed,
     }
     history = list(state.get("verify_history") or [])
+    duration_ms = int((time.perf_counter() - started) * 1000)
     history.append(
         {
             "attempt": len(history) + 1,
             **verify_result,
+            "duration_ms": duration_ms,
         }
     )
     return {
         "verify": verify_result,
         "verify_history": history,
+        "timings": add_timing(state, "verify", duration_ms, accumulate=True),
     }
 
 

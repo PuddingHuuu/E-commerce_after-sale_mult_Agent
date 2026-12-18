@@ -98,6 +98,7 @@ source: 平台售后规则（课程示例）
 - 一个 H2 小节 = 一个场景话术
 - 必须包含 `script_id`、`scene`、`variables`、`template`
 - 建议字段：`emotion`、`policy_ref`、`tone`、`max_length`、`forbidden`
+- 语义召回字段：`scene_desc`（自然语言适用场景说明）、`user_phrases`（用户常见说法，用 `；` 分隔）——只用于向量检索键，不参与模板渲染
 - 门禁/安抚类话术额外使用 `gate_verdict`、`resolution`、`comfort_role`（`skeleton` / `open` / `reassure` / `closing`）
 - 话术不得改变政策结论，不得承诺政策之外的补偿
 
@@ -109,6 +110,8 @@ source: 平台售后规则（课程示例）
 - script_id: SCR-QLTY-EXCHANGE-001
 - doc_type: script
 - scene: 质量问题 / exchange / 建议阶段
+- scene_desc: 签收15天内商品出现质量问题，用户明确要求换货，运费商家承担
+- user_phrases: 东西坏了想换一个；刚收到就碎了能换吗
 - emotion: calm / angry / anxious
 - policy_ref: 15天质量问题换货
 - variables: order_no, product_name, days_since_sign, sla_hours, freight_text
@@ -174,11 +177,12 @@ evidence:
 - `catalog.md`：人工维护的可读目录
 - `catalog.json`：机器可读索引，由 `python -m app.knowledge.catalog` 从 Markdown 自动生成，包含文档路径、类型、ID 与统计；测试会校验它与实际文件一致
 
-## 后续向量化规划（讨论中，尚未实现）
+## 向量检索（已实现）
 
-1. **权威层（精确/结构化）**：Markdown 解析为按 `policy_ref` / `script_id` / `rule_id` / `product_id` 精确查询的结构化数据，后续可落 SQLite/MySQL，不依赖进程内存。
-2. **语义层（向量数据库）**：使用独立向量库（如 ChromaDB，需先验证 Python 3.14 兼容性）持久化 chunk 与 embedding，metadata 保留 `doc_type`、`policy_ref`、`script_id`、`rule_id`、`product_id`、`category`、`status` 等过滤字段。
-3. **主要用途**：为 LLM 分类与回复提供语义召回上下文（政策条款候选、商品自由文本匹配、话术场景候选）。
+1. **权威层（精确/结构化）**：Markdown 解析为按 `policy_ref` / `script_id` / `rule_id` / `product_id` 精确查询的结构化数据，仍是最终内容来源。
+2. **语义层（ChromaDB + 千问 Embedding）**：`app/knowledge/chunks.py` 按政策 / 话术 / 商品 / 类目切成 chunk，`app/knowledge/indexer.py` 持久化到远端 ChromaDB；metadata 保留 `doc_type`、`policy_ref`、`script_id`、`product_id`、`category`、`problem_type`、`ticket_type`、`gate_verdict` 等过滤字段；collection metadata 记录 `embedding_model` / `embedding_dim`，不匹配时跳过召回并提示重建。
+3. **主要用途**：分类前召回相关政策条款摘要；话术元数据打分未命中时召回候选 `script_id`；回复 Agent 参考同类场景话术风格。
 4. **检索链路**：精确/结构化查询优先 → 向量召回候选 ID → 回权威层取全文/模板/规则 → 输出必须带引用 ID 与 `path`，禁止无来源生成。
 5. **不做语义召回的内容**：赔付金额与审批阈值、话术模板渲染结果、商品价格/规格/库存、订单与物流事实。
-6. **一致性测试**：`policy_ref` 唯一且覆盖 `order_ops/policy.py`；`script_id` / `rule_id` 唯一；话术与赔付引用的 `policy_ref` 必须存在；商品文档与种子数据一致；`catalog.json` 与文件一致。
+6. **索引维护**：`python -m app.knowledge.index --rebuild`（全量）/ `python -m app.knowledge.index`（按内容 hash 增量）/ `--dry-run`（统计）；换 Embedding 模型或维度后必须重建。
+7. **一致性测试**：`policy_ref` 唯一且覆盖 `order_ops/policy.py`；`script_id` / `rule_id` 唯一；话术与赔付引用的 `policy_ref` 必须存在；商品文档与种子数据一致；`catalog.json` 与文件一致。

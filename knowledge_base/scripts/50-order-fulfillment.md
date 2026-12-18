@@ -16,6 +16,8 @@ source: 平台售后规则（课程示例）
 - script_id: SCR-FUL-URGE-001
 - doc_type: script
 - scene: 订单履约 / urge_shipment / 建议阶段
+- scene_desc: 订单尚未发货，用户催促尽快发货，通知仓库加急并回复预计发货时间
+- user_phrases: 什么时候发货；催发货；快点发；怎么还没发；赶紧发货
 - emotion: anxious / angry
 - policy_ref: 催发货
 - variables: order_no, product_name, estimate_ship_time, sla_hours
@@ -35,6 +37,8 @@ source: 平台售后规则（课程示例）
 - script_id: SCR-FUL-MODIFY-001
 - doc_type: script
 - scene: 订单履约 / order_modify / 建议阶段
+- scene_desc: 未发货订单需要修改收货地址、收货人或商品规格，需人工拦截核实后确认
+- user_phrases: 改地址；换成别的颜色尺码；改收货人；地址写错了；想改规格
 - emotion: anxious
 - policy_ref: 订单修改
 - variables: order_no, modify_content, sla_hours
@@ -54,6 +58,8 @@ source: 平台售后规则（课程示例）
 - script_id: SCR-FUL-CANCEL-001
 - doc_type: script
 - scene: 订单履约 / refund_only / 建议阶段
+- scene_desc: 订单已付款但尚未发货，用户要求取消订单并原路退款
+- user_phrases: 还没发货不想要了退款；未发货取消；申请退款；不要了取消订单
 - emotion: calm / angry
 - policy_ref: 未发货退款
 - variables: order_no, product_name, refund_amount, sla_hours
@@ -73,6 +79,8 @@ source: 平台售后规则（课程示例）
 - script_id: SCR-FUL-CANCEL-UNPAID-001
 - doc_type: script
 - scene: 订单履约 / cancel_order / 建议阶段
+- scene_desc: 订单处于未付款状态，用户明确要求取消订单，不产生退款和扣款
+- user_phrases: 没付款不想要了取消；订单还没付取消；不要了不付款了
 - emotion: calm / angry
 - policy_ref: 未付款取消
 - variables: order_no, product_name
@@ -92,6 +100,8 @@ source: 平台售后规则（课程示例）
 - script_id: SCR-FUL-CLARIFY-UNPAID-001
 - doc_type: script
 - scene: 订单履约 / clarify / 需澄清
+- scene_desc: 订单未付款且用户表达不明确，引导确认是取消订单还是继续支付
+- user_phrases: 这个未付款订单怎么办；没付款的订单怎么处理
 - emotion: any
 - policy_ref: 需补充信息
 - variables: order_no, product_name
@@ -111,6 +121,8 @@ source: 平台售后规则（课程示例）
 - script_id: SCR-FUL-HUMAN-001
 - doc_type: script
 - scene: 订单履约 / other / 转人工
+- scene_desc: 订单已发货后的修改或取消诉求，或未发货但诉求不明确，转人工确认
+- user_phrases: 已经发货了想改地址；发货了还能取消吗；订单需求没说清；帮我人工确认一下
 - emotion: any
 - policy_ref: 货已发出 / 履约诉求不明确
 - variables: none

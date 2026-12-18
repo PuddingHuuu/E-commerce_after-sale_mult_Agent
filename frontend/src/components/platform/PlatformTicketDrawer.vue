@@ -233,9 +233,21 @@ const runRounds = computed(() => {
 })
 
 const llmCalls = computed(() => ticket.value?.ai_result_json?.llm_usage?.calls ?? [])
+const totalDurationMs = computed(() =>
+  (ticket.value?.agent_runs ?? []).reduce(
+    (sum, run) => sum + (run.duration_ms ?? 0),
+    0,
+  ),
+)
 
 function formatTokens(value: number | null | undefined): string {
   return (value ?? 0).toLocaleString()
+}
+
+function formatDurationMs(ms: number | null | undefined): string {
+  const value = ms ?? 0
+  if (value >= 1000) return `${(value / 1000).toFixed(2)}s`
+  return `${value}ms`
 }
 </script>
 
@@ -413,7 +425,8 @@ function formatTokens(value: number | null | undefined): string {
           <div class="card-title">
             <h3>Agent 处理链路</h3>
             <span>
-              {{ ticket.agent_runs.length }} 个步骤 · Token {{ formatTokens(tokenUsage.total_tokens) }}
+              {{ ticket.agent_runs.length }} 个步骤 · Token {{ formatTokens(tokenUsage.total_tokens) }} ·
+              耗时 {{ formatDurationMs(totalDurationMs) }}
             </span>
           </div>
           <p v-if="tokenUsage.total_tokens || tokenUsage.llm_calls" class="agent-token-summary">

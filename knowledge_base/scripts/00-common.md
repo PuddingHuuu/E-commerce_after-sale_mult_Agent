@@ -16,6 +16,8 @@ source: 平台售后规则（课程示例）
 - script_id: SCR-COM-OPEN-001
 - doc_type: script
 - scene: 通用 / any / 建议阶段
+- scene_desc: 售后回复开场安抚，确认已收到用户关于商品的售后反馈，不改变后续结论
+- user_phrases: 你好我有个售后问题；刚买的东西出了问题；在吗我要反馈一下；东西有问题找你们处理
 - emotion: calm / angry / anxious
 - variables: product_name
 - tone: 亲切、简洁、不谄媚
@@ -39,6 +41,8 @@ source: 平台售后规则（课程示例）
 - script_id: SCR-COM-VERIFY-001
 - doc_type: script
 - scene: 通用 / any / 建议阶段
+- scene_desc: 告知用户正在核实订单和商品情况，并给出明确的反馈时限
+- user_phrases: 什么时候有结果；大概多久能处理；帮我查一下订单；要等多久
 - emotion: any
 - variables: sla_hours
 - tone: 稳重、给明确时限
@@ -56,6 +60,8 @@ source: 平台售后规则（课程示例）
 - script_id: SCR-COM-HANDOFF-001
 - doc_type: script
 - scene: 通用 / handoff / 转人工
+- scene_desc: 通用转人工告知，说明需要人工客服进一步核实并已转接
+- user_phrases: 我要人工客服；帮我转人工；不要机器人；找真人客服
 - emotion: any
 - variables: operator_name
 - tone: 安抚、说明原因
@@ -73,6 +79,8 @@ source: 平台售后规则（课程示例）
 - script_id: SCR-COM-CLARIFY-001
 - doc_type: script
 - scene: 通用 / clarify / 需澄清
+- scene_desc: 用户缺少关键信息时，引导在页面下方补充信息并提交，说明需要补充的具体内容
+- user_phrases: 这个订单有点问题帮我看看；有问题；不想要了；帮我处理一下
 - emotion: any
 - gate_verdict: clarify
 - variables: needed_info
@@ -91,6 +99,8 @@ source: 平台售后规则（课程示例）
 - script_id: SCR-COM-CLOSE-001
 - doc_type: script
 - scene: 通用 / resolved / 已解决
+- scene_desc: 问题处理完成后的结束语和满意确认，不诱导好评
+- user_phrases: 好的谢谢；没其他问题了；知道了；可以了
 - emotion: any
 - variables: none
 - tone: 简洁、不诱导好评

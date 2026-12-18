@@ -534,6 +534,7 @@ export interface TestsetSandboxExtra {
     llm_calls?: number
     calls?: LlmCallRecord[]
   }
+  timings?: Record<string, number>
   merchant_confirmation?: {
     status: string
     change_type: string

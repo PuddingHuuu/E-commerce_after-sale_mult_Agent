@@ -9,6 +9,7 @@ from __future__ import annotations
 from typing import Any
 
 from app.agents.graph.state import AfterSaleState
+from app.agents.graph.timings import timed_node
 from app.agents.reply_writer import write_reply
 from app.core.config import settings
 from app.core.taxonomy import TICKET_TYPE_RESOLUTION, Resolution
@@ -34,6 +35,7 @@ def _build_update_plan(
     }
 
 
+@timed_node("reply", accumulate=True)
 def reply_node(state: AfterSaleState) -> dict[str, Any]:
     classification = state.get("classification") or {}
     decision = state.get("decision") or {
@@ -48,7 +50,14 @@ def reply_node(state: AfterSaleState) -> dict[str, Any]:
     knowledge = state.get("knowledge") or {}
     emotion = state.get("emotion") or "calm"
 
-    result = write_reply(classification, facts, decision, emotion, knowledge)
+    result = write_reply(
+        classification,
+        facts,
+        decision,
+        emotion,
+        knowledge,
+        description=state.get("description"),
+    )
     resolution = TICKET_TYPE_RESOLUTION.get(decision.get("ticket_type"))
     confidence = classification.get("confidence")
     review_required = bool(

@@ -106,6 +106,25 @@ def _normalize_scope_items(raw: Any) -> list[dict[str, int]]:
     return result
 
 
+_SCOPE_CONFLICT_KINDS = ("product", "quantity", "unclear")
+
+
+def _normalize_mentioned_products(raw: Any) -> list[str]:
+    if isinstance(raw, str):
+        raw = [raw]
+    if not isinstance(raw, list):
+        return []
+    names: list[str] = []
+    seen: set[str] = set()
+    for entry in raw:
+        name = str(entry or "").strip()
+        if not name or name in seen:
+            continue
+        seen.add(name)
+        names.append(name[:80])
+    return names[:5]
+
+
 # 关键词规则：模型不可用时的兜底
 KEYWORDS: dict[str, tuple[str, ...]] = {
     "质量问题": ("碎", "裂", "破", "坏", "划痕", "刮花", "掉色", "异味", "漏水", "故障",
@@ -314,6 +333,8 @@ def _with_usage(
 ) -> dict[str, Any]:
     totals = _usage_totals(usage_log)
     return {
+        "scope_conflict_kind": None,
+        "mentioned_products": [],
         **result,
         "prompt_tokens": totals["prompt_tokens"],
         "completion_tokens": totals["completion_tokens"],
@@ -327,6 +348,7 @@ def _classify_by_llm(
     text: str,
     order_context: str | None = None,
     usage_log: list[dict[str, Any]] | None = None,
+    policy_context: str | None = None,
 ) -> dict[str, Any] | None:
     """用 OpenAI 兼容接口（DeepSeek）做分类。失败返回 None，由调用方退回规则。"""
     from app.agents.llm_client import llm_client
@@ -418,15 +440,20 @@ def _classify_by_llm(
         "如果工单文本明确说明只处理部分商品或部分数量（如「只退A」「退1个」「买2退1」），"
         "从订单商品信息中找到对应的 order_item_id 和数量填入 scope_items。\n"
         "文本没有明确说明只处理部分时，scope_items 填 []，表示按页面勾选范围全部处理。\n"
-        "如果文本提到的商品未勾选、数量超过勾选或购买数量、或说「退一部分」但没说数量，"
-        "scope_conflict 填 true；不要猜。\n"
+        "如果文本提到的商品未勾选、或明确提到的商品不在订单商品列表中、或同时提到已勾选和未勾选商品，"
+        "scope_conflict 填 true，scope_conflict_kind 填 product，并把文本中明确提到的商品名称填进 mentioned_products。\n"
+        "如果数量超过勾选或购买数量，scope_conflict 填 true，scope_conflict_kind 填 quantity。\n"
+        "如果说「退一部分」但没有说数量或无法确定指哪个商品，scope_conflict 填 true，scope_conflict_kind 填 unclear。\n"
+        "没有冲突时 scope_conflict 填 false，scope_conflict_kind 填 null，mentioned_products 填 []。\n"
+        "不要猜订单里不存在的商品；mentioned_products 只填写文本里确实出现的商品名称。\n"
         "scope_confidence 是提取 scope_items 的置信度（0~1）；没有 scope_items 时填 0。\n\n"
         "## 输出\n"
         '{"intent":"after_sale|unclear|gibberish|unrelated|complaint|abuse|human_request",'
         '"problem_type":"类别","action":"动作","confidence":0到1,"human_damage":true/false/null,'
         '"severity":"严重/轻微/null","target_spec":"目标规格或null",'
         '"scope_items":[{"order_item_id":0,"quantity":1}],"scope_confidence":0到1,'
-        '"scope_conflict":true/false,"reason":"一句话理由"}'
+        '"scope_conflict":true/false,"scope_conflict_kind":"product|quantity|unclear|null",'
+        '"mentioned_products":["提到的商品名称"],"reason":"一句话理由"}'
     )
 
     started = time.perf_counter()
@@ -435,6 +462,11 @@ def _classify_by_llm(
     user_prompt = f"工单文本：{text}"
     if order_context:
         user_prompt = f"{user_prompt}\n\n{order_context}"
+    if policy_context:
+        user_prompt = (
+            f"{user_prompt}\n\n知识库条款参考（仅帮助理解分类边界，必须按原格式输出 JSON，不要输出额外字段）：\n"
+            f"{policy_context}"
+        )
     last_exc: Exception | None = None
     result = None
     for attempt in range(2):
@@ -543,10 +575,19 @@ def _classify_by_llm(
     if scope_items and scope_confidence <= 0:
         scope_confidence = 0.8
     scope_conflict = bool(data.get("scope_conflict"))
+    scope_conflict_kind = str(data.get("scope_conflict_kind") or "").strip()
+    if scope_conflict_kind not in _SCOPE_CONFLICT_KINDS:
+        scope_conflict_kind = ""
+    mentioned_products = _normalize_mentioned_products(data.get("mentioned_products"))
+    if scope_conflict and not scope_conflict_kind:
+        # 兼容旧模型响应：有明确提到的其他商品时按商品不匹配处理，否则保留澄清。
+        scope_conflict_kind = "product" if mentioned_products else "unclear"
     if intent != "after_sale":
         scope_items = []
         scope_confidence = 0.0
         scope_conflict = False
+        scope_conflict_kind = ""
+        mentioned_products = []
 
     return _with_usage(
         {
@@ -560,6 +601,8 @@ def _classify_by_llm(
             "scope_items": scope_items,
             "scope_confidence": round(scope_confidence, 4),
             "scope_conflict": scope_conflict,
+            "scope_conflict_kind": scope_conflict_kind or None,
+            "mentioned_products": mentioned_products,
             "need_human": need_human,
             "reason": str(data.get("reason") or ""),
             "source": "llm",
@@ -574,6 +617,7 @@ def classify_problem(
     description: str,
     expected_resolution: str | None = None,
     order_context: str | None = None,
+    policy_context: str | None = None,
 ) -> dict[str, Any]:
     """返回问题类型判定结果。优先级：明确转人工 → DeepSeek → 关键词规则，永远不抛异常。"""
     text = f"{description} {expected_resolution or ''}".strip()
@@ -601,7 +645,12 @@ def classify_problem(
 
     usage_log: list[dict[str, Any]] = []
     try:
-        result = _classify_by_llm(text, order_context=order_context, usage_log=usage_log)
+        result = _classify_by_llm(
+            text,
+            order_context=order_context,
+            usage_log=usage_log,
+            policy_context=policy_context,
+        )
         if result is not None:
             return result
     except Exception as exc:

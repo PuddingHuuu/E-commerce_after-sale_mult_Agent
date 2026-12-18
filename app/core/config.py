@@ -23,6 +23,28 @@ class Settings(BaseSettings):
     database_url: str = "sqlite:///./orange_after_sale.db"
     db_echo: bool = False
 
+    # ChromaDB 向量库（Tailscale 内网 HTTP 服务）
+    chroma_enabled: bool = False
+    chroma_host: str = "127.0.0.1"
+    chroma_port: int = 8000
+    chroma_ssl: bool = False
+    chroma_token: str = ""
+    chroma_collection: str = "after_sale_knowledge"
+
+    # 千问 Embedding（OpenAI 兼容 /embeddings 接口）
+    embedding_enabled: bool = False
+    embedding_api_key: str = ""
+    embedding_base_url: str = "https://dashscope.aliyuncs.com/compatible-mode/v1"
+    embedding_model: str = "qwen3.7-text-embedding"
+    embedding_dim: int = 1024
+    embedding_batch_size: int = 10
+    embedding_timeout_seconds: float = 30.0
+    embedding_max_retries: int = 2
+
+    # 语义召回
+    semantic_min_score: float = 0.35
+    semantic_top_k: int = 3
+
     session_ttl_days: int = 3
     platform_register_invite_code: str = "CHANGE_ME_PLATFORM_INVITE_CODE"
 

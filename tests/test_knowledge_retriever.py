@@ -6,7 +6,7 @@ from tests.data_counts import POLICY_REF_COUNT, PRODUCT_COUNT
 def test_knowledge_index_counts():
     data = load_knowledge()
     assert len({doc.policy_ref for doc in data.policies}) == POLICY_REF_COUNT
-    assert len(data.scripts) == 45
+    assert len(data.scripts) == 46
     assert len(data.compensation) == 10
     assert len(data.product_docs) == PRODUCT_COUNT
 
@@ -52,6 +52,15 @@ def test_exact_and_keyword_retrieval():
         gate_verdict="human",
     )
     assert gate_human["script_id"] == "SCR-REJ-HANDOFF-001"
+
+    scope_reject = retriever.get_script(
+        "质量问题",
+        "reject",
+        resolution="rejected",
+        policy_ref="商品不匹配",
+    )
+    assert scope_reject["script_id"] == "SCR-REJ-SCOPE-001"
+    assert retriever.get_policy("商品不匹配") is not None
 
     gate_alternative = retriever.get_script(
         "退换货申请",

@@ -225,8 +225,25 @@ def test_ticket_graph_persists_gate_tokens_and_llm_calls(client, auth_headers, m
     assert runs["reply"]["prompt_tokens"] == 200
     assert runs["reply"]["completion_tokens"] == 30
     assert all(run["run_round"] == 1 for run in ticket["agent_runs"])
+    assert all(run["duration_ms"] is not None for run in ticket["agent_runs"])
+    assert all(run["duration_ms"] >= 0 for run in ticket["agent_runs"])
 
     ai_result = ticket["ai_result_json"]
+    timings = ai_result["timings"]
+    for key in (
+        "classifier",
+        "order_query",
+        "product_query",
+        "policy",
+        "gate",
+        "knowledge",
+        "reply",
+        "verify",
+        "flow_total",
+    ):
+        assert key in timings
+        assert timings[key] >= 0
+    assert all(entry.get("duration_ms") is not None for entry in ai_result["verify_history"])
     assert ai_result["run_round"] == 1
     assert ai_result["llm_usage"]["prompt_tokens"] == 300
     assert ai_result["llm_usage"]["completion_tokens"] == 50
@@ -341,6 +358,12 @@ def test_sandbox_testset_reports_agent_and_total_tokens(client, auth_headers, mo
     assert extra["token_usage"]["total_tokens"] == item["total_tokens"]
     assert any(run["agent_name"] == "gate" for run in extra["agent_runs"])
     assert all("run_round" in run for run in extra["agent_runs"])
+    assert all(run["duration_ms"] is not None for run in extra["agent_runs"])
+    assert extra["timings"]["flow_total"] == sum(
+        run["duration_ms"] for run in extra["agent_runs"]
+    )
+    for key in ("classifier", "order_query", "product_query", "policy", "gate", "knowledge", "verify"):
+        assert key in extra["timings"]
     assert sum(run["prompt_tokens"] for run in extra["agent_runs"]) == item["prompt_tokens"]
     assert sum(run["completion_tokens"] for run in extra["agent_runs"]) == item["completion_tokens"]
 

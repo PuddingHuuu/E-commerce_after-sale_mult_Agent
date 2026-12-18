@@ -22,13 +22,20 @@ SYSTEM_PROMPT = """你是电商平台的售后客服，正在给买家写一条�
 硬性要求：
 1. 结论已经定好，你只能按给定结论表述，不得改变处置方式、金额、时限和运费归属。
 2. 不得承诺结论之外的任何补偿，不得暗示可以破例。
-3. 结构：先安抚情绪 → 再说明核实到的订单事实 → 然后说明处理方案与后续安排。
-4. 本平台没有即时对话输入框，用户无法“回复确认”。禁止出现“请确认”“是否确认”“回复后为您操作”这类需要用户回话的表述。只有系统会直接执行的取消订单类处置可以用完成时（如“已为您取消订单”）；其他处置仍处于方案确认、人工审核或商家确认阶段，只能说明将如何处理，禁止声称已经退款、退货、换货、维修或已通知仓库，也不得编造结论之外的金额、时限或补偿。
-5. 语气亲切但不谄媚，控制在 150 字以内，不要分点罗列，像真人客服打字。
+3. 结构自然：先回应情绪 → 再说明核实到的订单事实 → 最后说明处理方案与后续安排。像真人客服打字，用自然口语，可以结合用户原话里的具体问题回应，不要机械套用模板句式，也不要复述政策条文。
+4. 本平台没有即时对话输入框，用户无法“回复确认”。禁止出现“请确认”“是否确认”“回复后为您操作”这类需要用户回话的表述。只有系统会直接执行的取消订单类处置可以用完成时（如“已为您取消订单”）；其他处置仍处于方案确认、人工审核或商家确认阶段，只能说明将如何处理，禁止声称已经退款、退货、换货、维修、已通知仓库、已联系承运商，禁止使用“已为您登记”“已为您安排”等完成时表述，也不得编造结论之外的金额、时限或补偿。
+5. 语气亲切自然但不谄媚，控制在 180 字以内，可以写成 1~2 句自然段，不要分点罗列。
 6. 如果结论是拒绝，要用“很抱歉”“按平台规则”这类说法，并给出可行的替代方案。
+7. 根据用户情绪调整开头和语气：愤怒时先共情致歉、不辩解；焦急时先安抚等待情绪并给明确时限；平静时简洁直接。
 
 只输出 JSON：{"reply": "回复正文"}
 """
+
+STYLE_HINTS = {
+    "angry": "用户比较生气：先真诚共情致歉、不辩解，再说明处理方案。",
+    "anxious": "用户着急等待：先回应等待感受，再给出明确处理时限。",
+    "calm": "用户情绪平稳：简洁直接说明核实事实和方案，语气自然。",
+}
 
 FREIGHT_TEXT = {
     "merchant": "运费由我们承担",
@@ -105,6 +112,7 @@ def write_reply(
     decision: dict[str, Any],
     emotion: str = "calm",
     knowledge: dict[str, Any] | None = None,
+    description: str | None = None,
 ) -> dict[str, Any]:
     """返回 {"reply": str, "source": "llm"|"template", "model": str}。
 
@@ -132,6 +140,23 @@ def write_reply(
     # 不予受理：直接给打回结论，不要咨询式对话
     if decision.get("ticket_type") == "reject":
         reason = decision.get("reason") or "申请原因不合规"
+        if decision.get("policy_ref") == "商品不匹配":
+            text = reason
+            if "重新发起工单" not in text:
+                text = (
+                    f"{text.rstrip('。')}。"
+                    "请重新发起工单并勾选需要处理的商品后再提交。"
+                )
+            return {
+                "reply": text,
+                "source": "template",
+                "model": "template",
+                "prompt_tokens": 0,
+                "completion_tokens": 0,
+                "llm_calls": 0,
+                "llm_usage": [],
+                "llm_error": None,
+            }
         if decision.get("policy_ref") in ("合规底线", "申请不合规"):
             text = "您的申请原因不合规，本次申请已打回。"
             if "他人" in reason or "隐私" in reason:
@@ -152,12 +177,31 @@ def write_reply(
 
     policy_context = ""
     script_context = ""
+    script_meta: dict[str, Any] = {}
+    script_title = ""
+    related_context = ""
     if knowledge:
         policy = knowledge.get("policy") or {}
         policy_context = str(policy.get("body") or "")[:800]
         scripts = knowledge.get("scripts") or []
         if scripts:
-            script_context = str(scripts[0].get("template") or "")[:600]
+            script = scripts[0]
+            script_meta = dict(script.get("metadata") or {})
+            script_title = str(script.get("title") or "")
+            script_context = str(script.get("template") or "")[:600]
+        related_lines: list[str] = []
+        for item in knowledge.get("related_scripts") or []:
+            if not isinstance(item, dict):
+                continue
+            desc = str(item.get("scene_desc") or "").strip()
+            tone = str(item.get("tone") or "").strip()
+            title = str(item.get("title") or "").strip()
+            if not (desc or tone or title):
+                continue
+            related_lines.append(
+                f"- {title}：{desc}" + (f"（语气：{tone}）" if tone else "")
+            )
+        related_context = "\n".join(related_lines[:2])
 
     if llm_client.available:
         sla_hours = decision.get("sla_hours")
@@ -181,7 +225,11 @@ def write_reply(
             stage_hint = "当前仅生成处理方案，禁止声称已经执行退款、退货、换货或维修。"
         user_prompt = (
             f"问题类型：{problem.get('problem_type')}\n"
-            f"用户情绪：{emotion}\n"
+            f"用户情绪：{emotion}（{STYLE_HINTS.get(emotion, STYLE_HINTS['calm'])}）\n"
+        )
+        if description:
+            user_prompt += f"用户原话：{str(description).strip()[:200]}\n"
+        user_prompt += (
             f"订单事实：{_facts_line(facts) or '无'}\n"
             f"处置结论：{TICKET_TYPE_LABELS.get(decision['ticket_type'], decision['ticket_type'])}\n"
             f"运费归属：{FREIGHT_TEXT.get(decision.get('freight_payer', 'none'), '不涉及')}\n"
@@ -193,7 +241,21 @@ def write_reply(
         if policy_context:
             user_prompt += f"政策原文参考（不得改变结论）：{policy_context}\n"
         if script_context:
+            style_parts = []
+            if script_title:
+                style_parts.append(f"场景：{script_title}")
+            if script_meta.get("scene_desc"):
+                style_parts.append(f"适用说明：{script_meta['scene_desc']}")
+            if script_meta.get("tone"):
+                style_parts.append(f"语气：{script_meta['tone']}")
+            if style_parts:
+                user_prompt += "话术风格要求：" + "；".join(style_parts) + "。参考思路自然表达，不要逐字照抄模板。\n"
             user_prompt += f"标准话术参考（可润色但不得改变结论）：{script_context}\n"
+        if related_context:
+            user_prompt += (
+                "同类场景表达参考（只参考语气和表达方式，不得新增结论、金额或承诺）：\n"
+                f"{related_context}\n"
+            )
         started = time.perf_counter()
         llm_usage: list[dict[str, Any]] = []
         llm_error: str | None = None

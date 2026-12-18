@@ -370,13 +370,20 @@ def _run_one(case: dict[str, Any], now: datetime) -> dict[str, Any]:
                     "scope_items": problem.get("scope_items") or [],
                     "scope_confidence": problem.get("scope_confidence") or 0.0,
                     "scope_conflict": bool(problem.get("scope_conflict")),
+                    "scope_conflict_kind": problem.get("scope_conflict_kind"),
+                    "mentioned_products": problem.get("mentioned_products") or [],
                 },
                 snapshot=snapshot,
                 requested_ids=requested_ids,
                 requested_quantities=requested_quantities,
                 text=case["text"],
             )
-            if scope.conflict:
+            if scope.conflict and scope.kind == "product":
+                ticket_type = "reject"
+                need_human = False
+                policy_ref = "商品不匹配"
+                reason = scope.reason or "描述中的商品与本次勾选商品不一致，请重新发起工单"
+            elif scope.conflict:
                 ticket_type = "clarify"
                 need_human = False
                 policy_ref = "需补充信息"

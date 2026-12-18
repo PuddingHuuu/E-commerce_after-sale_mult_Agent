@@ -328,7 +328,7 @@ def test_text_scope_can_narrow_selected_items(client, auth_headers):
     assert Decimal(order["refund_amount"]) == Decimal("40.00")
 
 
-def test_text_scope_conflict_requests_clarification(client, auth_headers):
+def test_product_scope_mismatch_rejects_and_can_reinitiate(client, auth_headers):
     order_id, items = _create_order(
         items=[
             {
@@ -356,11 +356,94 @@ def test_text_scope_conflict_requests_clarification(client, auth_headers):
         },
     )
     ticket = _ticket(client, auth_headers, created["id"])
-    assert ticket["status"] == "awaiting_clarification"
-    assert ticket["ticket_type"] == "clarify"
-    assert "勾选" in ticket["ai_reply"] or "数量" in ticket["ai_reply"]
+    assert ticket["status"] == "resolved"
+    assert ticket["ticket_type"] == "reject"
+    assert ticket["resolution"] == "rejected"
+    assert ticket["ai_result_json"]["decision"]["policy_ref"] == "商品不匹配"
+    assert ticket["ai_result_json"]["classification"]["scope_conflict_kind"] == "product"
+    assert "测试商品乙" in ticket["ai_reply"]
     assert "测试商品甲" in ticket["ai_reply"]
-    assert "补充说明" in ticket["ai_reply"]
-    assert "提交补充信息" in ticket["ai_reply"]
-    clarification = ticket["ai_result_json"]["clarification"]
-    assert "测试商品甲" in clarification["needed_info"]
+    assert "重新发起工单" in ticket["ai_reply"]
+    assert "勾选" in ticket["ai_reply"]
+    assert "补充说明" not in ticket["ai_reply"]
+    assert ticket["conversation_id"] is None
+
+    # 驳回后可以重新发起一张选择正确商品的工单
+    retried = _post_ticket(
+        client,
+        auth_headers,
+        order_id,
+        {
+            "order_item_ids": [items[1]["id"]],
+            "description": "测试商品乙有质量问题，希望退货处理。",
+            "expected_resolution": "退货",
+        },
+    )
+    retried_ticket = _ticket(client, auth_headers, retried["id"])
+    assert [entry["id"] for entry in retried_ticket["selected_order_items"]] == [items[1]["id"]]
+    assert retried_ticket["ai_result_json"]["classification"]["scope_conflict_kind"] != "product"
+    assert retried_ticket["ai_result_json"]["decision"]["policy_ref"] != "商品不匹配"
+
+
+def test_llm_product_scope_mismatch_is_rejected(client, auth_headers, monkeypatch):
+    from types import SimpleNamespace
+
+    from app.agents import llm_client as llm_module
+    from app.core.config import settings
+
+    order_id, items = _create_order(
+        items=[
+            {
+                "product_name": "测试商品甲",
+                "sku_spec": "默认规格",
+                "unit_price": "40.00",
+                "quantity": 1,
+            }
+        ]
+    )
+    monkeypatch.setattr(settings, "llm_api_key", "test-key")
+
+    def fake_chat_json(*_args, **_kwargs):
+        return SimpleNamespace(
+            data={
+                "intent": "after_sale",
+                "problem_type": "退换货申请",
+                "action": "退货",
+                "confidence": 0.9,
+                "human_damage": False,
+                "severity": None,
+                "target_spec": None,
+                "scope_items": [],
+                "scope_confidence": 0.9,
+                "scope_conflict": True,
+                "scope_conflict_kind": "product",
+                "mentioned_products": ["订单外商品"],
+                "reason": "描述中的商品不在订单中",
+            },
+            model="test-model",
+            prompt_tokens=10,
+            completion_tokens=5,
+            duration_ms=3,
+        )
+
+    monkeypatch.setattr(llm_module.llm_client, "chat_json", fake_chat_json)
+    created = _post_ticket(
+        client,
+        auth_headers,
+        order_id,
+        {
+            "order_item_ids": [items[0]["id"]],
+            "description": "我要退订单外商品，商品有质量问题，希望退货处理。",
+            "expected_resolution": "退货",
+        },
+    )
+    ticket = _ticket(client, auth_headers, created["id"])
+    assert ticket["status"] == "resolved"
+    assert ticket["ticket_type"] == "reject"
+    assert ticket["resolution"] == "rejected"
+    assert ticket["ai_result_json"]["decision"]["policy_ref"] == "商品不匹配"
+    assert ticket["ai_result_json"]["classification"]["mentioned_products"] == ["订单外商品"]
+    assert "订单外商品" in ticket["ai_reply"]
+    assert "测试商品甲" in ticket["ai_reply"]
+    assert "重新发起工单" in ticket["ai_reply"]
+    assert ticket["conversation_id"] is None

@@ -75,6 +75,7 @@ def process_ticket(ticket_id: int) -> None:
             "graph_version": GRAPH_VERSION,
             "errors": [],
             "retry_count": 0,
+            "timings": {},
         }
         ticket_context = ticket.input_context_json
         if is_valid_ticket_context(ticket_context):

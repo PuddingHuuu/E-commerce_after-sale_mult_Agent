@@ -7,6 +7,7 @@ from typing import Any
 from app.agents.clarify import build_clarify_reply
 from app.agents.comfort import build_comfort_reply
 from app.agents.graph.state import AfterSaleState
+from app.agents.graph.timings import timed_node
 from app.core.taxonomy import TICKET_TYPE_RESOLUTION
 from app.order_ops.alternatives import build_alternative_proposal
 from app.order_ops.policy import build_facts_from_snapshot
@@ -93,6 +94,7 @@ def _apply_gate_outcome(
     return updated_classification, updated_decision
 
 
+@timed_node("gate")
 def state_gate_node(state: AfterSaleState) -> dict[str, Any]:
     classification = dict(state.get("classification") or {})
     decision = dict(state.get("decision") or {})
@@ -103,6 +105,26 @@ def state_gate_node(state: AfterSaleState) -> dict[str, Any]:
         classification.get("problem_type", "其他"),
         classification.get("action"),
     )
+    product_mismatch = bool(
+        classification.get("scope_conflict_kind") == "product"
+        and decision.get("ticket_type") == "reject"
+    )
+    if product_mismatch:
+        # 商品不匹配是本次工单本身的范围错误，优先于订单阶段矩阵，走普通回复。
+        gate = GateResult(
+            verdict="allow",
+            phase=gate.phase,
+            policy_ref="商品不匹配",
+            reason=str(
+                decision.get("reason")
+                or classification.get("scope_conflict_reason")
+                or "描述中的商品与本次勾选商品不一致"
+            ),
+            allowed_ticket_types=tuple(
+                sorted(set(gate.allowed_ticket_types) | {"reject"})
+            ),
+            allowed_resolutions=gate.allowed_resolutions,
+        )
 
     # 分类器识别出的特殊意图优先于订单阶段矩阵：
     # 乱码/不明确 → 澄清；无关/恶意 → 直接驳回；纯情绪/投诉 → 安抚；明确要求人工 → 转人工。
@@ -185,7 +207,7 @@ def state_gate_node(state: AfterSaleState) -> dict[str, Any]:
             allowed_resolutions=gate.allowed_resolutions,
         )
 
-    if gate.verdict == "allow":
+    if gate.verdict == "allow" and not product_mismatch:
         ticket_type = decision.get("ticket_type")
         if not ticket_type or ticket_type not in gate.allowed_ticket_types:
             gate = GateResult(
@@ -297,6 +319,7 @@ def _proposal_reply(proposal: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
+@timed_node("gate_reply", accumulate=True)
 def gate_reply_node(state: AfterSaleState) -> dict[str, Any]:
     gate = state.get("gate") or {}
     verdict = gate.get("verdict") or "human"

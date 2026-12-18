@@ -7,6 +7,7 @@ LLM 子节点仍然只负责问题类型、动作和置信度。
 """
 from __future__ import annotations
 
+import logging
 from types import SimpleNamespace
 from typing import Any
 
@@ -20,6 +21,7 @@ from app.order_ops.spec_matching import (
     resolve_target_spec,
 )
 from app.agents.graph.state import AfterSaleState
+from app.agents.graph.timings import timed_node
 from app.agents.problem_classifier import INTENTS, classify_problem
 from app.core.config import settings
 from app.core.taxonomy import TAXONOMY_VERSION, normalize_action, normalize_problem_type
@@ -28,6 +30,8 @@ from app.order_ops.query import get_order_snapshot
 from app.order_ops.scope import build_order_scope_context, resolve_effective_scope
 from app.product_ops import get_products_for_order_items
 from app.order_ops.policy import Decision, build_facts_from_snapshot, decide
+
+logger = logging.getLogger(__name__)
 
 
 def _append_error(state: AfterSaleState, message: str) -> list[str]:
@@ -51,13 +55,33 @@ def _facts_payload(facts: Any) -> dict[str, Any]:
     }
 
 
+def _policy_recall_context(query: str) -> tuple[str, list[str]]:
+    """分类前语义召回相关条款摘要，失败时静默降级为空。"""
+    if not query:
+        return "", []
+    try:
+        from app.knowledge.semantic import format_policy_context, search_policies
+
+        hits = search_policies(query)
+        if not hits:
+            return "", []
+        refs = [hit.ref_id for hit in hits if hit.ref_id]
+        return format_policy_context(hits), refs
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("分类语义召回跳过：%s: %s", type(exc).__name__, exc)
+        return "", []
+
+
+@timed_node("classifier")
 def classify_node(state: AfterSaleState) -> dict[str, Any]:
     text = f"{state.get('description', '')} {state.get('expected_resolution') or ''}".strip()
     order_context = build_order_scope_context(state.get("order_facts"))
+    policy_context, recalled_refs = _policy_recall_context(text)
     problem = classify_problem(
         state.get("description", ""),
         state.get("expected_resolution"),
         order_context=order_context or None,
+        policy_context=policy_context or None,
     )
     problem_type = normalize_problem_type(problem.get("problem_type"))
     intent = str(problem.get("intent") or "")
@@ -81,8 +105,12 @@ def classify_node(state: AfterSaleState) -> dict[str, Any]:
         "scope_items": problem.get("scope_items") or [],
         "scope_confidence": problem.get("scope_confidence") or 0.0,
         "scope_conflict": bool(problem.get("scope_conflict")),
+        "scope_conflict_kind": problem.get("scope_conflict_kind"),
+        "mentioned_products": problem.get("mentioned_products") or [],
         "taxonomy_version": TAXONOMY_VERSION,
     }
+    if recalled_refs:
+        classification["recalled_policy_refs"] = recalled_refs
     return {
         "classification": classification,
         "emotion": detect_emotion(text),
@@ -90,6 +118,7 @@ def classify_node(state: AfterSaleState) -> dict[str, Any]:
     }
 
 
+@timed_node("order_query")
 def order_node(state: AfterSaleState) -> dict[str, Any]:
     existing = state.get("order_facts")
     if existing is not None:
@@ -127,6 +156,7 @@ def order_node(state: AfterSaleState) -> dict[str, Any]:
     return {"order_facts": snapshot}
 
 
+@timed_node("product_query")
 def products_node(state: AfterSaleState) -> dict[str, Any]:
     if "products" in state:
         return {"products": state.get("products") or []}
@@ -146,6 +176,7 @@ def products_node(state: AfterSaleState) -> dict[str, Any]:
     return {"products": [product.as_dict() for product in products]}
 
 
+@timed_node("policy")
 def decision_node(state: AfterSaleState) -> dict[str, Any]:
     classification = dict(state.get("classification") or {})
     snapshot = state.get("order_facts")
@@ -255,8 +286,27 @@ def decision_node(state: AfterSaleState) -> dict[str, Any]:
     classification["effective_scope"] = scope_resolution.effective_scope
     classification["scope_source"] = scope_resolution.source
     classification["scope_conflict"] = scope_resolution.conflict
+    classification["scope_conflict_kind"] = scope_resolution.kind
     classification["scope_conflict_reason"] = scope_resolution.reason
-    if scope_resolution.conflict and decision.ticket_type != "reject":
+    classification["mentioned_products"] = scope_resolution.mentioned_products
+    if scope_resolution.conflict and scope_resolution.kind == "product":
+        decision = Decision(
+            "reject",
+            "none",
+            0,
+            False,
+            "商品不匹配",
+            scope_resolution.reason or "描述中的商品与本次勾选商品不一致，请重新发起工单",
+        )
+        classification.update(
+            {
+                "ticket_type": "reject",
+                "policy_ref": "商品不匹配",
+                "need_human": False,
+                "ticket_type_source": "scope_mismatch",
+            }
+        )
+    elif scope_resolution.conflict and decision.ticket_type != "reject":
         decision = Decision(
             "clarify",
             "none",
@@ -281,6 +331,7 @@ def decision_node(state: AfterSaleState) -> dict[str, Any]:
     }
 
 
+@timed_node("classification_finalize")
 def finalize_node(state: AfterSaleState) -> dict[str, Any]:
     classification = dict(state.get("classification") or {})
     classification.setdefault("ticket_type", "other")

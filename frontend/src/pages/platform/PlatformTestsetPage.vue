@@ -614,7 +614,12 @@ onMounted(loadCases)
             </section>
 
             <section v-if="detailExtra.agent_runs?.length" class="detail-card">
-              <h4>Agent 轨迹</h4>
+              <h4>
+                Agent 轨迹
+                <small v-if="detailExtra.timings?.flow_total != null" class="muted">
+                  流程总耗时 {{ detailExtra.timings.flow_total }} ms
+                </small>
+              </h4>
               <el-table :data="detailExtra.agent_runs || []" size="small">
                 <el-table-column label="轮" width="42">
                   <template #default="{ row }">{{ row.run_round || 1 }}</template>

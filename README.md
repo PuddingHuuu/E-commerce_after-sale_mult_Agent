@@ -23,7 +23,7 @@
 - 注册、登录、3 天内免登录
 - 我的订单按状态分类：待付款、待发货、待收货、待评价、已完成、退款/售后、已取消
 - 提交售后申请，用户侧统一使用「售后」而不是「工单」；可按商品项选择本次退回数量
-- 文本只提到部分商品或部分数量（买 2 退 1）时自动收敛；与勾选范围冲突时先澄清
+- 文本只提到部分商品或部分数量（买 2 退 1）时自动收敛；数量/含糊冲突先澄清；描述中的商品与本次勾选商品不一致时直接驳回并提示重新发起工单、勾选正确商品
 - 待付款订单也可以发起售后，直接取消订单且不产生退款
 - 未完成的售后可以主动取消，订单不会产生变更
 - 退货退款：确认后先寄回，平台确认收货后自动退款
@@ -175,8 +175,8 @@ LangGraph: 落库节点
 
 | 数据 | 存放位置 | AI 访问方式 | 向量化 |
 | --- | --- | --- | --- |
-| 售后政策、标准话术、赔付规则 | `knowledge_base/` | 精确查询 + 语义检索 | ✅ |
-| 商品描述与售后说明 | `knowledge_base/products/` | 语义检索 | ✅ |
+| 售后政策、标准话术、赔付规则 | `knowledge_base/` | 精确查询 + 语义召回（仅候选引用） | ✅ |
+| 商品描述与售后说明 | `knowledge_base/products/` | 按 ID 精确回链 + 语义召回 | ✅ |
 | 商品价格、规格、保修、特殊类目 | `products` / `product_skus` 表 | 按 ID / SKU 精确查询 | ❌ |
 | 订单、物流、金额 | 订单表 | 通过 `app/order_ops` 受控查询 | ❌ |
 
@@ -193,11 +193,20 @@ knowledge_base/
 
 - 政策、话术按 H2 小节切分；商品文档每个商品一个 H3 小节
 - 政策保留 `policy_ref`，与规则引擎的判定依据一一对应
-- 话术保留 `script_id`、场景、变量和禁用承诺
+- 话术保留 `script_id`、场景、变量和禁用承诺；`scene_desc` / `user_phrases` 仅用于语义召回索引
 - 赔付规则保留 `rule_id`、金额区间、审批阈值和证据要求
 - 商品价格、规格、保修期以数据库为准，商品文档补充描述与可选规格
 
-当前只维护内容，不引入向量库依赖；后续会生成 embedding 并写入向量存储，检索结果必须带 `policy_ref` / `script_id` / `rule_id` / `product_id` 引用。
+向量检索采用“权威层 + 语义层”两层：`app/knowledge/` 下的 `chunks.py` / `indexer.py` 把知识切块写入远端 ChromaDB，`semantic.py` 用千问 Embedding 做候选召回；召回结果只返回 `policy_ref` / `script_id` / `product_id` 等引用，正文、话术模板与金额阈值仍回到 Markdown 精确查询。分类前会召回相关条款摘要注入分类 prompt，话术元数据打分未命中时用语义召回兜底，回复 Agent 会参考同类场景话术与用户原话。向量库或 Embedding 未配置/调用失败时自动降级为原有精确查询流程。
+
+索引维护命令：
+
+```bash
+python -m app.knowledge.index --rebuild   # 全量重建（首次或换模型/维度后）
+python -m app.knowledge.index             # 按内容 hash 增量更新
+python -m app.knowledge.index --dry-run   # 只查看切块统计
+python -m app.knowledge.semantic "东西坏了想换一个"  # 语义召回自检
+```
 
 ## 项目目录
 
@@ -280,6 +289,28 @@ Copy-Item .env.example .env
 ```env
 DATABASE_URL=mysql+pymysql://root:你的密码@127.0.0.1:3306/after_sale_agent?charset=utf8mb4
 PLATFORM_REGISTER_INVITE_CODE=你的平台邀请码
+```
+
+ChromaDB 向量库（可选，远端通过 Tailscale 内网访问；未启用时不影响现有流程）：
+
+```env
+CHROMA_ENABLED=true
+CHROMA_HOST=100.73.70.4
+CHROMA_PORT=8000
+CHROMA_SSL=false
+CHROMA_TOKEN=
+CHROMA_COLLECTION=after_sale_knowledge
+```
+
+千问 Embedding（OpenAI 兼容 `/embeddings` 接口，用于语义召回；未启用时自动降级）：
+
+```env
+EMBEDDING_ENABLED=true
+EMBEDDING_API_KEY=你的 DashScope API Key
+EMBEDDING_BASE_URL=https://dashscope.aliyuncs.com/compatible-mode/v1
+EMBEDDING_MODEL=qwen3.7-text-embedding
+EMBEDDING_DIM=1024
+SEMANTIC_MIN_SCORE=0.35
 ```
 
 DeepSeek 另填：
@@ -417,7 +448,7 @@ npm run dev
 uv run pytest -q
 ```
 
-当前共 186 个测试，覆盖：
+当前共 200 个测试，覆盖：
 
 - 三端登录和角色隔离
 - 订单列表与平台搜索
@@ -445,10 +476,12 @@ uv run pytest -q
 - 测试集共 107 条用例：quick 引擎覆盖输入门禁、intent 与特殊意图；sandbox 引擎覆盖入口门禁、静态上下文注入、知识检索、安抚选项条件、转人工等全链路校验
 - 工单 Agent 日志增强：`ticket_agent_runs` 记录 `run_round`、`gate` / `gate_reply` 节点、校验历史 `verify_history`、分类/回复重试与降级 token、错误信息；LLM JSON 解析失败也保留 usage，`TicketOut.token_usage` 按 Agent 汇总
 - 测试集 Token 统计：quick 记录分类调用 token；sandbox 从沙箱工单 Agent 轨迹汇总 token 与 LLM 调用次数；测试运行与逐用例结果落库 `prompt_tokens/completion_tokens/total_tokens/llm_calls` 并在页面展示
+- 每一步耗时统计：Graph 节点统一记录耗时到 `State.timings`，`ticket_agent_runs.duration_ms` 覆盖分类、订单/商品查询、规则判定、门禁、知识检索、回复/门禁回复、校验全部步骤，写入 `ai_result_json.timings`（含检索子步骤与 `flow_total`）；工单抽屉显示步骤耗时与总耗时，沙箱结果同步输出 `timings` 与各步骤耗时
 - 用户确认满意后自动执行订单结果
 - 非未发货阶段退款超过 100 元或信息不足时正确转人工
 - 未发货退款确认后直接退款并取消订单；部分商品退款只退所选商品
 - 商品项数量退款：买 2 退 1、部分商品退款、执行单数量与计划哈希校验
+- 商品不匹配：文本提到的商品与本次勾选/订单商品不一致时，直接驳回并结案，明确提示重新发起工单并勾选正确商品（保留数量冲突澄清与范围内收敛）
 - 文本范围识别：只退某商品/部分数量自动收敛，提到未勾选商品/超数量时澄清并列出当前勾选摘要
 - 未发货退货自动走仅退款，不再直接转人工
 - 开票/催发货信息型工单校验通过后自动结案
@@ -519,12 +552,12 @@ npm run build
 - 当前没有邮箱/短信验证、忘记密码、商家资质审核
 - 当前使用轮询同步，不包含 WebSocket
 - 退款、换货、开票、物流等外部系统均为模拟，没有对接真实支付或仓库
-- 知识库目前只维护 Markdown 条款，尚未接入向量检索
+- 知识库已接入 ChromaDB 语义召回（千问 Embedding）；向量库或 Embedding 未配置、调用失败时自动降级为精确/关键词检索
 - 商家看不到工单信息和平台订单模块，但三方会话内容对消费者和平台可见
 
 ## 后续路线
 
-1. 将 `knowledge_base/` 条款切块并接入向量存储，作为关键词检索的补充
+1. 补充语义召回评测集与阈值调优，接入商品自由文本匹配
 2. 完成用户确认满意后的 `order_update_plan` 自动执行与审批阈值
 3. 在 LangSmith 中增加评测集、Prompt 对比和转人工率看板
 4. 对接真实退款、物流、开票等外部系统

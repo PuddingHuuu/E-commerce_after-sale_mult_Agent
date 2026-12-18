@@ -150,12 +150,16 @@ def test_classification_nodes_reuse_injected_context_without_db(monkeypatch):
         raise AssertionError("classification node should not open a DB session")
 
     monkeypatch.setattr(classification_graph, "open_session", _fail_open_session)
-    assert classification_graph.order_node({"order_id": order_id, "order_facts": snapshot}) == {
-        "order_facts": snapshot
-    }
-    assert classification_graph.products_node(
+    order_result = classification_graph.order_node(
+        {"order_id": order_id, "order_facts": snapshot}
+    )
+    assert order_result["order_facts"] == snapshot
+    assert order_result["timings"]["order_query"] >= 0
+    products_result = classification_graph.products_node(
         {"order_facts": snapshot, "products": products}
-    ) == {"products": products}
+    )
+    assert products_result["products"] == products
+    assert products_result["timings"]["product_query"] >= 0
 
 
 def test_classification_order_node_falls_back_to_db_when_context_missing(monkeypatch):

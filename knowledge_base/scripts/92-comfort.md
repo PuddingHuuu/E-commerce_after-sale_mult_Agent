@@ -17,6 +17,8 @@ source: 平台售后规则（课程示例）
 - script_id: SCR-COMFORT-001
 - doc_type: script
 - scene: 其他 / comfort / 安抚阶段
+- scene_desc: 纯情绪、投诉、抱怨但没有明确售后动作时的安抚回复骨架，由情绪开头、安抚说明、可选操作和收尾拼装
+- user_phrases: 客服态度太差；气死了；我要投诉；什么破东西；垃圾服务
 - emotion: any
 - policy_ref: 情绪安抚
 - gate_verdict: comfort
@@ -44,6 +46,8 @@ source: 平台售后规则（课程示例）
 - script_id: SCR-COMFORT-OPEN-ANGRY-001
 - doc_type: script
 - scene: 其他 / comfort / 安抚阶段
+- scene_desc: 用户愤怒时的话术开头，先共情道歉、不辩解
+- user_phrases: 气死了；太差了；垃圾服务；你们的服务让人愤怒
 - emotion: angry
 - policy_ref: 情绪安抚
 - gate_verdict: comfort
@@ -64,6 +68,8 @@ source: 平台售后规则（课程示例）
 - script_id: SCR-COMFORT-OPEN-ANXIOUS-001
 - doc_type: script
 - scene: 其他 / comfort / 安抚阶段
+- scene_desc: 用户焦急时的话术开头，致歉并安抚等待情绪
+- user_phrases: 等很久了；怎么还没处理；心里着急；一直没人管
 - emotion: anxious
 - policy_ref: 情绪安抚
 - gate_verdict: comfort
@@ -84,6 +90,8 @@ source: 平台售后规则（课程示例）
 - script_id: SCR-COMFORT-OPEN-CALM-001
 - doc_type: script
 - scene: 其他 / comfort / 安抚阶段
+- scene_desc: 用户情绪平静时的话术开头，温和感谢反馈
+- user_phrases: 我想反馈一下；跟你们说个事；有点不满想提一下
 - emotion: calm
 - policy_ref: 情绪安抚
 - gate_verdict: comfort
@@ -104,6 +112,8 @@ source: 平台售后规则（课程示例）
 - script_id: SCR-COMFORT-REASSURE-SERVICE-001
 - doc_type: script
 - scene: 其他 / comfort / 安抚阶段
+- scene_desc: 用户投诉平台客服态度或服务时，诚恳说明会按规则核实并持续改进服务
+- user_phrases: 客服态度差；客服不理人；客服敷衍我
 - emotion: any
 - policy_ref: 情绪安抚
 - gate_verdict: comfort
@@ -125,6 +135,8 @@ source: 平台售后规则（课程示例）
 - script_id: SCR-COMFORT-REASSURE-MERCHANT-001
 - doc_type: script
 - scene: 其他 / comfort / 安抚阶段
+- scene_desc: 用户投诉商家或商家处理方式时，客观说明平台对入驻商家的约束与保障
+- user_phrases: 商家太敷衍；商家不处理；商家态度差；商家不回复
 - emotion: any
 - policy_ref: 情绪安抚
 - gate_verdict: comfort
@@ -146,6 +158,8 @@ source: 平台售后规则（课程示例）
 - script_id: SCR-COMFORT-REASSURE-PRODUCT-001
 - doc_type: script
 - scene: 其他 / comfort / 安抚阶段
+- scene_desc: 用户投诉商品或购物体验时，客观介绍商品类目与售后保障，不虚假宣传
+- user_phrases: 商品太垃圾；东西不好用；购物体验太差；买的商品让人失望
 - emotion: any
 - policy_ref: 情绪安抚
 - gate_verdict: comfort
@@ -167,6 +181,8 @@ source: 平台售后规则（课程示例）
 - script_id: SCR-COMFORT-REASSURE-LOGISTICS-001
 - doc_type: script
 - scene: 其他 / comfort / 安抚阶段
+- scene_desc: 用户投诉物流体验时，说明物流状态可查及平台会协助核实跟进
+- user_phrases: 物流太慢；快递态度差；物流一直不送；配送体验差
 - emotion: any
 - policy_ref: 情绪安抚
 - gate_verdict: comfort
@@ -188,6 +204,8 @@ source: 平台售后规则（课程示例）
 - script_id: SCR-COMFORT-REASSURE-GENERAL-001
 - doc_type: script
 - scene: 其他 / comfort / 安抚阶段
+- scene_desc: 无法判断用户投诉对象时的通用安抚说明，说明平台重视体验并按规则处理
+- user_phrases: 体验太差了；对平台不满；说不上哪里不好就是不满意
 - emotion: any
 - policy_ref: 情绪安抚
 - gate_verdict: comfort
@@ -209,6 +227,8 @@ source: 平台售后规则（课程示例）
 - script_id: SCR-COMFORT-CLOSE-001
 - doc_type: script
 - scene: 其他 / comfort / 安抚阶段
+- scene_desc: 安抚回复收尾，说明用户可结合订单情况选择处理方式，并保留继续沟通或转人工出口
+- user_phrases: 还有什么办法吗；不想就这样算了；然后呢
 - emotion: any
 - policy_ref: 情绪安抚
 - gate_verdict: comfort

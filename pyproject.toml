@@ -4,6 +4,7 @@ version = "0.2.0"
 description = "多角色协同的电商售后工单与 AI Agent 系统"
 requires-python = ">=3.14"
 dependencies = [
+    "chromadb==1.5.9",
     "cryptography>=50.0.2",
     "fastapi>=0.162.5",
     "langchain-core>=1.9.2",

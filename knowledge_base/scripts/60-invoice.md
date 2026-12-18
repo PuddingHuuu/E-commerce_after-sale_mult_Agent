@@ -16,6 +16,8 @@ source: 平台售后规则（课程示例）
 - script_id: SCR-INV-SUCCESS-001
 - doc_type: script
 - scene: 发票与凭证 / invoice / 建议阶段
+- scene_desc: 用户申请开发票且信息合规，登记开票并告知电子发票发送时间和整体处理时限
+- user_phrases: 开发票；补开发票；改抬头；开票信息；开电子发票
 - emotion: calm
 - policy_ref: 发票规则
 - variables: order_no, invoice_email, sla_hours
@@ -35,6 +37,8 @@ source: 平台售后规则（课程示例）
 - script_id: SCR-INV-REJECT-001
 - doc_type: script
 - scene: 发票与凭证 / reject / 已驳回
+- scene_desc: 要求虚开发票或按不实金额开票违反合规底线，明确驳回并解释只能按实际交易金额开具
+- user_phrases: 发票金额能开高点吗；多开点发票；虚开发票；按我说的金额开
 - emotion: calm / angry
 - policy_ref: 合规底线
 - variables: none

@@ -43,6 +43,24 @@ HANDOFF_REPLY = (
 
 CLASSIFIER_PROMPT_VERSION = "classifier-v3"
 REPLY_PROMPT_VERSION = "reply-v1"
+RETRIEVAL_TIMING_KEYS = (
+    "retrieve_policy",
+    "retrieve_scripts",
+    "retrieve_compensation",
+    "retrieve_product_docs",
+    "finalize_retrieval",
+)
+FLOW_TIMING_KEYS = (
+    "classifier",
+    "order_query",
+    "product_query",
+    "policy",
+    "gate",
+    "knowledge",
+    "reply",
+    "gate_reply",
+    "verify",
+)
 
 
 def _add_run(
@@ -181,6 +199,17 @@ def persist_node(state: AfterSaleState) -> dict[str, Any]:
             "llm_calls": len(llm_usage_log),
             "calls": llm_usage_log,
         }
+        timings = {
+            str(key): int(value or 0)
+            for key, value in (state.get("timings") or {}).items()
+        }
+        knowledge_duration_ms = sum(
+            int(timings.get(key) or 0) for key in RETRIEVAL_TIMING_KEYS
+        )
+        timings["knowledge"] = knowledge_duration_ms
+        timings["flow_total"] = sum(
+            int(timings.get(key) or 0) for key in FLOW_TIMING_KEYS
+        )
         confidence = classification.get("confidence")
         review_required = bool(
             isinstance(confidence, (int, float))
@@ -260,6 +289,7 @@ def persist_node(state: AfterSaleState) -> dict[str, Any]:
             "verify": verify,
             "verify_history": verify_history,
             "llm_usage": llm_summary,
+            "timings": timings,
             "run_round": run_round,
             "errors": state.get("errors") or [],
             "emotion": state.get("emotion"),
@@ -524,13 +554,28 @@ def persist_node(state: AfterSaleState) -> dict[str, Any]:
         gate = state.get("gate") or {}
         reply_run_name = "gate_reply" if state.get("reply_mode") == "gate" else "reply"
         verify_errors = list(verify.get("errors") or [])
+        classifier_duration_ms = (
+            timings["classifier"]
+            if "classifier" in timings
+            else classification.get("duration_ms")
+        )
+        reply_duration = (
+            timings.get(reply_run_name)
+            if reply_run_name in timings
+            else reply_duration_ms
+        )
+        verify_duration_ms = timings.get("verify")
+        if verify_duration_ms is None and verify_history:
+            verify_duration_ms = sum(
+                int(entry.get("duration_ms") or 0) for entry in verify_history
+            )
         _add_run(
             db, ticket.id, 1, "classifier",
             {"description": state.get("description"), "expected_resolution": state.get("expected_resolution")},
             classification,
             status="fallback" if classifier_error else "success",
             model=classification.get("model"),
-            duration_ms=classification.get("duration_ms"),
+            duration_ms=classifier_duration_ms,
             prompt_version=CLASSIFIER_PROMPT_VERSION,
             error_message=classifier_error,
             prompt_tokens=classifier_prompt_tokens,
@@ -543,6 +588,7 @@ def persist_node(state: AfterSaleState) -> dict[str, Any]:
             {"order_id": state.get("order_id")},
             state.get("facts_payload") or {},
             status="success" if state.get("order_facts") else "failed",
+            duration_ms=timings.get("order_query"),
             error_message=order_error,
             run_round=run_round,
         )
@@ -550,12 +596,14 @@ def persist_node(state: AfterSaleState) -> dict[str, Any]:
             db, ticket.id, 3, "product_query",
             {"product_ids": [product.get("product_id") for product in (state.get("products") or [])]},
             {"products": state.get("products") or []},
+            duration_ms=timings.get("product_query"),
             run_round=run_round,
         )
         _add_run(
             db, ticket.id, 4, "policy",
             {"classification": classification, "facts": state.get("facts_payload") or {}},
             decision,
+            duration_ms=timings.get("policy"),
             run_round=run_round,
         )
         _add_run(
@@ -571,12 +619,14 @@ def persist_node(state: AfterSaleState) -> dict[str, Any]:
                 "reply_mode": state.get("reply_mode"),
                 "has_alternatives": bool(proposed_actions),
             },
+            duration_ms=timings.get("gate"),
             run_round=run_round,
         )
         _add_run(
             db, ticket.id, 6, "knowledge",
             {"policy_ref": classification.get("policy_ref"), "ticket_type": ticket_type},
             _knowledge_summary(knowledge),
+            duration_ms=knowledge_duration_ms,
             run_round=run_round,
         )
         _add_run(
@@ -585,7 +635,7 @@ def persist_node(state: AfterSaleState) -> dict[str, Any]:
             ticket_result,
             status="fallback" if reply_error else "success",
             model=ticket_result.get("model"),
-            duration_ms=reply_duration_ms,
+            duration_ms=reply_duration,
             prompt_version=REPLY_PROMPT_VERSION,
             error_message=reply_error,
             prompt_tokens=reply_prompt_tokens,
@@ -597,6 +647,7 @@ def persist_node(state: AfterSaleState) -> dict[str, Any]:
             {"ticket_result": ticket_result},
             {**verify, "history": verify_history},
             status="success" if verify.get("passed") else "failed",
+            duration_ms=verify_duration_ms,
             error_message="；".join(verify_errors) if verify_errors else None,
             run_round=run_round,
         )
@@ -604,7 +655,7 @@ def persist_node(state: AfterSaleState) -> dict[str, Any]:
         db.commit()
         logger.info(
             "工单落库完成 ticket=%s round=%s ticket_type=%s status=%s need_human=%s "
-            "tokens=%s/%s llm_calls=%s",
+            "tokens=%s/%s llm_calls=%s flow_total_ms=%s",
             ticket.id,
             run_round,
             ticket.ticket_type,
@@ -616,6 +667,7 @@ def persist_node(state: AfterSaleState) -> dict[str, Any]:
             total_prompt_tokens,
             total_completion_tokens,
             len(llm_usage_log),
+            timings.get("flow_total"),
         )
     except Exception:
         db.rollback()

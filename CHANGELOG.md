@@ -6,6 +6,11 @@
 
 ### 新增
 
+- 知识库向量检索链路：新增千问 Embedding 客户端（`app/knowledge/embeddings.py`，OpenAI 兼容 `/embeddings`，模型 `qwen3.7-text-embedding` 默认 1024 维）、知识切块 `chunks.py`（政策/话术/商品/类目共 129 块）、ChromaDB 索引器 `indexer.py` 与 CLI `python -m app.knowledge.index`（支持 `--rebuild` / `--dry-run`、按 `content_hash` 增量、模型/维度变更自动全量重建）、语义召回 `semantic.py`（相似度阈值、metadata 过滤、异常/未启用自动降级为空）
+- 分类前语义召回：`classify_node` 召回相关政策条款摘要并通过 `policy_context` 注入分类 prompt，`decision` 与 `policy_ref` 仍由规则层产出；记录 `recalled_policy_refs`
+- 话术语义兜底与回复增强：45 条话术新增 `scene_desc` / `user_phrases` 检索字段；`scripts_node` 元数据打分未命中时按语义候选回权威层取模板；回复 Agent 增加用户原话、情绪风格提示、话术 `scene_desc`/`tone` 与同类场景表达参考，prompt 更自然
+- 向量配置项：`EMBEDDING_*`、`SEMANTIC_MIN_SCORE`、`SEMANTIC_TOP_K`；测试环境默认关闭 Chroma/Embedding 避免外部请求；新增 `tests/test_vector_knowledge.py` 覆盖切块、增量索引、语义过滤/降级、分类注入、话术兜底与回复 prompt
+- 工单与沙箱每一步耗时统计：Graph 节点装饰统一写入 `State.timings`，`ticket_agent_runs.duration_ms` 覆盖分类、订单/商品查询、规则判定、门禁、检索、回复/门禁回复与校验，`ai_result_json.timings` 含检索子步骤与 `flow_total`；工单抽屉显示总耗时，沙箱详情显示流程总耗时
 - 工单 Agent 日志与 Token 统计：`LLMClient` 解析失败异常携带 usage；分类/回复生成器返回 `prompt_tokens/completion_tokens/llm_usage`，State 记录 `llm_usage` 与 `verify_history`；`persist` 写入分类/回复聚合 token、尝试明细、重试/降级错误与 `ai_result_json.llm_usage`
 - `ticket_agent_runs` 新增 `run_round`（补充信息后递增）并按轮次排序；新增 `gate` 与 `gate_reply` 轨迹节点；`verify` 保留历史校验记录；`AgentRunOut` 与 `TicketOut.token_usage` 暴露 token 汇总
 - 平台工单抽屉按轮次展示 Agent 链路、总 token 与逐条 token，并新增 LLM 调用明细表（尝试、状态、输入/输出、耗时、错误）

@@ -404,6 +404,7 @@ def run_sandbox_case(case: dict[str, Any]) -> dict[str, Any]:
             "graph_version": GRAPH_VERSION,
             "errors": [],
             "retry_count": 0,
+            "timings": {},
         }
         if hydrated is not None:
             order_facts, products_state = hydrated
@@ -507,6 +508,9 @@ def run_sandbox_case(case: dict[str, Any]) -> dict[str, Any]:
             if ai_llm_usage.get("calls"):
                 token_usage["calls"] = list(ai_llm_usage.get("calls") or [])
                 token_usage["llm_usage"] = ai_llm_usage
+            persisted_timings = (ticket.ai_result_json or {}).get("timings") or (
+                final_state.get("timings") or {}
+            )
             scored = score_case(
                 case,
                 pred_problem_type,
@@ -578,6 +582,7 @@ def run_sandbox_case(case: dict[str, Any]) -> dict[str, Any]:
                 },
                 "comfort_options": comfort_options,
                 "token_usage": token_usage,
+                "timings": persisted_timings,
                 "agent_runs": [
                     {
                         "agent_name": run.agent_name,

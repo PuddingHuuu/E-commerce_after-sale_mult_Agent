@@ -45,6 +45,7 @@ class AfterSaleState(TypedDict, total=False):
     langsmith_run_id: str | None
     llm_usage: list[dict[str, Any]]
     verify_history: list[dict[str, Any]]
+    timings: dict[str, int]
 
 
 __all__ = ["AfterSaleState", "GRAPH_VERSION"]

@@ -17,6 +17,8 @@ os.environ["DATABASE_URL"] = f"sqlite:///{TEST_DB.as_posix()}"
 os.environ["LLM_API_KEY"] = ""
 os.environ["PLATFORM_REGISTER_INVITE_CODE"] = "TEST-PLATFORM-INVITE"
 os.environ["LANGSMITH_TRACING"] = "false"
+os.environ["CHROMA_ENABLED"] = "false"
+os.environ["EMBEDDING_ENABLED"] = "false"
 
 from app.main import app  # noqa: E402
 

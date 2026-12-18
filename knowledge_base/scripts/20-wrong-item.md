@@ -16,6 +16,8 @@ source: 平台售后规则（课程示例）
 - script_id: SCR-WRONG-EXCHANGE-001
 - doc_type: script
 - scene: 发错货 / exchange / 建议阶段
+- scene_desc: 已签收发现发错货，优先补发正确商品，运费商家承担
+- user_phrases: 发错货了要补发；颜色发错了；型号发错了；发的不是我买的；少发漏发了
 - emotion: calm / angry
 - policy_ref: 发错货→优先补发
 - variables: order_no, product_name, sku_spec, sla_hours, freight_text
@@ -35,6 +37,8 @@ source: 平台售后规则（课程示例）
 - script_id: SCR-WRONG-RETURN-001
 - doc_type: script
 - scene: 发错货 / return_refund / 建议阶段
+- scene_desc: 已签收发现发错货，用户要求退货退款，运费商家承担
+- user_phrases: 发错货了要退货退款；收到的东西不是我买的想退；寄错商品了要退
 - emotion: calm / angry
 - policy_ref: 发错货→退货退款
 - variables: order_no, product_name, sla_hours, freight_text
@@ -54,6 +58,8 @@ source: 平台售后规则（课程示例）
 - script_id: SCR-WRONG-HUMAN-001
 - doc_type: script
 - scene: 发错货 / other / 转人工
+- scene_desc: 用户反馈发错货但订单尚未签收，需人工核实物流和包裹状态
+- user_phrases: 还没收到就说发错货了；发错货但物流没签收；包裹还没到说发错了
 - emotion: any
 - policy_ref: 尚未签收
 - variables: none
