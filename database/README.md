@@ -49,9 +49,11 @@ MySQL 里一个数据库也常叫 schema。
 | --- | --- |
 | `schema.sql` | 后端完整表结构，包含商品、用户、商家、登录会话、订单、工单、Agent 日志、会话和消息 |
 | `products_seed.sql` | 商品主数据和 SKU 的建表 + 测试数据，可重复执行 |
-| `products_seed.json` | 41 个商品、119 个 SKU 的 JSON 测试数据 |
+| `products_seed.json` | 44 个商品、128 个 SKU 的 JSON 测试数据 |
 | `seed_orders_50.sql` | 50 条订单 + 72 条订单明细的 MySQL 种子数据 |
-| `orders_seed_data.json` | 后端启动时自动写入 50 条订单所使用的 JSON 快照 |
+| `orders_seed_data.json` | 后端启动时自动写入 50 条演示订单所使用的 JSON 快照 |
+| `testset_orders_seed.json` | 29 条测试集专用订单（`order_source=testset`），启动时按 order_no 幂等补齐 |
+| `generate_testset_orders.py` | 根据 `app/testset/cases.json` 与商品种子生成专用测试订单 |
 | `generate_orders_seed.py` | 同时生成 SQL 和 JSON 的订单种子生成器 |
 
 关系：
@@ -88,7 +90,7 @@ tickets 1 ── N ticket_agent_runs
 | 平台客服 | `agent01` | `Platform1234` |
 | 商家 | `merchant01` | `Merchant1234` |
 
-演示消费者 ID 为 `10001`，演示商家 ID 为 `1`。后端会自动给所有 50 条订单设置 `user_id=10001`、`shop_id=1`。
+演示消费者 ID 为 `10001`，演示商家 ID 为 `1`。后端会自动给 50 条演示订单及测试集专用测试订单设置 `user_id=10001`、`shop_id=1`。
 
 账号密码以 Argon2 哈希写入 `users.password_hash`。
 
@@ -98,7 +100,7 @@ tickets 1 ── N ticket_agent_runs
 
 1. 自动 `create_all()` 建表
 2. 自动创建演示账号、商家
-3. 订单表为空时读取 `orders_seed_data.json` 写入 50 条订单
+3. 订单表为空时读取 `orders_seed_data.json` 写入 50 条演示订单；每次启动按 `order_no` 幂等补齐 `testset_orders_seed.json` 中的测试集专用订单
 4. 创建 AI 处理中、转人工、人工处理中、已完成等演示工单和会话
 
 后端启动时如果 `products` 表为空，会自动读取 `products_seed.json` 写入商品和 SKU；已有商品表会自动补齐缺失的可选规格。也可以手动执行脚本：

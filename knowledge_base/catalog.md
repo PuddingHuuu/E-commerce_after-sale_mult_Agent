@@ -44,6 +44,7 @@
 | 订单状态不允许 | `policies/90-fallbacks.md` | reject |
 | 需补充信息 | `policies/90-fallbacks.md` | clarify |
 | 用户主动要求转人工 | `policies/90-fallbacks.md` | other |
+| 商品不匹配 | `policies/90-fallbacks.md` | reject |
 | 情绪安抚 | `policies/91-comfort.md` | comfort |
 
 流程步骤与 SLA 见 `policies/70-workflow-sla.md`，不单独占用 `policy_ref`。
@@ -85,6 +86,7 @@
 | SCR-REJ-VAGUE-001 | 无法识别驳回 | `scripts/90-reject.md` |
 | SCR-REJ-HANDOFF-001 | 人工研判转接 | `scripts/90-reject.md` |
 | SCR-REJ-USER-REQUEST-001 | 用户主动要求人工 | `scripts/90-reject.md` |
+| SCR-REJ-SCOPE-001 | 商品与勾选不匹配 | `scripts/90-reject.md` |
 | SCR-GATE-STATE-REJECT-001 | 订单状态不允许驳回 | `scripts/91-gate.md` |
 | SCR-GATE-ALTERNATIVE-001 | 替代方案引导 | `scripts/91-gate.md` |
 | SCR-COMFORT-001 | 情绪安抚回复骨架 | `scripts/92-comfort.md` |

@@ -114,3 +114,18 @@ source: database/products_seed.json
 - CLOTH-BAG-003 20L / 灰色
 
 **售后提示**：服饰需吊牌完整、未洗涤，支持 7 天无理由；贴身衣物非质量问题不支持退换。
+
+### 3008 纯棉短袖T恤
+
+- doc_type: product
+- product_id: 3008
+- category: 服饰
+
+**商品描述**：纯棉短袖T恤，提供黑色、白色两种颜色，M / L / XL 尺码。服饰类商品。
+
+**可选规格**：
+- CLOTH-SHIRT-001 黑色 / M
+- CLOTH-SHIRT-002 白色 / L
+- CLOTH-SHIRT-003 黑色 / XL
+
+**售后提示**：服饰需吊牌完整、未洗涤，支持 7 天无理由；贴身衣物非质量问题不支持退换。

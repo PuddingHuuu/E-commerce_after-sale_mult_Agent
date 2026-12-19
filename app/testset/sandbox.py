@@ -129,44 +129,97 @@ def _pick_product(
     products: list[dict[str, Any]], category: str | None
 ) -> tuple[dict[str, Any], dict[str, Any]] | None:
     target = CATEGORY_ALIASES.get(category or "", category)
-    candidates = products
-    if target:
-        matched = [p for p in products if p["category"] == target and p["skus"]]
-        if matched:
-            candidates = matched
-    for product in candidates:
-        if product["skus"]:
-            return product, product["skus"][0]
-    return None
+    if not target:
+        return None
+    matched = [p for p in products if p["category"] == target and p["skus"]]
+    if not matched:
+        return None
+    return matched[0], matched[0]["skus"][0]
 
 
-def _case_items_specs(case: dict[str, Any]) -> list[dict[str, Any]]:
+def _case_items_specs(
+    case: dict[str, Any],
+    products: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    by_id = {int(product["id"]): product for product in products}
     raw = case.get("items")
     if isinstance(raw, list) and raw:
         specs: list[dict[str, Any]] = []
         for entry in raw:
             if not isinstance(entry, dict):
                 continue
+            product = None
+            if entry.get("product_id") is not None:
+                product = by_id.get(int(entry["product_id"]))
+                if product is None or not product["skus"]:
+                    raise RuntimeError(
+                        f"测试用例 {case.get('id')} 引用的商品不存在：{entry.get('product_id')}"
+                    )
+            else:
+                picked = _pick_product(products, entry.get("category") or case.get("category"))
+                if picked is None:
+                    raise RuntimeError(
+                        f"测试用例 {case.get('id')} 缺少可匹配商品：{entry.get('category')}"
+                    )
+                product = picked[0]
+            sku = product["skus"][0]
             quantity = max(1, int(entry.get("quantity") or 1))
             selected = int(entry.get("selected_quantity", quantity) or 0)
             specs.append(
                 {
-                    "category": entry.get("category") or case.get("category"),
+                    "product": product,
+                    "sku": sku,
+                    "category": product["category"],
                     "quantity": quantity,
                     "selected_quantity": max(0, min(selected, quantity)),
                 }
             )
         if specs:
             return specs
+    picked = _pick_product(products, case.get("category"))
+    if picked is None:
+        raise RuntimeError(f"测试用例 {case.get('id')} 缺少可匹配商品：{case.get('category')}")
+    product, sku = picked
     quantity = max(1, int(case.get("quantity") or 1))
     selected = int(case.get("selected_quantity", quantity) or 0)
     return [
         {
-            "category": case.get("category"),
+            "product": product,
+            "sku": sku,
+            "category": product["category"],
             "quantity": quantity,
             "selected_quantity": max(0, min(selected, quantity)),
         }
     ]
+
+
+def _load_fixture_order(order_no: str) -> dict[str, Any]:
+    """从主库只读读取专用测试订单（关联真实订单号与商品快照）。"""
+    if not order_no:
+        raise RuntimeError("测试用例缺少 fixture_order_no")
+    db = SessionLocal()
+    try:
+        order = db.scalar(select(Order).where(Order.order_no == order_no))
+        if order is None:
+            raise RuntimeError(
+                f"主库缺少测试订单 {order_no}，请重启后端执行 seed 同步测试订单"
+            )
+        return {
+            "order_no": order.order_no,
+            "items": [
+                {
+                    "product_id": int(item.product_id) if item.product_id is not None else None,
+                    "sku_id": item.sku_id,
+                    "product_name": item.product_name,
+                    "sku_spec": item.sku_spec,
+                    "unit_price": item.unit_price,
+                    "quantity": int(item.quantity or 0),
+                }
+                for item in (order.items or [])
+            ],
+        }
+    finally:
+        db.close()
 
 
 def _order_fields(case: dict[str, Any], now: datetime) -> dict[str, Any]:
@@ -288,26 +341,40 @@ def run_sandbox_case(case: dict[str, Any]) -> dict[str, Any]:
     try:
         now = datetime.now()
         products = _product_snapshot()
-        specs = _case_items_specs(case)
+        specs = _case_items_specs(case, products)
+        fixture = _load_fixture_order(str(case.get("fixture_order_no") or ""))
+        fixture_items = {
+            int(item["product_id"]): item
+            for item in fixture["items"]
+            if item.get("product_id") is not None
+        }
         resolved: list[tuple[dict[str, Any], dict[str, Any], int, int]] = []
         order_payload: list[dict[str, Any]] = []
         for spec in specs:
-            picked = _pick_product(products, spec.get("category"))
-            if picked is None:
-                raise RuntimeError("主库没有可用的商品数据，无法构造沙箱订单")
-            product, sku = picked
+            product = spec["product"]
+            sku = spec["sku"]
+            fixture_item = fixture_items.get(int(product["id"]))
+            if fixture_item is None:
+                raise RuntimeError(
+                    f"测试订单 {fixture['order_no']} 缺少商品 {product['id']} {product['name']}"
+                )
             quantity = int(spec["quantity"])
             selected_quantity = int(spec["selected_quantity"])
             resolved.append((product, sku, quantity, selected_quantity))
             order_payload.append(
                 {
                     "product_id": product["id"],
-                    "sku_id": sku["sku_id"],
-                    "product_name": product["name"],
-                    "sku_spec": sku["spec"],
-                    "unit_price": sku["price"],
+                    "sku_id": fixture_item.get("sku_id") or sku["sku_id"],
+                    "product_name": fixture_item.get("product_name") or product["name"],
+                    "sku_spec": fixture_item.get("sku_spec") or sku["spec"],
+                    "unit_price": fixture_item.get("unit_price") or sku["price"],
                     "quantity": quantity,
                 }
+            )
+        extra_fixture_items = set(fixture_items) - {int(spec["product"]["id"]) for spec in specs}
+        if extra_fixture_items:
+            raise RuntimeError(
+                f"测试用例 {case.get('id')} 的 items 与测试订单 {fixture['order_no']} 不一致"
             )
 
         engine, sandbox_factory = _create_sandbox_engine()
@@ -336,8 +403,11 @@ def run_sandbox_case(case: dict[str, Any]) -> dict[str, Any]:
                 receiver_district="浦东新区",
                 receiver_address="沙箱测试地址 1 号",
                 payment_method="wechat",
+                buyer_note="testset fixture",
                 **_order_fields(case, now),
             )
+            order.order_no = fixture["order_no"]
+            order.order_source = "testset"
 
             ticket = Ticket(
                 ticket_no=f"SBX{uuid4().hex[:12].upper()}",

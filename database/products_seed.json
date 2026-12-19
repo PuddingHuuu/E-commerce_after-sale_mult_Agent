@@ -347,6 +347,41 @@
       ]
     },
     {
+      "id": 1011,
+      "name": "无线蓝牙耳机",
+      "category": "数码",
+      "brand": "橙心优选",
+      "description": "无线蓝牙耳机，提供黑色、白色两种颜色，入耳式、半入耳式可选。数码类商品。",
+      "attributes": {
+        "sku_prefix": "DIGI",
+        "price_tier": "中端"
+      },
+      "warranty_months": 12,
+      "is_special_category": false,
+      "after_sale_note": "数码类商品支持 7 天无理由（未拆封、未激活且不影响二次销售）；保修期内非人为损坏免费维修，人为损坏可付费维修。",
+      "status": "active",
+      "skus": [
+        {
+          "sku_id": "DIGI-BTEAR-001",
+          "spec": "黑色 / 标准版",
+          "price": "199.00",
+          "status": "active"
+        },
+        {
+          "sku_id": "DIGI-BTEAR-002",
+          "spec": "白色 / 标准版",
+          "price": "199.00",
+          "status": "active"
+        },
+        {
+          "sku_id": "DIGI-BTEAR-003",
+          "spec": "黑色 / 入耳式",
+          "price": "199.00",
+          "status": "active"
+        }
+      ]
+    },
+    {
       "id": 2001,
       "name": "不锈钢真空保温杯",
       "category": "家居",
@@ -930,6 +965,41 @@
       ]
     },
     {
+      "id": 3008,
+      "name": "纯棉短袖T恤",
+      "category": "服饰",
+      "brand": "橙心优选",
+      "description": "纯棉短袖T恤，提供黑色、白色两种颜色，M / L / XL 尺码。服饰类商品。",
+      "attributes": {
+        "sku_prefix": "CLOTH",
+        "price_tier": "入门"
+      },
+      "warranty_months": 3,
+      "is_special_category": false,
+      "after_sale_note": "服饰需吊牌完整、未洗涤，支持 7 天无理由；贴身衣物非质量问题不支持退换。",
+      "status": "active",
+      "skus": [
+        {
+          "sku_id": "CLOTH-SHIRT-001",
+          "spec": "黑色 / M",
+          "price": "69.00",
+          "status": "active"
+        },
+        {
+          "sku_id": "CLOTH-SHIRT-002",
+          "spec": "白色 / L",
+          "price": "69.00",
+          "status": "active"
+        },
+        {
+          "sku_id": "CLOTH-SHIRT-003",
+          "spec": "黑色 / XL",
+          "price": "69.00",
+          "status": "active"
+        }
+      ]
+    },
+    {
       "id": 4001,
       "name": "氨基酸洗面奶",
       "category": "美妆",
@@ -1205,6 +1275,41 @@
           "sku_id": "FOOD-PROTEIN-003",
           "spec": "香草味 / 2kg",
           "price": "259.00",
+          "status": "active"
+        }
+      ]
+    },
+    {
+      "id": 5005,
+      "name": "定制刻字蛋糕",
+      "category": "食品",
+      "brand": "橙心优选",
+      "description": "定制刻字蛋糕，支持生日祝福刻字，6 寸 / 8 寸可选。食品类定制商品。",
+      "attributes": {
+        "sku_prefix": "FOOD",
+        "price_tier": "中端"
+      },
+      "warranty_months": 0,
+      "is_special_category": true,
+      "after_sale_note": "食品类商品非质量问题不支持退换；变质、异物、异味按质量问题处理。",
+      "status": "active",
+      "skus": [
+        {
+          "sku_id": "FOOD-CAKE-001",
+          "spec": "6 寸 / 刻字款",
+          "price": "168.00",
+          "status": "active"
+        },
+        {
+          "sku_id": "FOOD-CAKE-002",
+          "spec": "8 寸 / 刻字款",
+          "price": "168.00",
+          "status": "active"
+        },
+        {
+          "sku_id": "FOOD-CAKE-003",
+          "spec": "6 寸 / 祝福款",
+          "price": "168.00",
           "status": "active"
         }
       ]

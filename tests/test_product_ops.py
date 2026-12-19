@@ -48,12 +48,12 @@ def test_search_products(client):
         assert any(item.product_id == 1001 for item in by_keyword)
 
         food = search_products(db, category="食品")
-        assert len(food) == 4
+        assert len(food) == 5
         assert all(item.category == "食品" for item in food)
         assert all(item.is_special_category for item in food)
 
         special = search_products(db, special_only=True)
-        assert len(special) == 4
+        assert len(special) == 5
 
         limited = search_products(db, limit=3)
         assert len(limited) == 3

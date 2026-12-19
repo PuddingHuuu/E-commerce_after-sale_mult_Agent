@@ -33,6 +33,9 @@ DEMO_PLATFORM_PASSWORD = "Platform1234"
 DEMO_MERCHANT_PASSWORD = "Merchant1234"
 
 SEED_ORDERS_PATH = Path(__file__).resolve().parents[2] / "database" / "orders_seed_data.json"
+SEED_TESTSET_ORDERS_PATH = (
+    Path(__file__).resolve().parents[2] / "database" / "testset_orders_seed.json"
+)
 SEED_PRODUCTS_PATH = Path(__file__).resolve().parents[2] / "database" / "products_seed.json"
 
 # 已存在的演示库不会重新执行商品种子，启动时从种子文件补齐缺失的可选规格。
@@ -132,6 +135,46 @@ def _seed_products_if_empty(db: Session) -> None:
                 )
             )
         db.add(product)
+    db.flush()
+
+
+
+def _ensure_demo_products(db: Session) -> None:
+    """幂等补齐新增商品（已有商品库不会重新执行 _seed_products_if_empty）。"""
+    if not SEED_PRODUCTS_PATH.exists():
+        return
+    payload = json.loads(SEED_PRODUCTS_PATH.read_text(encoding="utf-8"))
+    existing_products = set(db.scalars(select(Product.id)).all())
+    existing_skus = set(db.scalars(select(ProductSKU.sku_id)).all())
+    for raw in payload.get("products", []):
+        product_id = raw.get("id")
+        if product_id not in existing_products:
+            product = Product(
+                id=product_id,
+                name=raw["name"],
+                category=raw["category"],
+                brand=raw.get("brand"),
+                description=raw.get("description"),
+                attributes=raw.get("attributes") or {},
+                warranty_months=raw.get("warranty_months", 12),
+                is_special_category=bool(raw.get("is_special_category")),
+                after_sale_note=raw.get("after_sale_note"),
+                status=raw.get("status", "active"),
+            )
+            for sku_raw in raw.get("skus", []):
+                if sku_raw["sku_id"] in existing_skus:
+                    continue
+                product.skus.append(
+                    ProductSKU(
+                        sku_id=sku_raw["sku_id"],
+                        spec=sku_raw.get("spec"),
+                        price=Decimal(sku_raw["price"]),
+                        status=sku_raw.get("status", "active"),
+                    )
+                )
+                existing_skus.add(sku_raw["sku_id"])
+            db.add(product)
+            existing_products.add(product_id)
     db.flush()
 
 
@@ -628,12 +671,86 @@ def _consolidate_customer_conversations(db: Session) -> None:
     db.flush()
 
 
+def _ensure_testset_orders(db: Session) -> None:
+    """幂等补齐测试集专用关联订单（按 order_no 判重，不覆盖已有订单）。"""
+    if not SEED_TESTSET_ORDERS_PATH.exists():
+        return
+    payload = json.loads(SEED_TESTSET_ORDERS_PATH.read_text(encoding="utf-8"))
+    existing_order_nos = set(db.scalars(select(Order.order_no)).all())
+    existing_ids = set(db.scalars(select(Order.id)).all())
+    for raw in payload.get("orders", []):
+        if raw["order_no"] in existing_order_nos or raw.get("id") in existing_ids:
+            continue
+        order = Order(
+            id=raw["id"],
+            order_no=raw["order_no"],
+            user_id=raw["user_id"],
+            shop_id=raw["shop_id"],
+            order_status=raw["order_status"],
+            payment_status=raw["payment_status"],
+            shipping_status=raw["shipping_status"],
+            after_sale_status=raw["after_sale_status"],
+            currency=raw["currency"],
+            goods_amount=Decimal(raw["goods_amount"]),
+            discount_amount=Decimal(raw["discount_amount"]),
+            freight_amount=Decimal(raw["freight_amount"]),
+            payable_amount=Decimal(raw["payable_amount"]),
+            paid_amount=Decimal(raw["paid_amount"]),
+            refund_amount=Decimal(raw["refund_amount"]),
+            payment_method=raw["payment_method"],
+            order_source=raw["order_source"],
+            buyer_note=raw["buyer_note"],
+            cancel_reason=raw["cancel_reason"],
+            receiver_name=raw["receiver_name"],
+            receiver_phone=raw["receiver_phone"],
+            receiver_province=raw["receiver_province"],
+            receiver_city=raw["receiver_city"],
+            receiver_district=raw["receiver_district"],
+            receiver_address=raw["receiver_address"],
+            logistics_company=raw["logistics_company"],
+            tracking_no=raw["tracking_no"],
+            item_count=raw["item_count"],
+            paid_at=_parse_dt(raw["paid_at"]),
+            shipped_at=_parse_dt(raw["shipped_at"]),
+            received_at=_parse_dt(raw["received_at"]),
+            completed_at=_parse_dt(raw["completed_at"]),
+            cancelled_at=_parse_dt(raw["cancelled_at"]),
+            created_at=_parse_dt(raw["created_at"]) or datetime.now(),
+            updated_at=_parse_dt(raw["updated_at"]) or datetime.now(),
+            version=raw.get("version", 0),
+        )
+        for item_raw in raw["items"]:
+            order.items.append(
+                OrderItem(
+                    id=item_raw["id"],
+                    product_id=item_raw.get("product_id"),
+                    sku_id=item_raw.get("sku_id"),
+                    product_name=item_raw["product_name"],
+                    sku_spec=item_raw.get("sku_spec"),
+                    unit_price=Decimal(item_raw["unit_price"]),
+                    quantity=item_raw["quantity"],
+                    item_amount=Decimal(item_raw["item_amount"]),
+                    discount_amount=Decimal(item_raw["discount_amount"]),
+                    pay_amount=Decimal(item_raw["pay_amount"]),
+                    refund_quantity=item_raw.get("refund_quantity", 0),
+                    refund_amount=Decimal(item_raw.get("refund_amount", "0.00")),
+                    created_at=_parse_dt(item_raw["created_at"]) or datetime.now(),
+                )
+            )
+        db.add(order)
+        existing_order_nos.add(raw["order_no"])
+        existing_ids.add(raw["id"])
+    db.flush()
+
+
 def seed_demo_data(db: Session) -> None:
     """Seed demo accounts and data once. Safe to call on every startup."""
     customer, platform, merchant = _ensure_users(db)
     _seed_products_if_empty(db)
+    _ensure_demo_products(db)
     _ensure_demo_skus(db)
     _seed_orders_if_empty(db)
+    _ensure_testset_orders(db)
     _seed_demo_tickets_if_empty(db, customer, platform, merchant)
     _consolidate_customer_conversations(db)
     db.commit()

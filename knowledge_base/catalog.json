@@ -17,10 +17,10 @@
     ]
   },
   "stats": {
-    "policy_refs": 36,
-    "script_ids": 45,
+    "policy_refs": 37,
+    "script_ids": 46,
     "compensation_rules": 10,
-    "products": 41
+    "products": 44
   },
   "documents": [
     {
@@ -135,7 +135,8 @@
         "规则未覆盖",
         "用户主动要求转人工",
         "订单状态不允许",
-        "需补充信息"
+        "需补充信息",
+        "商品不匹配"
       ]
     },
     {
@@ -277,13 +278,15 @@
         "SCR-REJ-COMPLIANCE-001",
         "SCR-REJ-VAGUE-001",
         "SCR-REJ-HANDOFF-001",
-        "SCR-REJ-USER-REQUEST-001"
+        "SCR-REJ-USER-REQUEST-001",
+        "SCR-REJ-SCOPE-001"
       ],
       "scenes": [
         "其他 / reject / 已驳回",
         "其他 / reject / 已驳回",
         "其他 / other / 转人工",
-        "其他 / other / 转人工"
+        "其他 / other / 转人工",
+        "通用 / reject / 已驳回"
       ]
     },
     {
@@ -414,7 +417,8 @@
         3003,
         3004,
         3006,
-        3007
+        3007,
+        3008
       ]
     },
     {
@@ -431,7 +435,8 @@
         1007,
         1008,
         1009,
-        1010
+        1010,
+        1011
       ]
     },
     {
@@ -442,7 +447,8 @@
         5001,
         5002,
         5003,
-        5004
+        5004,
+        5005
       ]
     },
     {
