@@ -1,3 +1,5 @@
+import time
+
 from sqlalchemy import func, select
 
 from app.db.session import SessionLocal
@@ -5,6 +7,7 @@ from app.models import (
     Conversation,
     MerchantConfirmation,
     Order,
+    TestsetRun as TestsetRunModel,
     Ticket,
     TicketExecution,
     User,
@@ -221,3 +224,102 @@ def test_sandbox_gate_rejected_case_is_isolated():
     assert item["ticket_type"] == "input_rejected"
     assert item["extra_json"]["entry_gate"] == "reject"
     assert _main_counts() == before
+
+
+def _wait_job(client, auth_headers, job_id: str, timeout: float = 8.0) -> dict:
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        response = client.get(
+            f"/api/v1/platform/testset/jobs/{job_id}",
+            headers=auth_headers["platform"],
+        )
+        assert response.status_code == 200, response.text
+        payload = response.json()
+        if payload["status"] not in {"queued", "running", "cancelling"}:
+            return payload
+        time.sleep(0.05)
+    raise AssertionError("测试集异步任务超时未结束")
+
+
+def test_async_testset_job_progress_and_persist(client, auth_headers, monkeypatch):
+    subset = list_cases()[:2]
+    monkeypatch.setattr(testset_service, "list_cases", lambda: subset)
+
+    started = client.post(
+        "/api/v1/platform/testset/jobs",
+        headers=auth_headers["platform"],
+        json={"engine": "quick"},
+    )
+    assert started.status_code == 202, started.text
+    job = started.json()
+    assert job["total"] == 2
+    assert job["status"] in {"queued", "running", "completed"}
+
+    final = _wait_job(client, auth_headers, job["id"])
+    assert final["status"] == "completed"
+    assert final["completed"] == 2
+    assert final["passed"] + final["failed"] == 2
+    assert final["progress"] == 100.0
+    assert final["result_run_id"]
+
+    detail = client.get(
+        f"/api/v1/platform/testset/runs/{final['result_run_id']}",
+        headers=auth_headers["platform"],
+    )
+    assert detail.status_code == 200, detail.text
+    assert detail.json()["total_cases"] == 2
+    assert len(detail.json()["items"]) == 2
+
+
+def test_async_testset_job_cancel_does_not_persist(client, auth_headers, monkeypatch):
+    subset = list_cases()[:2]
+    monkeypatch.setattr(testset_service, "list_cases", lambda: subset)
+
+    def slow_execute(engine, case, now):
+        time.sleep(0.5)
+        return {"id": case["id"], "passed": True, "ticket_type": "other"}
+
+    monkeypatch.setattr(testset_service, "_execute_case", slow_execute)
+    db = SessionLocal()
+    try:
+        before = db.scalar(select(func.count()).select_from(TestsetRunModel)) or 0
+    finally:
+        db.close()
+
+    started = client.post(
+        "/api/v1/platform/testset/jobs",
+        headers=auth_headers["platform"],
+        json={"engine": "quick"},
+    )
+    assert started.status_code == 202, started.text
+    job_id = started.json()["id"]
+    cancelled = client.post(
+        f"/api/v1/platform/testset/jobs/{job_id}/cancel",
+        headers=auth_headers["platform"],
+    )
+    assert cancelled.status_code == 200, cancelled.text
+    assert cancelled.json()["status"] in {"cancelling", "cancelled"}
+
+    final = _wait_job(client, auth_headers, job_id)
+    assert final["status"] == "cancelled"
+    assert final["result_run_id"] is None
+    db = SessionLocal()
+    try:
+        after = db.scalar(select(func.count()).select_from(TestsetRunModel)) or 0
+    finally:
+        db.close()
+    assert after == before
+
+
+def test_async_testset_job_permission_and_missing(client, auth_headers):
+    forbidden = client.post(
+        "/api/v1/platform/testset/jobs",
+        headers=auth_headers["consumer"],
+        json={"engine": "quick"},
+    )
+    assert forbidden.status_code == 403
+    missing = client.get(
+        "/api/v1/platform/testset/jobs/not-exist",
+        headers=auth_headers["platform"],
+    )
+    assert missing.status_code == 404

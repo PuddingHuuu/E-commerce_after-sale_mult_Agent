@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { Refresh } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import { platformApi } from '@/api/platform'
@@ -12,6 +12,8 @@ import type {
   TestsetCaseResult,
   TestsetEngine,
   TestsetItem,
+  TestsetJob,
+  TestsetOptions,
   TestsetRunDetail,
   TestsetRunSummary,
 } from '@/types/api'
@@ -34,6 +36,9 @@ const cases = ref<TestsetCase[]>([])
 const latestRun = ref<TestsetRunSummary | null>(null)
 const loading = ref(false)
 const running = ref(false)
+const job = ref<TestsetJob | null>(null)
+const canceling = ref(false)
+let jobPollTimer: number | null = null
 const rowRunningId = ref<string | null>(null)
 const onlyFailed = ref(false)
 const activeSuite = ref('all')
@@ -41,6 +46,52 @@ const activeSuite = ref('all')
 const detailVisible = ref(false)
 const detailCase = ref<TestsetCase | null>(null)
 const detailResult = ref<TestsetCaseResult | null>(null)
+
+interface EditItemForm {
+  product_id: number | null
+  quantity: number
+  selected_quantity: number
+}
+
+interface EditFormState {
+  text: string
+  suite: string
+  phase: string
+  items: EditItemForm[]
+  problem_type: string
+  action: string
+  intent: string
+  policy_ref: string
+  allowed_ticket_types: string[]
+  allowed_actions: string[]
+  expected_entry_gate: string
+  expected_need_human: string
+  expected_script_id: string
+  expected_options_contains: string[]
+  expected_options_not_contains: string[]
+}
+
+const options = ref<TestsetOptions | null>(null)
+const editVisible = ref(false)
+const editSaving = ref(false)
+const editCaseId = ref('')
+const editForm = ref<EditFormState>({
+  text: '',
+  suite: 'golden',
+  phase: '未发货',
+  items: [{ product_id: null, quantity: 1, selected_quantity: 1 }],
+  problem_type: '',
+  action: '',
+  intent: '',
+  policy_ref: '',
+  allowed_ticket_types: [],
+  allowed_actions: [],
+  expected_entry_gate: '',
+  expected_need_human: '',
+  expected_script_id: '',
+  expected_options_contains: [],
+  expected_options_not_contains: [],
+})
 
 const historyVisible = ref(false)
 const historyLoading = ref(false)
@@ -57,6 +108,32 @@ const runDetail = ref<TestsetRunDetail | null>(null)
 const currentEngine = computed(
   () => ENGINES.find((item) => item.key === engine.value) ?? ENGINES[0],
 )
+
+const jobActive = computed(
+  () => Boolean(job.value) && ['queued', 'running', 'cancelling'].includes(job.value!.status),
+)
+const jobPercent = computed(() => {
+  if (!job.value) return 0
+  if (job.value.status === 'completed') return 100
+  return Math.min(100, Math.max(0, Math.round(job.value.progress ?? 0)))
+})
+const jobProgressStatus = computed<'success' | 'exception' | 'warning' | undefined>(() => {
+  const status = job.value?.status
+  if (status === 'completed') return 'success'
+  if (status === 'failed') return 'exception'
+  if (status === 'cancelled' || status === 'cancelling') return 'warning'
+  return undefined
+})
+const jobStatusTitle = computed(() => {
+  const current = job.value
+  if (!current) return ''
+  if (current.status === 'queued') return '测试集任务排队中…'
+  if (current.status === 'running') return `正在运行${engineLabel(current.engine)}…`
+  if (current.status === 'cancelling') return '正在取消，等待当前用例结束…'
+  if (current.status === 'completed') return '测试集运行完成'
+  if (current.status === 'cancelled') return '测试集运行已取消'
+  return '测试集运行失败'
+})
 
 const suiteTabs = computed(() =>
   SUITES.map((suite) => {
@@ -124,22 +201,69 @@ function switchEngine(next: TestsetEngine): void {
   void loadCases()
 }
 
+function clearJobPolling(): void {
+  if (jobPollTimer !== null) {
+    window.clearTimeout(jobPollTimer)
+    jobPollTimer = null
+  }
+}
+
+async function pollTestsetJob(jobId: string): Promise<void> {
+  clearJobPolling()
+  try {
+    const snapshot = await platformApi.getTestsetJob(jobId)
+    if (!job.value || job.value.id !== jobId) return
+    job.value = snapshot
+    if (['queued', 'running', 'cancelling'].includes(snapshot.status)) {
+      jobPollTimer = window.setTimeout(() => void pollTestsetJob(jobId), 700)
+      return
+    }
+    running.value = false
+    canceling.value = false
+    if (snapshot.status === 'completed') {
+      await loadCases()
+      if (historyVisible.value) void loadRuns()
+      ElMessage.success(`测试集运行完成：通过 ${snapshot.passed}/${snapshot.total}`)
+    } else if (snapshot.status === 'cancelled') {
+      ElMessage.info(`已取消测试集运行（已完成 ${snapshot.completed}/${snapshot.total} 条）`)
+    } else {
+      ElMessage.error(snapshot.error ? `测试集运行失败：${snapshot.error}` : '测试集运行失败')
+    }
+  } catch (error) {
+    running.value = false
+    canceling.value = false
+    showError(error)
+  }
+}
+
 async function runTestset(): Promise<void> {
   if (running.value) return
   running.value = true
+  canceling.value = false
   ElMessage.info(
     engine.value === 'sandbox'
-      ? '正在运行完整流程沙箱测试，将真实调用模型，耗时较长…'
-      : '正在运行测试集，约需 30–60 秒…',
+      ? '已开始完整流程沙箱测试，将真实调用模型，耗时较长…'
+      : '已开始运行测试集…',
   )
   try {
-    const result = await platformApi.runTestset(engine.value)
-    await loadCases()
-    ElMessage.success(`测试集运行完成：通过 ${result.passed}/${result.total_cases}`)
+    const started = await platformApi.startTestsetRun(engine.value)
+    job.value = started
+    void pollTestsetJob(started.id)
   } catch (error) {
-    showError(error)
-  } finally {
     running.value = false
+    showError(error)
+  }
+}
+
+async function cancelTestsetRun(): Promise<void> {
+  if (!job.value || !jobActive.value || canceling.value) return
+  canceling.value = true
+  try {
+    const snapshot = await platformApi.cancelTestsetJob(job.value.id)
+    job.value = snapshot
+  } catch (error) {
+    canceling.value = false
+    showError(error)
   }
 }
 
@@ -168,6 +292,105 @@ function openDetail(row: TestsetCase): void {
   detailCase.value = row
   detailResult.value = row.latest ?? null
   detailVisible.value = true
+}
+
+async function loadOptions(): Promise<void> {
+  try {
+    options.value = await platformApi.getTestsetOptions()
+  } catch (error) {
+    showError(error)
+  }
+}
+
+function openEdit(row: TestsetCase): void {
+  editCaseId.value = row.id
+  editForm.value = {
+    text: row.text || '',
+    suite: row.suite || 'golden',
+    phase: row.phase || '未发货',
+    items: (row.items || []).map((item) => ({
+      product_id: item.product_id ?? null,
+      quantity: item.quantity ?? 1,
+      selected_quantity: item.selected_quantity ?? item.quantity ?? 1,
+    })),
+    problem_type: row.problem_type || '',
+    action: row.action || '',
+    intent: row.intent || '',
+    policy_ref: row.policy_ref || '',
+    allowed_ticket_types: [...(row.allowed_ticket_types || [])],
+    allowed_actions: [...(row.allowed_actions || [])],
+    expected_entry_gate: row.expected_entry_gate || '',
+    expected_need_human:
+      row.expected_need_human === undefined || row.expected_need_human === null
+        ? ''
+        : String(row.expected_need_human),
+    expected_script_id: row.expected_script_id || '',
+    expected_options_contains: [...(row.expected_options_contains || [])],
+    expected_options_not_contains: [...(row.expected_options_not_contains || [])],
+  }
+  if (!editForm.value.items.length) {
+    editForm.value.items = [{ product_id: null, quantity: 1, selected_quantity: 1 }]
+  }
+  editVisible.value = true
+}
+
+function addEditItem(): void {
+  editForm.value.items.push({ product_id: null, quantity: 1, selected_quantity: 1 })
+}
+
+function removeEditItem(index: number): void {
+  if (editForm.value.items.length <= 1) return
+  editForm.value.items.splice(index, 1)
+}
+
+async function saveEditCase(): Promise<void> {
+  if (editSaving.value) return
+  const form = editForm.value
+  if (!form.text.trim()) {
+    ElMessage.warning('请填写问题描述')
+    return
+  }
+  if (!form.items.length || form.items.some((item) => !item.product_id)) {
+    ElMessage.warning('请选择订单商品')
+    return
+  }
+  editSaving.value = true
+  try {
+    const updated = await platformApi.updateTestsetCase(editCaseId.value, {
+      text: form.text.trim(),
+      suite: form.suite,
+      phase: form.phase,
+      items: form.items.map((item) => ({
+        product_id: item.product_id as number,
+        quantity: item.quantity,
+        selected_quantity: item.selected_quantity,
+      })),
+      problem_type: form.problem_type || null,
+      action: form.action || null,
+      intent: form.intent || null,
+      policy_ref: form.policy_ref || null,
+      allowed_ticket_types: [...form.allowed_ticket_types],
+      allowed_actions: [...form.allowed_actions],
+      expected_entry_gate: form.expected_entry_gate || null,
+      expected_need_human:
+        form.expected_need_human === ''
+          ? null
+          : form.expected_need_human === 'true',
+      expected_script_id: form.expected_script_id || null,
+      expected_options_contains: [...form.expected_options_contains],
+      expected_options_not_contains: [...form.expected_options_not_contains],
+    })
+    editVisible.value = false
+    ElMessage.success(`用例 ${updated.id} 已保存`)
+    await loadCases()
+    if (detailCase.value?.id === updated.id) {
+      detailCase.value = updated
+    }
+  } catch (error) {
+    showError(error)
+  } finally {
+    editSaving.value = false
+  }
 }
 
 function openRunItem(row: TestsetItem): void {
@@ -304,7 +527,11 @@ function formatCitations(citations: Record<string, unknown> | null | undefined):
   return JSON.stringify(citations, null, 2)
 }
 
-onMounted(loadCases)
+onMounted(() => {
+  void loadCases()
+  void loadOptions()
+})
+onBeforeUnmount(clearJobPolling)
 </script>
 
 <template>
@@ -333,13 +560,49 @@ onMounted(loadCases)
         </div>
         <span class="testset-actions__count">共 {{ cases.length }} 条用例</span>
         <el-button @click="openHistory">测试记录</el-button>
-        <el-button type="primary" :icon="Refresh" :loading="running" @click="runTestset">
+        <el-button
+          type="primary"
+          :icon="Refresh"
+          :loading="running"
+          :disabled="running"
+          @click="runTestset"
+        >
           运行测试集
         </el-button>
       </div>
     </header>
 
     <p class="engine-hint">{{ currentEngine.hint }}</p>
+
+    <section v-if="job" class="surface-card testset-progress">
+      <div class="testset-progress__head">
+        <div class="testset-progress__copy">
+          <strong>{{ jobStatusTitle }}</strong>
+          <span>
+            已完成 {{ job.completed }} / {{ job.total }} 条 · 通过 {{ job.passed }} · 未通过
+            {{ job.failed }}
+            <template v-if="job.error"> · {{ job.error }}</template>
+          </span>
+        </div>
+        <el-button
+          v-if="jobActive"
+          type="danger"
+          plain
+          size="small"
+          :loading="canceling"
+          :disabled="job.status === 'cancelling' || canceling"
+          @click="cancelTestsetRun"
+        >
+          取消运行
+        </el-button>
+      </div>
+      <el-progress
+        :percentage="jobPercent"
+        :status="jobProgressStatus"
+        :stroke-width="12"
+        :show-text="true"
+      />
+    </section>
 
     <section v-if="latestRun" class="surface-card testset-summary">
       <div class="summary-item">
@@ -406,7 +669,7 @@ onMounted(loadCases)
       </div>
 
       <el-table
-        v-loading="loading || running"
+        v-loading="loading"
         :data="filteredCases"
         row-key="id"
         class="testset-table"
@@ -473,14 +736,23 @@ onMounted(loadCases)
             </span>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="88" fixed="right">
+        <el-table-column label="操作" width="126" fixed="right">
           <template #default="{ row }">
             <el-button
               link
               type="primary"
               size="small"
+              :disabled="running"
+              @click.stop="openEdit(row)"
+            >
+              编辑
+            </el-button>
+            <el-button
+              link
+              type="primary"
+              size="small"
               :loading="rowRunningId === row.id"
-              :disabled="Boolean(rowRunningId) && rowRunningId !== row.id"
+              :disabled="running || (Boolean(rowRunningId) && rowRunningId !== row.id)"
               @click.stop="runSingle(row)"
             >
               运行
@@ -498,6 +770,15 @@ onMounted(loadCases)
             <strong>{{ detailCase.id }}</strong>
             <span class="tag">{{ suiteLabel(detailCase.suite) }}</span>
             <span v-if="detailCase.issue_ref" class="issue-ref">{{ detailCase.issue_ref }}</span>
+            <el-button
+              link
+              type="primary"
+              size="small"
+              :disabled="running"
+              @click="openEdit(detailCase)"
+            >
+              编辑用例
+            </el-button>
           </div>
           <p class="detail-text">{{ detailCase.text }}</p>
           <dl class="detail-grid">
@@ -820,6 +1101,277 @@ onMounted(loadCases)
         <el-empty v-else-if="!runDetailLoading" description="暂无数据" />
       </div>
     </el-dialog>
+
+    <!-- 编辑测试用例外框 -->
+    <el-dialog
+      v-model="editVisible"
+      :title="`编辑用例 ${editCaseId}`"
+      width="760px"
+      :close-on-click-modal="false"
+    >
+      <el-form label-width="108px" class="case-edit-form">
+        <el-form-item label="问题描述">
+          <el-input
+            v-model="editForm.text"
+            type="textarea"
+            :rows="2"
+            maxlength="2000"
+            show-word-limit
+          />
+        </el-form-item>
+        <div class="edit-row-2">
+          <el-form-item label="套件">
+            <el-select v-model="editForm.suite" style="width: 100%">
+              <el-option
+                v-for="item in options?.suites || []"
+                :key="String(item.value)"
+                :label="item.label"
+                :value="item.value"
+              />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="订单阶段">
+            <el-select v-model="editForm.phase" style="width: 100%">
+              <el-option
+                v-for="phase in options?.phases || []"
+                :key="phase"
+                :label="phase"
+                :value="phase"
+              />
+            </el-select>
+          </el-form-item>
+        </div>
+
+        <el-form-item label="订单商品">
+          <div class="edit-items">
+            <div
+              v-for="(item, index) in editForm.items"
+              :key="index"
+              class="edit-item-row"
+            >
+              <el-select
+                v-model="item.product_id"
+                placeholder="选择商品"
+                filterable
+                class="edit-item-product"
+              >
+                <el-option
+                  v-for="product in options?.products || []"
+                  :key="product.value"
+                  :label="product.label"
+                  :value="product.value"
+                />
+              </el-select>
+              <span class="edit-mini-label">购买</span>
+              <el-input-number
+                v-model="item.quantity"
+                :min="1"
+                :max="99"
+                size="small"
+                controls-position="right"
+              />
+              <span class="edit-mini-label">勾选</span>
+              <el-input-number
+                v-model="item.selected_quantity"
+                :min="0"
+                :max="item.quantity"
+                size="small"
+                controls-position="right"
+              />
+              <el-button
+                link
+                type="danger"
+                size="small"
+                :disabled="editForm.items.length <= 1"
+                @click="removeEditItem(index)"
+              >
+                删除
+              </el-button>
+            </div>
+            <el-button size="small" @click="addEditItem">+ 添加商品</el-button>
+          </div>
+        </el-form-item>
+
+        <el-divider content-position="left">期望设置</el-divider>
+        <div class="edit-expect-grid">
+          <el-form-item label="问题类型">
+            <el-select
+              v-model="editForm.problem_type"
+              clearable
+              placeholder="不校验"
+              style="width: 100%"
+            >
+              <el-option
+                v-for="item in options?.problem_types || []"
+                :key="String(item.value)"
+                :label="item.label"
+                :value="item.value"
+              />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="动作">
+            <el-select
+              v-model="editForm.action"
+              clearable
+              placeholder="不校验"
+              style="width: 100%"
+            >
+              <el-option
+                v-for="item in options?.actions || []"
+                :key="String(item.value)"
+                :label="item.label"
+                :value="item.value"
+              />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="意图">
+            <el-select
+              v-model="editForm.intent"
+              clearable
+              placeholder="不校验"
+              style="width: 100%"
+            >
+              <el-option
+                v-for="item in options?.intents || []"
+                :key="String(item.value)"
+                :label="item.label"
+                :value="item.value"
+              />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="政策依据">
+            <el-select
+              v-model="editForm.policy_ref"
+              clearable
+              filterable
+              placeholder="不校验"
+              style="width: 100%"
+            >
+              <el-option
+                v-for="item in options?.policy_refs || []"
+                :key="String(item.value)"
+                :label="item.label"
+                :value="item.value"
+              />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="期望工单类型" class="edit-expect-wide">
+            <el-select
+              v-model="editForm.allowed_ticket_types"
+              multiple
+              filterable
+              collapse-tags
+              collapse-tags-tooltip
+              placeholder="不校验"
+              style="width: 100%"
+            >
+              <el-option
+                v-for="item in options?.ticket_types || []"
+                :key="String(item.value)"
+                :label="item.label"
+                :value="item.value"
+              />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="期望动作" class="edit-expect-wide">
+            <el-select
+              v-model="editForm.allowed_actions"
+              multiple
+              filterable
+              collapse-tags
+              collapse-tags-tooltip
+              placeholder="不校验"
+              style="width: 100%"
+            >
+              <el-option
+                v-for="item in options?.actions || []"
+                :key="String(item.value)"
+                :label="item.label"
+                :value="item.value"
+              />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="入口门禁">
+            <el-select v-model="editForm.expected_entry_gate" style="width: 100%">
+              <el-option
+                v-for="item in options?.entry_gates || []"
+                :key="String(item.value)"
+                :label="item.label"
+                :value="item.value"
+              />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="是否转人工">
+            <el-select v-model="editForm.expected_need_human" style="width: 100%">
+              <el-option
+                v-for="item in options?.need_human_options || []"
+                :key="String(item.value)"
+                :label="item.label"
+                :value="item.value"
+              />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="期望话术">
+            <el-select
+              v-model="editForm.expected_script_id"
+              clearable
+              filterable
+              placeholder="不校验"
+              style="width: 100%"
+            >
+              <el-option
+                v-for="item in options?.script_ids || []"
+                :key="String(item.value)"
+                :label="item.label"
+                :value="item.value"
+              />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="安慰选项包含" class="edit-expect-wide">
+            <el-select
+              v-model="editForm.expected_options_contains"
+              multiple
+              filterable
+              allow-create
+              default-first-option
+              placeholder="输入后回车添加"
+              style="width: 100%"
+            >
+              <el-option
+                v-for="item in options?.option_suggestions || []"
+                :key="item"
+                :label="item"
+                :value="item"
+              />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="安慰选项不包含" class="edit-expect-wide">
+            <el-select
+              v-model="editForm.expected_options_not_contains"
+              multiple
+              filterable
+              allow-create
+              default-first-option
+              placeholder="输入后回车添加"
+              style="width: 100%"
+            >
+              <el-option
+                v-for="item in options?.option_suggestions || []"
+                :key="item"
+                :label="item"
+                :value="item"
+              />
+            </el-select>
+          </el-form-item>
+        </div>
+      </el-form>
+      <template #footer>
+        <el-button @click="editVisible = false">取消</el-button>
+        <el-button type="primary" :loading="editSaving" @click="saveEditCase">
+          保存
+        </el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -871,6 +1423,36 @@ onMounted(loadCases)
 
 .engine-hint {
   margin: -8px 0 0;
+  color: #8a8a94;
+  font-size: 12px;
+}
+
+.testset-progress {
+  padding: 16px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.testset-progress__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.testset-progress__copy {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.testset-progress__copy strong {
+  color: #2b2b33;
+  font-size: 14px;
+}
+
+.testset-progress__copy span {
   color: #8a8a94;
   font-size: 12px;
 }
@@ -1144,5 +1726,52 @@ onMounted(loadCases)
   margin-bottom: 12px;
   color: #5d5d68;
   font-size: 13px;
+}
+
+.case-edit-form {
+  max-height: 68vh;
+  overflow-y: auto;
+  padding-right: 6px;
+}
+
+.edit-row-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 16px;
+}
+
+.edit-expect-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 16px;
+}
+
+.edit-expect-wide {
+  grid-column: 1 / -1;
+}
+
+.edit-items {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+}
+
+.edit-item-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.edit-item-product {
+  flex: 1;
+  min-width: 210px;
+}
+
+.edit-mini-label {
+  color: #8a8a94;
+  font-size: 12px;
+  white-space: nowrap;
 }
 </style>

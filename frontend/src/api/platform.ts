@@ -5,7 +5,11 @@ import type {
   Message,
   Order,
   Page,
+  TestsetCase,
+  TestsetCaseUpdatePayload,
   TestsetEngine,
+  TestsetJob,
+  TestsetOptions,
   TestsetOverview,
   TestsetRunDetail,
   TestsetRunSummary,
@@ -162,12 +166,49 @@ export const platformApi = {
     })
   },
 
+  getTestsetOptions(): Promise<TestsetOptions> {
+    return apiRequest('platform', {
+      method: 'GET',
+      url: '/platform/testset/options',
+    })
+  },
+
+  updateTestsetCase(caseId: string, payload: TestsetCaseUpdatePayload): Promise<TestsetCase> {
+    return apiRequest('platform', {
+      method: 'PATCH',
+      url: `/platform/testset/cases/${encodeURIComponent(caseId)}`,
+      data: payload,
+    })
+  },
+
   runTestset(engine: TestsetEngine = 'quick'): Promise<TestsetRunDetail> {
     return apiRequest('platform', {
       method: 'POST',
       url: '/platform/testset/run',
       data: { engine },
       timeout: engine === 'sandbox' ? 600_000 : 300_000,
+    })
+  },
+
+  startTestsetRun(engine: TestsetEngine = 'quick'): Promise<TestsetJob> {
+    return apiRequest('platform', {
+      method: 'POST',
+      url: '/platform/testset/jobs',
+      data: { engine },
+    })
+  },
+
+  getTestsetJob(jobId: string): Promise<TestsetJob> {
+    return apiRequest('platform', {
+      method: 'GET',
+      url: `/platform/testset/jobs/${jobId}`,
+    })
+  },
+
+  cancelTestsetJob(jobId: string): Promise<TestsetJob> {
+    return apiRequest('platform', {
+      method: 'POST',
+      url: `/platform/testset/jobs/${jobId}/cancel`,
     })
   },
 

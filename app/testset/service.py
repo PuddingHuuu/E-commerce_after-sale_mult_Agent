@@ -2,9 +2,9 @@
 from __future__ import annotations
 
 import time
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime
-from typing import Any
+from typing import Any, Callable
 
 from fastapi import HTTPException, status
 from sqlalchemy import func, select
@@ -227,6 +227,66 @@ def _execute_case(engine: str, case: dict[str, Any], now: datetime) -> dict[str,
     return run_case(case, now)
 
 
+def execute_full_collect(
+    engine: str,
+    *,
+    progress_callback: Callable[[dict[str, Any], int, int], None] | None = None,
+    cancel_event: Any | None = None,
+) -> tuple[list[dict[str, Any]], int, bool, int]:
+    """带进度回调和协作式取消的全量执行，不落库。返回 (items, duration_ms, cancelled, total)。"""
+    engine = _ensure_engine(engine)
+    cases = list_cases()
+    total = len(cases)
+    now = datetime.now()
+    started = time.perf_counter()
+    workers = SANDBOX_MAX_WORKERS if engine == "sandbox" else MAX_WORKERS
+    items: list[dict[str, Any]] = []
+    cancelled = False
+    executor = ThreadPoolExecutor(max_workers=workers)
+    futures = {
+        executor.submit(_execute_case, engine, case, now): case for case in cases
+    }
+    try:
+        for future in as_completed(futures):
+            if cancel_event is not None and cancel_event.is_set():
+                cancelled = True
+                for pending in futures:
+                    pending.cancel()
+                break
+            case = futures[future]
+            try:
+                result = future.result()
+            except Exception as exc:  # noqa: BLE001
+                result = {
+                    "id": case.get("id"),
+                    "suite": case.get("suite") or "golden",
+                    "text": case.get("text"),
+                    "passed": False,
+                    "error": f"{type(exc).__name__}: {exc}",
+                    "ticket_type": None,
+                    "policy_ref": None,
+                    "entry_gate": None,
+                    "pred_problem_type": None,
+                    "pred_action": None,
+                    "prompt_tokens": 0,
+                    "completion_tokens": 0,
+                    "total_tokens": 0,
+                    "llm_calls": 0,
+                }
+            items.append(result)
+            if progress_callback is not None:
+                progress_callback(result, len(items), total)
+            if cancel_event is not None and cancel_event.is_set():
+                cancelled = True
+                for pending in futures:
+                    pending.cancel()
+                break
+    finally:
+        executor.shutdown(wait=True, cancel_futures=True)
+    duration_ms = int((time.perf_counter() - started) * 1000)
+    return items, duration_ms, cancelled, total
+
+
 def run_full(db: Session, engine: str, operator: User) -> dict[str, Any]:
     engine = _ensure_engine(engine)
     cases = list_cases()
@@ -301,6 +361,7 @@ __all__ = [
     "get_overview",
     "run_full",
     "run_single",
+    "execute_full_collect",
     "list_runs",
     "get_run",
 ]

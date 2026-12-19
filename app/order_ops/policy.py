@@ -184,6 +184,10 @@ def decide(
     if facts.compliance_flags:
         return _reject("合规底线", f"命中合规标记：{'、'.join(facts.compliance_flags)}")
 
+    # 分类器明确给出 action=拒绝（如违规诉求、他人信息、越权操作）时直接驳回
+    if user_wants == "拒绝":
+        return _reject("合规底线", "申请原因不合规，例如索要他人信息、超额索赔或要求违规操作")
+
     # 信息不足时先追问，而不是直接转人工或打回
     if user_wants == "澄清":
         return Decision(
@@ -218,8 +222,14 @@ def decide(
         if facts.human_damage is True:
             return _reject("人为损坏不予保修", "疑似人为损坏，需人工核实凭证")
 
-        # 到手即碎、严重破损，不依赖天数
-        if facts.damage_severity == "严重" and facts.shipping_status == "delivered":
+        # 到手即碎、严重破损：仅限签收 15 天内的换/退快捷处理，超期走保修逻辑
+        if (
+            facts.damage_severity == "严重"
+            and facts.shipping_status == "delivered"
+            and days is not None
+            and days <= 15
+            and user_wants in ("换", "退")
+        ):
             t: TicketType = "exchange" if user_wants == "换" else "return_refund"
             return Decision(t, "merchant", 24, False, "破损·严重", "补发或全额退款，运费商家承担")
 
@@ -235,6 +245,10 @@ def decide(
             if user_wants in ("换", "退"):
                 t = "exchange" if user_wants == "换" else "return_refund"
                 return Decision(t, "merchant", 24, False, "15天质量问题换货", "运费商家承担")
+            if user_wants == "修":
+                if facts.in_warranty:
+                    return Decision("repair", "merchant", 48, False, "保修规则", "保修期内，安排维修")
+                return _reject("超保修期", "超过15天且超出保修期，可付费维修", freight="buyer")
             return _human("用户诉求不明确", "质量问题但未说明要换还是要退")
 
         if facts.in_warranty:

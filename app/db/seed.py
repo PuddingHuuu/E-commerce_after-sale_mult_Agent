@@ -671,11 +671,12 @@ def _consolidate_customer_conversations(db: Session) -> None:
     db.flush()
 
 
-def _ensure_testset_orders(db: Session) -> None:
+def _ensure_testset_orders(db: Session, path: Path | None = None) -> None:
     """幂等补齐测试集专用关联订单（按 order_no 判重，不覆盖已有订单）。"""
-    if not SEED_TESTSET_ORDERS_PATH.exists():
+    orders_path = path or SEED_TESTSET_ORDERS_PATH
+    if not orders_path.exists():
         return
-    payload = json.loads(SEED_TESTSET_ORDERS_PATH.read_text(encoding="utf-8"))
+    payload = json.loads(orders_path.read_text(encoding="utf-8"))
     existing_order_nos = set(db.scalars(select(Order.order_no)).all())
     existing_ids = set(db.scalars(select(Order.id)).all())
     for raw in payload.get("orders", []):

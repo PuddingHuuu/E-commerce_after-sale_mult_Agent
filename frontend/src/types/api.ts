@@ -614,10 +614,64 @@ export interface TestsetCase {
   expected_script_id?: string | null
   expected_options_contains?: string[]
   expected_options_not_contains?: string[]
-  items?: { category?: string | null; quantity?: number; selected_quantity?: number }[]
+  items?: {
+    product_id?: number | null
+    product_name?: string | null
+    category?: string | null
+    sku_id?: string | null
+    quantity?: number
+    selected_quantity?: number
+  }[]
+  fixture_order_no?: string | null
   allowed_ticket_types?: string[]
   allowed_actions?: string[]
   latest?: TestsetCaseResult | null
+}
+
+export interface TestsetSelectOption {
+  value: string | number
+  label: string
+}
+
+export interface TestsetProductOption extends TestsetSelectOption {
+  value: number
+  name: string
+  category: string
+  skus?: { sku_id: string; spec?: string | null; price?: string | number | null }[]
+}
+
+export interface TestsetOptions {
+  suites: TestsetSelectOption[]
+  phases: string[]
+  categories: string[]
+  problem_types: TestsetSelectOption[]
+  actions: TestsetSelectOption[]
+  intents: TestsetSelectOption[]
+  ticket_types: TestsetSelectOption[]
+  policy_refs: TestsetSelectOption[]
+  script_ids: TestsetSelectOption[]
+  entry_gates: TestsetSelectOption[]
+  need_human_options: TestsetSelectOption[]
+  products: TestsetProductOption[]
+  option_suggestions: string[]
+}
+
+export interface TestsetCaseUpdatePayload {
+  text: string
+  suite: string
+  phase: string
+  items: { product_id: number; quantity: number; selected_quantity: number }[]
+  problem_type: string | null
+  action: string | null
+  intent: string | null
+  policy_ref: string | null
+  allowed_ticket_types: string[]
+  allowed_actions: string[]
+  expected_entry_gate: string | null
+  expected_need_human: boolean | null
+  expected_script_id: string | null
+  expected_options_contains: string[]
+  expected_options_not_contains: string[]
 }
 
 export interface TestsetItem extends TestsetCaseResult {}
@@ -669,6 +723,29 @@ export interface TestsetOverview {
   engine: TestsetEngine
   latest_run: TestsetRunSummary | null
   cases: TestsetCase[]
+}
+
+export type TestsetJobStatus =
+  | 'queued'
+  | 'running'
+  | 'cancelling'
+  | 'completed'
+  | 'cancelled'
+  | 'failed'
+
+export interface TestsetJob {
+  id: string
+  engine: TestsetEngine
+  status: TestsetJobStatus
+  total: number
+  completed: number
+  passed: number
+  failed: number
+  progress: number
+  result_run_id: number | null
+  error: string | null
+  created_at: string | null
+  finished_at: string | null
 }
 
 export interface TestsetRunResult extends TestsetRunDetail {}
